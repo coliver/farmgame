@@ -260,6 +260,8 @@ describe('main', () => {
     click('skip'); // re-render so the Reroll button is enabled again
     click('reroll'); expect(g.money).toBe(98);
     click('buy', { i: '0' }); expect(g.charms).toHaveLength(1);
+    click('sell', { i: '0' }); expect(g.charms).toHaveLength(1); // armed, not sold
+    expect(document.querySelector('[data-act=sell]')!.textContent).toContain('Sell for');
     click('sell', { i: '0' }); expect(g.charms).toHaveLength(0);
 
     g.pack = { kind: 'forecast', forecasts: ['rain'] };
@@ -273,6 +275,82 @@ describe('main', () => {
     click('leave');
     expect(g.phase).toBe('farm');
     expect(g.season).toBe(2);
+  });
+
+  it('the cart from the keyboard: number keys buy, Shift sells on the second press, R rerolls, Enter leaves', () => {
+    const g = game();
+    g.weekCleared = true;
+    click('sleep');
+    expect(g.phase).toBe('shop');
+    g.money = 100;
+    g.shop = [
+      { kind: 'charm', id: 'greenThumb', cost: 4, sold: false },
+      { kind: 'charm', id: 'rootCellar', cost: 5, sold: false },
+      { kind: 'fixture', id: 'sprinkler', cost: 6, sold: false },
+      { kind: 'pack', id: 'almanac', cost: 4, sold: false },
+      { kind: 'pack', id: 'seed', cost: 3, sold: false },
+    ];
+    tap('Digit1');
+    expect(g.charms).toEqual(['greenThumb']);
+    tap('Digit3');
+    expect(g.fixtureInv).toEqual(['sprinkler']);
+    tap('Digit9'); // nothing there
+    key('Digit1', { shiftKey: true });
+    expect(g.charms).toHaveLength(1);
+    expect(document.querySelector('.card.charm.armed')).not.toBeNull();
+    tap('Escape'); // changes its mind
+    expect(document.querySelector('.card.charm.armed')).toBeNull();
+    key('Digit1', { shiftKey: true }); key('Digit1', { shiftKey: true });
+    expect(g.charms).toHaveLength(0);
+    key('Digit5', { shiftKey: true }); // no charm in that slot
+    tap('KeyR');
+    expect(g.rerollCost).toBe(3);
+    tap('KeyQ'); // unbound on the cart
+    tap('Digit4'); // opens the almanac pack
+    expect(g.pack?.kind).toBe('almanac');
+    tap('Digit9'); // out of range: the pack stays open
+    expect(g.pack).not.toBeNull();
+    const id = g.pack!.patterns![1];
+    tap('Digit2');
+    expect(g.levels[id]).toBe(2);
+    tap('Digit5'); // the seed packet
+    tap('Escape');
+    expect(g.pack).toBeNull();
+    tap('Enter');
+    expect(g.phase).toBe('farm');
+    expect(g.week).toBe(2);
+  });
+
+  it('Enter starts a new run from the game over screen', () => {
+    const g = game();
+    g.phase = 'gameover';
+    tap('Enter');
+    expect(game()).not.toBe(g);
+    expect(game().phase).toBe('intro');
+  });
+
+  it('a focused button on a panel presses itself; the shortcut for that key stands aside', () => {
+    const g = game();
+    g.basket = [{ uid: 1, crop: 'kale', quality: 0 }];
+    g.modal = 'ship';
+    click('pick', { uid: '1' });
+    const btn = document.querySelector<HTMLElement>('[data-act=ship]')!;
+    btn.focus();
+    btn.dispatchEvent(new KeyboardEvent('keydown', { code: 'Enter', bubbles: true, cancelable: true }));
+    expect(g.shipmentsLeft).toBe(4); // jsdom has no native press; the point is the shortcut did not ship
+    const space = new KeyboardEvent('keydown', { code: 'Space', bubbles: true, cancelable: true });
+    btn.dispatchEvent(space);
+    expect(space.defaultPrevented).toBe(false);
+  });
+
+  it('Tab belongs to the seed hand on the farm and to the browser on a panel', () => {
+    const farmTab = new KeyboardEvent('keydown', { code: 'Tab', cancelable: true });
+    window.dispatchEvent(farmTab);
+    expect(farmTab.defaultPrevented).toBe(true);
+    tap('KeyH');
+    const panelTab = new KeyboardEvent('keydown', { code: 'Tab', cancelable: true });
+    window.dispatchEvent(panelTab);
+    expect(panelTab.defaultPrevented).toBe(false);
   });
 
   it('M and the button toggle sound; modified or repeated presses do not', () => {

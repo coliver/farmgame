@@ -611,6 +611,8 @@ function openPack(g: Game, kind: PackKind): PackChoice {
 export function choosePack(g: Game, i: number): string | null {
   const pk = g.pack;
   if (!pk) return null;
+  const options = pk.seeds ?? pk.patterns ?? pk.forecasts ?? [];
+  if (i < 0 || i >= options.length) return null;
   if (pk.seeds) g.pouch.push(pk.seeds[i]);
   if (pk.patterns) g.levels[pk.patterns[i]]++;
   if (pk.forecasts) {

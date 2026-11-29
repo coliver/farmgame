@@ -123,17 +123,34 @@ small { font-size: 0.8em; color: var(--ink-2); }
 .omen h3, .omen-card h3 { margin: 2px 0; font-family: var(--sc); font-weight: normal; font-size: 19px; }
 .omen p, .omen-card p { margin: 2px 0 4px; font-size: 14px; }
 .buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-.buttons button { padding: 5px 4px; font-size: 14px; }
+.buttons button { padding: 5px 4px; font-size: 14px; white-space: nowrap; }
 
-button {
+/* Plain buttons. Cards and side-panel rows are buttons too, but keep their own look. */
+button:not(.card, .row) {
   background: var(--parch-2); border: 1px solid var(--ink); padding: 6px 12px; cursor: pointer;
   color: var(--ink); box-shadow: 0 2px 0 var(--ink);
 }
-button:hover:not(:disabled) { background: var(--parch); transform: translateY(-1px); }
-button:active:not(:disabled) { transform: translateY(1px); box-shadow: none; }
+button:not(.card, .row):hover:not(:disabled) { background: var(--parch); transform: translateY(-1px); }
+button:not(.card, .row):active:not(:disabled) { transform: translateY(1px); box-shadow: none; }
 button.primary { background: var(--madder); color: var(--parch); }
 button.primary:hover:not(:disabled) { background: #b04631; }
 button:disabled { opacity: 0.45; cursor: default; }
+button.card, button.row { font: inherit; color: inherit; cursor: pointer; margin: 0; }
+button.card > span, .card > span { display: block; }
+button.card .meta, .card .meta { display: flex; }
+
+/* Keyboard focus: a madder ring, clear on parchment and on the dark table alike. */
+:focus-visible { outline: 2px solid var(--madder); outline-offset: 2px; }
+/* Cards draw their inner double rule with outline; while focused it becomes the madder ring. */
+.card:focus-visible, .row:focus-visible { outline: 3px solid var(--madder); outline-offset: 2px; }
+.card:focus-visible { transform: translateY(-4px); }
+.modal:focus-visible, .modal:focus { outline: 2px solid var(--parch-3); outline-offset: -8px; }
+.card.charm.armed { box-shadow: 0 0 0 2px var(--madder), 0 3px 0 rgba(43,33,24,0.35); }
+.card.charm.armed .price { background: var(--madder); }
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
 
 #right h4, #tray h4, .modal h4 { margin: 4px 0 6px; font-family: var(--sc); font-weight: normal; font-size: 16px; }
 #right h4 em { color: var(--madder); font-size: 12px; font-style: italic; display: block; }
@@ -214,7 +231,7 @@ button:disabled { opacity: 0.45; cursor: default; }
 .card .text { font-size: 11.5px; margin-top: 4px; }
 .card .glyph { font-size: 26px; line-height: 1.1; margin-top: 2px; color: var(--indigo); }
 .card .key {
-  position: absolute; top: -7px; left: -7px; width: 18px; height: 18px; border-radius: 50%;
+  position: absolute; top: -7px; left: -7px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px;
   background: var(--ink); color: var(--parch); font-size: 11px; line-height: 18px; font-family: var(--sc);
 }
 .card .price {

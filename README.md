@@ -57,8 +57,19 @@ The run saves automatically after every action, so you can close or reload the p
 | `P` | Seed Pouch and pattern levels |
 | `H` | Help |
 | `M` | Sound on / off (remembered between visits) |
-| `Enter` (main or numpad) | Confirm: begin, ship, sleep, continue |
-| `Esc` | Close a panel |
+| `Enter` (main or numpad) | Confirm: begin, ship, sleep, continue, leave the Cart, start a new run after a loss |
+| `Esc` | Close a panel, or skip a pack |
+
+At the Traveling Cart:
+
+| Key | Action |
+|---|---|
+| `1`–`5` | Buy that shelf item (or choose from an open pack: `1`–`3`) |
+| `Shift`+`1`–`5` | Sell that charm. Press twice: the first press asks, the second sells |
+| `R` | Reroll the charms |
+| `Enter` | Leave for the next week |
+
+On any panel, `Tab` moves between its buttons and cards, and `Enter` or `Space` presses the one in focus. On the farm, `Tab` cycles the seed hand instead.
 
 ## Prototype contents
 

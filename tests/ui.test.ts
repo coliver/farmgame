@@ -60,6 +60,50 @@ describe('entrance animation', () => {
   });
 });
 
+describe('panels and focus', () => {
+  it('opens as a labelled dialog and puts everything behind it out of reach', () => {
+    const g = farm();
+    open(g, 'help');
+    const modal = $('.modal')!;
+    expect(modal.getAttribute('role')).toBe('dialog');
+    expect(modal.getAttribute('aria-label')).toBe("The Almanac's Instructions");
+    expect(document.activeElement).toBe(modal);
+    expect($('#main')!.hasAttribute('inert')).toBe(true);
+    open(g, null);
+    expect($('#main')!.hasAttribute('inert')).toBe(false);
+  });
+
+  it('keeps keyboard focus on the same control across a redraw', () => {
+    const g = farm();
+    stock(g, 3);
+    open(g, 'ship');
+    $('[data-act=pick][data-uid="801"]')!.focus();
+    toggleShip(g, 801);
+    renderAll(g);
+    expect((document.activeElement as HTMLElement).dataset.uid).toBe('801');
+    expect(document.activeElement!.getAttribute('aria-pressed')).toBe('true');
+    // The control is gone after the redraw: focus falls back to the panel.
+    g.basket = g.basket.filter(p => p.uid !== 801);
+    renderAll(g);
+    expect(document.activeElement).toBe($('.modal'));
+  });
+
+  it('leaves a mouse-clicked card unfocused, so Enter still ships', () => {
+    const g = farm();
+    stock(g, 2);
+    open(g, 'ship');
+    const card = $('[data-act=pick]')!;
+    card.focus();
+    const matches = card.matches.bind(card);
+    vi.spyOn(Element.prototype, 'matches').mockImplementation(function (this: Element, sel: string) {
+      return sel === ':focus-visible' ? false : matches.call(this, sel);
+    });
+    renderAll(g);
+    vi.restoreAllMocks();
+    expect(document.activeElement).toBe($('.modal'));
+  });
+});
+
 describe('panels', () => {
   it('shows quota, tallies, hand, empty basket and empty slots', () => {
     const g = farm();
@@ -130,6 +174,19 @@ describe('panels', () => {
     for (const id of Object.keys(CHARMS) as CharmId[]) { g.charms = [id]; renderAll(g); expect(text('#right')).toContain(CHARMS[id].name); }
     for (const id of Object.keys(FORECASTS) as ForecastId[]) { g.forecasts = [id]; renderAll(g); expect(text('#right')).toContain(FORECASTS[id].name); }
     for (const id of Object.keys(OMENS) as OmenId[]) { g.omen = id; renderAll(g); expect(text('#left')).toContain(OMENS[id].name); }
+  });
+
+  it('announces each message once to screen readers', () => {
+    const g = farm();
+    say(g, 'first');
+    renderToasts(g);
+    expect(text('#announce')).toBe('first');
+    $('#announce')!.textContent = '';
+    renderToasts(g);
+    expect(text('#announce')).toBe('');
+    say(g, 'second'); say(g, 'third');
+    renderToasts(g);
+    expect(text('#announce')).toBe('second third');
   });
 
   it('shows fresh toasts and drops old ones', () => {

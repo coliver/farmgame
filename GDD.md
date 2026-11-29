@@ -194,8 +194,12 @@ Revealed at the start of each season so you can prepare.
 | E / Space | Context action on facing tile |
 | F | Fertilise facing plot |
 | R | Place selected Fixture |
-| 1–8 / click | Select seed in hand |
+| 1–9, Tab / click | Select seed in hand |
 | Z / X | Use Forecast slot 1 / 2 |
+| 1–5 (Cart) | Buy a shelf item; 1–3 chooses from an open pack |
+| Shift+1–5 (Cart) | Sell a charm (second press confirms) |
+| R (Cart) | Reroll charms |
+| Enter | Confirm the panel's main action |
 
 ## 12. Art direction — Folk Almanac
 - Parchment ground, iron-gall ink outlines, woodcut hatching for shadow.
