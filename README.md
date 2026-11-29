@@ -95,3 +95,7 @@ Tests use Vitest. Browser-facing files run under jsdom with a stubbed canvas, so
 | [tests/save.test.ts](tests/save.test.ts) | Saving, restoring and rejecting bad saves |
 | [tests/resume.test.ts](tests/resume.test.ts) | Starting the game with a saved run |
 | [tests/sort.test.ts](tests/sort.test.ts) | Sort orders and the remembered choice |
+
+## License
+
+Copyright (c) 2026 coliver. Released under the [PolyForm Noncommercial License 1.0.0](LICENSE.md): you may use, change and share this game for any noncommercial purpose. You may not sell it or make money from it. For commercial use, ask the copyright holder.
