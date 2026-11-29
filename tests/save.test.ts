@@ -1,0 +1,78 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { FIELD, interact, newRun, plotAt, say, sleep, useForecast, type Game } from '../src/game';
+import { loadGame, saveGame } from '../src/save';
+
+/** A run in progress, with one seed in the ground. */
+function farm(): Game {
+  const g = newRun(5);
+  g.phase = 'farm';
+  g.player = { x: FIELD.x0, y: FIELD.y0 - 1, facing: 'down' };
+  interact(g); // till
+  interact(g); // plant
+  return g;
+}
+const reload = (g: Game) => { saveGame(g); return loadGame()!; };
+const stored = () => JSON.parse(localStorage.getItem('yield.save')!);
+
+beforeEach(() => localStorage.clear());
+afterEach(() => vi.restoreAllMocks());
+
+describe('saving', () => {
+  it('restores the farm, and the run carries on exactly as it would have', () => {
+    const g = farm();
+    g.money = 42;
+    const back = reload(g);
+    expect(back.money).toBe(42);
+    expect(back.plots).toEqual(g.plots);
+    expect(back.hand).toEqual(g.hand);
+    for (const run of [g, back]) { run.charms = ['crowsBargain']; sleep(run); }
+    expect(back.plots).toEqual(g.plots);
+    expect(back.rngState).toBe(g.rngState);
+  });
+
+  it('keeps each seed in hand, pile and ground tied to its Pouch entry', () => {
+    const back = reload(farm());
+    const owned = (uid: number) => back.pouch.find(s => s.uid === uid);
+    for (const s of [...back.hand, ...back.drawPile]) expect(s).toBe(owned(s.uid));
+    const planted = plotAt(back, FIELD.x0, FIELD.y0)!.crop!.seed;
+    expect(planted).toBe(owned(planted.uid));
+    back.forecasts = ['lightning'];
+    useForecast(back, 0);
+    expect(owned(back.hand[back.selected].uid)!.edition).toBe('gold');
+  });
+
+  it('drops panels, picks, messages and sounds', () => {
+    const g = farm();
+    g.modal = 'ship'; g.shipSel = [1]; say(g, 'old news');
+    expect(reload(g)).toMatchObject({ modal: null, shipSel: [], lastResult: null, log: [], cues: [] });
+  });
+
+  it('ends a run that was closed during its losing count', () => {
+    const g = farm();
+    g.doomed = true;
+    expect(reload(g).phase).toBe('gameover');
+  });
+
+  it('ignores a missing, damaged or outdated save', () => {
+    expect(loadGame()).toBeNull();
+    localStorage.setItem('yield.save', '{not json');
+    expect(loadGame()).toBeNull();
+    localStorage.setItem('yield.save', JSON.stringify({ version: 1 }));
+    expect(loadGame()).toBeNull();
+    saveGame(farm());
+    const old = stored();
+    localStorage.setItem('yield.save', JSON.stringify({ ...old, version: 0 }));
+    expect(loadGame()).toBeNull();
+    delete old.game.cues;
+    localStorage.setItem('yield.save', JSON.stringify(old));
+    expect(loadGame()).toBeNull();
+  });
+
+  it('carries on without storage', () => {
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('blocked'); });
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('blocked'); });
+    expect(() => saveGame(farm())).not.toThrow();
+    expect(loadGame()).toBeNull();
+  });
+});

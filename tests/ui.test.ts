@@ -1,0 +1,304 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { CHARMS, FORECASTS, OMENS, type CharmId, type ForecastId, type OmenId } from '../src/data';
+import { FIELD, newRun, plotAt, say, ship, sleep, toggleShip, type Game, type Modal } from '../src/game';
+import { animating, clearAnim, playScore, renderAll, renderToasts } from '../src/ui';
+import { mountPage } from './dom';
+
+const $ = (sel: string) => document.querySelector<HTMLElement>(sel);
+const $$ = (sel: string) => [...document.querySelectorAll<HTMLElement>(sel)];
+const text = (sel: string) => $(sel)!.textContent!.replace(/\s+/g, ' ');
+
+function farm(seed = 5): Game {
+  const g = newRun(seed);
+  g.phase = 'farm';
+  return g;
+}
+function open(g: Game, modal: Modal) { g.modal = modal; renderAll(g); }
+function stock(g: Game, n: number) {
+  for (let i = 0; i < n; i++) g.basket.push({ uid: 800 + i, crop: 'kale', quality: (i % 4) as 0 | 1 | 2 | 3 });
+}
+
+beforeEach(mountPage);
+afterEach(() => { clearAnim(); vi.useRealTimers(); });
+
+describe('entrance animation', () => {
+  it('plays when a screen appears, not when the same screen is redrawn', () => {
+    const g = farm();
+    open(g, 'ship');
+    expect($('#overlay')!.className).toBe('open');
+    renderAll(g);
+    expect($('#overlay')!.className).toBe('open still');
+    open(g, 'help');
+    expect($('#overlay')!.className).toBe('open');
+    open(g, null);
+    open(g, 'help');
+    expect($('#overlay')!.className).toBe('open');
+    g.phase = 'shop';
+    renderAll(g);
+    expect($('#overlay')!.className).toBe('open');
+    g.pack = { kind: 'almanac', patterns: ['pair'] };
+    renderAll(g);
+    expect($('#overlay')!.className).toBe('open');
+    renderAll(g);
+    expect($('#overlay')!.className).toBe('open still');
+  });
+
+  it('animates only the score line just counted', () => {
+    vi.useFakeTimers();
+    const g = farm();
+    stock(g, 2);
+    g.modal = 'ship';
+    toggleShip(g, 800); toggleShip(g, 801);
+    const res = ship(g)!;
+    playScore(res, () => renderAll(g));
+    vi.advanceTimersByTime(160 * 2);
+    expect($$('.scorebox .lines li')).toHaveLength(2);
+    expect($$('.scorebox .lines li.new')).toEqual([$$('.scorebox .lines li')[1]]);
+    vi.advanceTimersByTime(160 * res.lines.length);
+    expect($('.scorebox .lines li.new')).toBeNull();
+  });
+});
+
+describe('panels', () => {
+  it('shows quota, tallies, hand, empty basket and empty slots', () => {
+    const g = farm();
+    renderAll(g);
+    expect(text('#left')).toContain('Week I');
+    expect(text('#left')).toContain('Strikes in the Omen Week');
+    expect($$('#tray .hand .card')).toHaveLength(6);
+    expect(text('#tray .basket')).toContain('Empty');
+    expect($$('#right .card.empty')).toHaveLength(6);
+    expect(text('#right')).toContain('None. Buy at the Cart.');
+    expect($('#overlay')!.className).toBe('');
+  });
+
+  it('shows owned charms, forecasts, fixtures, produce and editions', () => {
+    const g = farm();
+    g.charms = ['greenThumb'];
+    g.forecasts = ['rain', 'longDay'];
+    g.fixtureInv = ['sprinkler', 'scarecrow'];
+    g.hand[0].edition = 'gold';
+    g.hand[1].crop = 'bean';
+    g.weekCleared = true;
+    stock(g, 4);
+    renderAll(g);
+    expect(text('#right')).toContain('Green Thumb');
+    expect($$('#right .card.forecast .key').map(e => e.textContent)).toEqual(['Z', 'X']);
+    expect($$('#right .chip em')).toHaveLength(1);
+    expect($('#tray .card.ed-gold .ed')!.textContent).toBe('gold');
+    expect($$('#tray .card.produce')).toHaveLength(4);
+    expect($('#left .quota.cleared')).not.toBeNull();
+  });
+
+  it('marks the omen week, and greys charms under the Tax Collector', () => {
+    const g = farm();
+    g.week = 3; g.omen = 'taxCollector'; g.charms = ['greenThumb'];
+    g.season = 14; // beyond the roman numeral table
+    renderAll(g);
+    expect(text('#left')).toContain('Omen Week');
+    expect(text('#left')).toContain('Season 14');
+    expect($('#right .card.charm.disabled')).not.toBeNull();
+  });
+
+  it('explains an empty hand differently when seeds remain', () => {
+    const g = farm();
+    g.hand = [];
+    renderAll(g);
+    expect(text('#tray .hand')).toContain('You draw again tomorrow');
+    g.drawPile = [];
+    renderAll(g);
+    expect(text('#tray .hand')).toContain('No seeds left this week');
+  });
+
+  it('renders every charm, forecast and omen', () => {
+    const g = farm();
+    for (const id of Object.keys(CHARMS) as CharmId[]) { g.charms = [id]; renderAll(g); expect(text('#right')).toContain(CHARMS[id].name); }
+    for (const id of Object.keys(FORECASTS) as ForecastId[]) { g.forecasts = [id]; renderAll(g); expect(text('#right')).toContain(FORECASTS[id].name); }
+    for (const id of Object.keys(OMENS) as OmenId[]) { g.omen = id; renderAll(g); expect(text('#left')).toContain(OMENS[id].name); }
+  });
+
+  it('shows fresh toasts and drops old ones', () => {
+    const g = farm();
+    say(g, 'fresh', 'good');
+    g.log.push({ text: 'stale', tone: 'info', at: performance.now() - 10_000 });
+    renderToasts(g);
+    expect(text('#toasts')).toContain('fresh');
+    expect(text('#toasts')).not.toContain('stale');
+  });
+});
+
+describe('shipping bin', () => {
+  it('handles an empty basket', () => {
+    const g = farm();
+    open(g, 'ship');
+    expect(text('#overlay')).toContain('Your basket is empty');
+    expect(text('.scorebox')).toContain('Select produce');
+    expect($('[data-act=ship]')!.hasAttribute('disabled')).toBe(true);
+  });
+
+  it('previews a selection and warns about the Locusts', () => {
+    const g = farm();
+    g.week = 3; g.omen = 'locusts';
+    stock(g, 3);
+    toggleShip(g, 800); toggleShip(g, 801);
+    open(g, 'ship');
+    expect(text('.scorebox .pattern')).toContain('Pair');
+    expect($$('.modal .card.sel')).toHaveLength(2);
+    expect($$('.modal .card.scoring')).toHaveLength(2);
+    expect(text('.modal')).toContain('Locusts will devour');
+    expect($('[data-act=ship]')!.hasAttribute('disabled')).toBe(false);
+  });
+
+  it('disables shipping with no shipments left or a cleared week', () => {
+    const g = farm();
+    stock(g, 2); toggleShip(g, 800);
+    g.shipmentsLeft = 0;
+    open(g, 'ship');
+    expect($('[data-act=ship]')!.hasAttribute('disabled')).toBe(true);
+    g.shipmentsLeft = 2; g.weekCleared = true;
+    open(g, 'ship');
+    expect(text('.modal')).toContain('Quota met');
+    expect($('.modal [data-act=pick]')).toBeNull();
+  });
+
+  it('animates a score line by line, then settles and calls back', () => {
+    vi.useFakeTimers();
+    const g = farm();
+    g.quota = 1;
+    stock(g, 2); toggleShip(g, 800); toggleShip(g, 801);
+    g.modal = 'ship';
+    const res = ship(g)!;
+    const done = vi.fn();
+    playScore(res, () => renderAll(g), done);
+    playScore(res, () => renderAll(g), done); // replaying cancels the first timer
+    renderAll(g);
+    expect(animating()).toBe(true);
+    expect($('.scorebox.done')).toBeNull();
+    vi.advanceTimersByTime(170);
+    expect($$('.scorebox .lines li')).toHaveLength(1);
+    expect(text('.modal')).not.toContain('Quota met');
+    vi.advanceTimersByTime(10_000);
+    expect(animating()).toBe(false);
+    expect(text('.scorebox .total')).toContain(String(res.total));
+    expect(text('.modal')).toContain('Quota met');
+    expect(done).toHaveBeenCalledTimes(1);
+    clearAnim();
+    clearAnim();
+  });
+
+  it('shows fractional Quality to one decimal', () => {
+    const g = farm();
+    g.basket = [{ uid: 1, crop: 'kale', quality: 3 }];
+    toggleShip(g, 1);
+    open(g, 'ship');
+    expect(text('.scorebox .q')).toBe('1.5');
+  });
+});
+
+describe('other modals', () => {
+  it('compost lists seeds and produce, or says there are none', () => {
+    const g = farm();
+    stock(g, 1);
+    open(g, 'compost');
+    expect($$('[data-act=compostSeed]')).toHaveLength(6);
+    expect($$('[data-act=compostProduce]')).toHaveLength(1);
+    g.hand = []; g.basket = [];
+    open(g, 'compost');
+    expect(text('.modal')).toContain('No seeds.');
+    expect(text('.modal')).toContain('Empty.');
+  });
+
+  it('sleep warns about dry crops and a failing last day', () => {
+    const g = farm();
+    open(g, 'sleep');
+    expect(text('.modal')).toContain('End the day?');
+    expect(text('.modal')).not.toContain('unwatered');
+    const plant = (x: number) => { plotAt(g, x, FIELD.y0)!.crop = { seed: g.hand[0], age: 0, target: 2, ripe: false }; };
+    plant(FIELD.x0);
+    open(g, 'sleep');
+    expect(text('.modal')).toContain('1 unwatered crop will');
+    plant(FIELD.x0 + 1);
+    g.dayInWeek = 5;
+    open(g, 'sleep');
+    expect(text('.modal')).toContain('2 unwatered crops');
+    expect(text('.modal')).toContain('ends the run');
+    g.weekCleared = true;
+    open(g, 'sleep');
+    expect(text('.modal')).toContain('meet the Cart');
+    expect(text('.modal')).not.toContain('ends the run');
+  });
+
+  it('help and pouch', () => {
+    const g = farm();
+    open(g, 'help');
+    expect(text('.modal')).toContain('Almanac');
+    open(g, 'pouch');
+    expect($$('.modal .card.seed')).toHaveLength(g.pouch.length);
+    expect($$('.modal table.patterns tr')).toHaveLength(10);
+  });
+});
+
+describe('screens', () => {
+  it('intro', () => {
+    const g = newRun(5);
+    renderAll(g);
+    expect($('[data-act=begin]')).not.toBeNull();
+  });
+
+  it('the cart: payout, stock, sold items and owned charms', () => {
+    const g = farm();
+    g.weekCleared = true;
+    sleep(g);
+    renderAll(g);
+    expect(text('.modal.shop')).toContain('Week reward');
+    expect(text('.modal.shop')).toContain('None yet.');
+    expect(text('.modal.shop')).toContain('Next week');
+    expect($$('.shelf [data-act=buy]')).toHaveLength(5);
+
+    g.shop = [
+      { kind: 'charm', id: 'greenThumb', cost: 4, sold: true },
+      { kind: 'fixture', id: 'sprinkler', cost: 6, sold: true },
+      { kind: 'pack', id: 'seed', cost: 3, sold: true },
+      { kind: 'fixture', id: 'scarecrow', cost: 4, sold: false },
+      { kind: 'pack', id: 'almanac', cost: 4, sold: false },
+    ];
+    g.charms = ['monoculture'];
+    g.week = 3; g.payout = null; g.money = 0;
+    renderAll(g);
+    expect($$('.shelf .item.sold')).toHaveLength(3);
+    expect($$('.shelf [data-act=buy]')).toHaveLength(2);
+    expect(text('.modal.shop')).toContain('Into the next season');
+    expect(text('.modal.shop')).not.toContain('Week reward');
+    expect($('[data-act=reroll]')!.hasAttribute('disabled')).toBe(true);
+    expect($('[data-act=sell]')).not.toBeNull();
+  });
+
+  it('each pack type', () => {
+    const g = farm();
+    g.phase = 'shop';
+    g.pack = { kind: 'seed', seeds: [g.pouch[0]] };
+    renderAll(g);
+    expect(text('.modal.pack')).toContain('Seed Packet');
+    g.pack = { kind: 'almanac', patterns: ['pair'] };
+    renderAll(g);
+    expect(text('.card.page')).toContain('10→25');
+    g.pack = { kind: 'forecast', forecasts: ['rain'] };
+    renderAll(g);
+    expect(text('.modal.pack')).toContain('Forecast Pack');
+  });
+
+  it('victory and both kinds of defeat', () => {
+    const g = farm();
+    g.phase = 'victory';
+    renderAll(g);
+    expect($('[data-act=continue]')).not.toBeNull();
+    g.phase = 'gameover';
+    renderAll(g);
+    expect(text('.modal.end')).toContain('Week I.');
+    expect($('[data-act=continue]')).toBeNull();
+    g.week = 3;
+    renderAll(g);
+    expect(text('.modal.end')).toContain('the Omen Week');
+  });
+});

@@ -1,0 +1,124 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { newRun, plotAt, interact, sleep, toggleShip, buy, type Game } from '../src/game';
+
+/** Just enough of Web Audio to record what the synth schedules. */
+function fakeAudio() {
+  const log = { contexts: 0, resumes: 0, starts: [] as number[], freqs: [] as number[], gains: [] as { value: number }[] };
+  const param = (onSet?: (v: number) => void) => ({
+    value: 0,
+    setValueAtTime: (v: number) => onSet?.(v),
+    linearRampToValueAtTime: () => {},
+    exponentialRampToValueAtTime: () => {},
+  });
+  const node = () => ({ connect: () => {} });
+  const source = () => ({ ...node(), start: (t: number) => log.starts.push(t), stop: () => {} });
+  class Ctx {
+    state = 'suspended';
+    currentTime = 1;
+    sampleRate = 100;
+    destination = node();
+    constructor() { log.contexts++; }
+    resume() { log.resumes++; this.state = 'running'; return Promise.resolve(); }
+    createGain() { const g = { ...node(), gain: param() }; log.gains.push(g.gain); return g; }
+    createOscillator() { return { ...source(), type: 'sine', frequency: param(v => log.freqs.push(v)) }; }
+    createBufferSource() { return { ...source(), buffer: null }; }
+    createBiquadFilter() { return { ...node(), type: '', frequency: param(v => log.freqs.push(v)) }; }
+    createBuffer(_: number, length: number, sampleRate: number) {
+      const data = new Float32Array(length);
+      return { sampleRate, getChannelData: () => data };
+    }
+  }
+  vi.stubGlobal('AudioContext', Ctx);
+  return log;
+}
+
+beforeEach(() => { vi.resetModules(); localStorage.clear(); });
+afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+
+describe('synth', () => {
+  it('opens one context on first use and schedules every voice of every sound', async () => {
+    const log = fakeAudio();
+    const { play, SOUNDS } = await import('../src/audio');
+    expect(log.contexts).toBe(0);
+    for (const id of Object.keys(SOUNDS) as (keyof typeof SOUNDS)[]) play(id);
+    expect(log.contexts).toBe(1);
+    expect(log.resumes).toBe(1);
+    expect(log.starts).toHaveLength(Object.values(SOUNDS).flat().length);
+    expect(log.starts.every(t => t >= 1)).toBe(true);
+  });
+
+  it('transposes by the pitch factor', async () => {
+    const log = fakeAudio();
+    const { play } = await import('../src/audio');
+    play('chip', 2);
+    expect(log.freqs).toEqual([784]);
+  });
+
+  it('mutes, silences ringing sounds, and remembers the choice', async () => {
+    const log = fakeAudio();
+    const first = await import('../src/audio');
+    first.play('select');
+    expect(first.toggleMuted()).toBe(true);
+    expect(log.gains[0].value).toBe(0);
+    first.play('select');
+    expect(log.starts).toHaveLength(1);
+
+    vi.resetModules();
+    const second = await import('../src/audio');
+    expect(second.isMuted()).toBe(true);
+    expect(second.toggleMuted()).toBe(false);
+    second.play('select');
+    expect(log.starts).toHaveLength(2);
+    first.toggleMuted();
+    expect(log.gains[0].value).toBeGreaterThan(0);
+  });
+
+  it('stays quiet without Web Audio, and survives blocked storage', async () => {
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('blocked'); });
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('blocked'); });
+    const audio = await import('../src/audio');
+    expect(audio.isMuted()).toBe(false);
+    expect(() => audio.play('select')).not.toThrow();
+    expect(audio.toggleMuted()).toBe(true);
+  });
+});
+
+describe('cues', () => {
+  const farm = (): Game => {
+    const g = newRun(5);
+    g.phase = 'farm';
+    return g;
+  };
+  const heard = (g: Game, fn: () => void) => { g.cues = []; fn(); return g.cues; };
+
+  it('a new run is silent', () => expect(newRun(5).cues).toEqual([]));
+
+  it('names each farm action, and refusals', () => {
+    const g = farm();
+    g.player = { x: 5, y: 5, facing: 'down' };
+    expect(heard(g, () => interact(g))).toEqual(['till']);
+    expect(heard(g, () => interact(g))).toEqual(['plant']);
+    expect(heard(g, () => interact(g))).toEqual(['water']);
+    g.can = 0;
+    plotAt(g, 5, 6)!.watered = false;
+    expect(heard(g, () => interact(g))).toEqual(['deny']);
+  });
+
+  it('sounds the night: a new day, or the end of the run', () => {
+    const g = farm();
+    expect(heard(g, () => sleep(g))).toEqual(['newDay']);
+    g.dayInWeek = 5;
+    expect(heard(g, () => sleep(g))).toEqual(['gameOver']);
+  });
+
+  it('refuses a sixth shipping pick and an unaffordable purchase', () => {
+    const g = farm();
+    g.shipSel = [1, 2, 3, 4, 5];
+    expect(heard(g, () => toggleShip(g, 6))).toEqual(['deny']);
+    expect(heard(g, () => toggleShip(g, 5))).toEqual(['deselect']);
+    g.money = 0;
+    g.shop = [{ kind: 'fixture', id: 'sprinkler', cost: 5, sold: false }];
+    expect(heard(g, () => buy(g, 0))).toEqual(['deny']);
+  });
+});

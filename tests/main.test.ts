@@ -1,0 +1,313 @@
+// @vitest-environment jsdom
+// Drives the real entry point through keyboard, mouse and animation frames.
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as audio from '../src/audio';
+import type { Game } from '../src/game';
+import { mountPage, stubCanvas } from './dom';
+
+let frames: FrameRequestCallback[] = [];
+let game: () => Game;
+
+beforeAll(async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval', 'clearTimeout', 'clearInterval', 'performance'] });
+  mountPage();
+  stubCanvas();
+  vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => { frames.push(cb); return 1; });
+  Object.defineProperty(document, 'fonts', { configurable: true, value: { ready: Promise.resolve() } });
+  await import('../src/main');
+  game = (window as unknown as { __yield: { game: () => Game } }).__yield.game;
+});
+afterAll(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+const key = (code: string, extra: KeyboardEventInit = {}) =>
+  window.dispatchEvent(new KeyboardEvent('keydown', { code, cancelable: true, ...extra }));
+const keyUp = (code: string) => window.dispatchEvent(new KeyboardEvent('keyup', { code }));
+const tap = (code: string) => { key(code); keyUp(code); };
+const click = (act: string, data: Record<string, string> = {}) => {
+  const extra = Object.entries(data).map(([k, v]) => `[data-${k}="${v}"]`).join('');
+  let el = document.querySelector<HTMLElement>(`[data-act="${act}"]${extra}`);
+  if (!el) { // actions whose button is not currently on screen
+    el = document.createElement('button');
+    el.dataset.act = act;
+    Object.assign(el.dataset, data);
+    document.body.appendChild(el);
+    el.click();
+    el.remove();
+    return;
+  }
+  el.click();
+};
+const frame = (advance = 16) => {
+  vi.advanceTimersByTime(advance);
+  const due = frames; frames = [];
+  due.forEach(f => f(performance.now()));
+};
+
+/** Return to a clean farm morning. */
+function reset() {
+  vi.advanceTimersByTime(20_000);
+  window.dispatchEvent(new Event('blur'));
+  click('newRun');
+  click('begin');
+}
+
+describe('main', () => {
+  beforeEach(reset);
+
+  it('starts from the intro with Enter or the button', () => {
+    click('newRun');
+    expect(game().phase).toBe('intro');
+    tap('KeyE'); // ignored outside the farm
+    tap('Enter');
+    expect(game().phase).toBe('farm');
+    tap('Enter'); // nothing to confirm while farming
+    expect(game().phase).toBe('farm');
+  });
+
+  it('numpad Enter confirms everything Enter does', () => {
+    click('newRun');
+    tap('NumpadEnter'); expect(game().phase).toBe('farm');
+    const g = game();
+    g.basket = [{ uid: 1, crop: 'kale', quality: 0 }];
+    g.modal = 'ship';
+    click('pick', { uid: '1' });
+    tap('NumpadEnter'); expect(g.shipmentsLeft).toBe(3);
+    vi.advanceTimersByTime(10_000);
+    g.modal = 'sleep';
+    tap('NumpadEnter'); expect(g.dayInWeek).toBe(2);
+    g.phase = 'victory';
+    tap('NumpadEnter'); expect(g.phase).toBe('shop');
+  });
+
+  it('a new direction turns in place; the next press walks; holding repeats', () => {
+    const g = game();
+    const { x } = g.player;
+    tap('ArrowRight');
+    expect(g.player).toMatchObject({ x, facing: 'right' });
+    key('ArrowRight');
+    expect(g.player.x).toBe(x + 1);
+    key('ArrowRight', { repeat: true });
+    key('ArrowRight'); // already held
+    expect(g.player.x).toBe(x + 1);
+    frame(200);
+    expect(g.player.x).toBe(x + 2);
+    frame(1); // too soon for another step
+    expect(g.player.x).toBe(x + 2);
+    keyUp('ArrowRight');
+    keyUp('ArrowRight'); // releasing twice is harmless
+    frame(500);
+    expect(g.player.x).toBe(x + 2);
+  });
+
+  it('bumping a wall or passing out snaps the view home', () => {
+    const g = game();
+    g.player = { x: 3, y: 4, facing: 'up' };
+    tap('KeyW'); // the door
+    expect(g.player.y).toBe(4);
+    g.minutes = 14 * 60 - 1;
+    g.player = { x: 8, y: 5, facing: 'right' };
+    tap('KeyD');
+    expect(g.dayInWeek).toBe(2);
+    frame();
+  });
+
+  it('farm keys: select, till, plant, fertilise, place, forecast', () => {
+    const g = game();
+    g.player = { x: 5, y: 5, facing: 'down' };
+    tap('Digit3'); expect(g.selected).toBe(2);
+    tap('Tab'); expect(g.selected).toBe(3);
+    key('Tab', { shiftKey: true }); expect(g.selected).toBe(2);
+    tap('KeyE'); tap('Space');
+    expect(g.plots[6 * 20 + 5].crop).not.toBeNull();
+    g.fertiliser = 1;
+    tap('KeyF'); expect(g.fertiliser).toBe(0);
+    g.player.x = 7;
+    tap('KeyE'); tap('KeyU');
+    expect(g.plots[6 * 20 + 7].tilled).toBe(false);
+    g.fixtureInv = ['scarecrow'];
+    g.player.x = 6;
+    tap('KeyR'); expect(g.fixtures).toHaveLength(1);
+    g.forecasts = ['longDay', 'longDay'];
+    tap('KeyZ'); tap('KeyX');
+    expect(g.forecasts).toHaveLength(1);
+    key('KeyE', { repeat: true });
+    tap('KeyQ'); // unbound
+    const selected = g.selected;
+    g.hand = [];
+    tap('Tab');
+    expect(g.selected).toBe(selected);
+  });
+
+  it('help and pouch open from keys or buttons and close with Escape or Close', () => {
+    const g = game();
+    tap('KeyH'); expect(g.modal).toBe('help');
+    tap('KeyE'); // farm keys ignored behind a modal
+    tap('Escape'); expect(g.modal).toBeNull();
+    tap('KeyP'); expect(g.modal).toBe('pouch');
+    click('close'); expect(g.modal).toBeNull();
+    tap('Escape'); expect(g.modal).toBeNull();
+    click('help'); expect(g.modal).toBe('help');
+    click('pouch'); expect(g.modal).toBe('pouch');
+  });
+
+  it('clicking seeds, forecasts and empty space', () => {
+    const g = game();
+    click('seed', { i: '4' }); expect(g.selected).toBe(4);
+    g.forecasts = ['longDay'];
+    click('forecast', { i: '0' }); expect(g.forecasts).toHaveLength(0);
+    g.forecasts = ['longDay']; g.modal = 'help';
+    click('forecast', { i: '0' }); expect(g.forecasts).toHaveLength(1);
+    document.body.click();
+  });
+
+  it('compost buttons', () => {
+    const g = game();
+    g.basket = [{ uid: 55, crop: 'kale', quality: 0 }];
+    g.modal = 'compost';
+    click('compostSeed', { i: '0' });
+    click('compostProduce', { uid: '55' });
+    expect(g.compostedTotal).toBe(2);
+  });
+
+  it('ships by clicking, locks input during the count, then allows closing', () => {
+    const g = game();
+    g.basket = [{ uid: 1, crop: 'kale', quality: 0 }, { uid: 2, crop: 'kale', quality: 0 }];
+    g.player = { x: 6, y: 4, facing: 'up' };
+    tap('KeyE');
+    tap('Enter'); // nothing selected
+    expect(g.shipmentsLeft).toBe(4);
+    click('pick', { uid: '1' }); click('pick', { uid: '2' });
+    click('ship');
+    expect(g.weekScore).toBeGreaterThan(0);
+    const left = g.shipmentsLeft;
+    tap('Enter'); click('pick', { uid: '1' }); click('close'); tap('Escape');
+    expect(g.shipmentsLeft).toBe(left);
+    expect(g.modal).toBe('ship');
+    vi.advanceTimersByTime(10_000);
+    tap('Escape');
+    expect(g.modal).toBeNull();
+    expect(g.phase).toBe('farm');
+  });
+
+  it('sorting reorders the cards but not the basket or the picking order', () => {
+    const g = game();
+    g.basket = [{ uid: 1, crop: 'radish', quality: 0 }, { uid: 2, crop: 'kale', quality: 0 }, { uid: 3, crop: 'kale', quality: 2 }];
+    g.player = { x: 6, y: 4, facing: 'up' };
+    tap('KeyE');
+    const order = () => [...document.querySelectorAll<HTMLElement>('.modal.ship .card.produce')].map(c => c.dataset.uid);
+    expect(order()).toEqual(['1', '2', '3']);
+    click('pick', { uid: '1' });
+    click('sort', { sort: 'crop' });
+    expect(order()).toEqual(['3', '2', '1']);
+    expect(document.querySelector('.sorts .on')!.textContent).toBe('Crop');
+    click('pick', { uid: '3' });
+    expect(g.shipSel).toEqual([1, 3]);
+    expect(g.basket.map(p => p.uid)).toEqual([1, 2, 3]);
+    click('sort', { sort: 'harvest' });
+    expect(order()).toEqual(['1', '2', '3']);
+  });
+
+  it('spending the last shipment short of quota ends the run after the count', () => {
+    const g = game();
+    g.shipmentsLeft = 1;
+    g.basket = [{ uid: 1, crop: 'radish', quality: 0 }];
+    g.modal = 'ship';
+    click('pick', { uid: '1' });
+    tap('Enter');
+    expect(g.phase).toBe('farm');
+    vi.advanceTimersByTime(10_000);
+    expect(g.phase).toBe('gameover');
+  });
+
+  it('a pending game over never leaks into a new run', () => {
+    const g = game();
+    g.shipmentsLeft = 1;
+    g.basket = [{ uid: 1, crop: 'radish', quality: 0 }];
+    g.modal = 'ship';
+    click('pick', { uid: '1' });
+    tap('Enter');
+    vi.advanceTimersByTime(700); // count finished, game over still pending
+    click('newRun');
+    vi.advanceTimersByTime(10_000);
+    expect(game()).not.toBe(g);
+    expect(game().phase).toBe('intro');
+  });
+
+  it('sleeps by key and by button', () => {
+    const g = game();
+    g.modal = 'sleep'; tap('Enter'); expect(g.dayInWeek).toBe(2);
+    g.modal = 'sleep'; click('sleep'); expect(g.dayInWeek).toBe(3);
+  });
+
+  it('victory, then the cart: buy, choose, skip, reroll, sell and leave', () => {
+    const g = game();
+    g.week = 3; g.weekCleared = true;
+    click('sleep');
+    expect(g.phase).toBe('victory');
+    tap('Enter');
+    expect(g.phase).toBe('shop');
+    g.phase = 'victory';
+    click('continue');
+    expect(g.phase).toBe('shop');
+
+    g.money = 0;
+    click('buy', { i: '0' });
+    expect(document.querySelector('.flash')!.textContent).toBe('Not enough money.');
+    vi.advanceTimersByTime(2000);
+    expect(document.querySelector('.flash')).toBeNull();
+
+    g.money = 100;
+    click('skip'); // re-render so the Reroll button is enabled again
+    click('reroll'); expect(g.money).toBe(98);
+    click('buy', { i: '0' }); expect(g.charms).toHaveLength(1);
+    click('sell', { i: '0' }); expect(g.charms).toHaveLength(0);
+
+    g.pack = { kind: 'forecast', forecasts: ['rain'] };
+    g.forecasts = ['rain', 'rain'];
+    click('choose', { i: '0' });
+    expect(document.querySelector('.flash')!.textContent).toMatch(/full/);
+    click('skip'); expect(g.pack).toBeNull();
+    g.pack = { kind: 'almanac', patterns: ['pair'] };
+    click('choose', { i: '0' }); expect(g.levels.pair).toBe(2);
+
+    click('leave');
+    expect(g.phase).toBe('farm');
+    expect(g.season).toBe(2);
+  });
+
+  it('M and the button toggle sound; modified or repeated presses do not', () => {
+    expect(audio.isMuted()).toBe(false);
+    tap('KeyM');
+    expect(audio.isMuted()).toBe(true);
+    expect(document.querySelector('#left [data-act="mute"]')!.textContent).toContain('off');
+    key('KeyM', { repeat: true });
+    key('KeyM', { ctrlKey: true });
+    expect(audio.isMuted()).toBe(true);
+    click('mute');
+    expect(audio.isMuted()).toBe(false);
+  });
+
+  it('plays cues once, and counts a quota-meeting shipment aloud', () => {
+    const play = vi.spyOn(audio, 'play');
+    const g = game();
+    g.quota = 1;
+    g.basket = [{ uid: 1, crop: 'kale', quality: 1 }];
+    g.modal = 'ship';
+    click('pick', { uid: '1' });
+    click('ship');
+    vi.advanceTimersByTime(10_000);
+    const names = play.mock.calls.map(c => c[0]);
+    expect(names.slice(0, 2)).toEqual(['select', 'ship']);
+    expect(names.slice(-2)).toEqual(['total', 'quotaMet']);
+    expect(names).toContain('chip');
+    expect(names).toContain('mult');
+    expect(g.cues).toEqual([]);
+    play.mockRestore();
+  });
+
+  it('redraws toasts on a timer', () => {
+    frame(500);
+    frame(500);
+    expect(frames).toHaveLength(1);
+  });
+});

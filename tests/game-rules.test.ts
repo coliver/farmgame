@@ -1,0 +1,621 @@
+// Branch-by-branch coverage of the rules in src/game.ts.
+import { describe, expect, it } from 'vitest';
+import {
+  FIELD, SPAWN, basketSize, buy, choosePack, clockText, compostProduce, compostSeed,
+  continueFromVictory, dayLength, facingTile, fertilise, fixtureAt, handSize, interact,
+  interestCap, leaveShop, move, newRun, placeFixture, plotAt, reroll, selectSeed, sellCharm,
+  ship, shipPreview, skipPack, sleep, tileAt, toggleShip, untill, useForecast, type Game,
+} from '../src/game';
+import { TUNING, type CropId, type Edition } from '../src/data';
+
+const fx = FIELD.x0, fy = FIELD.y0;
+const lastText = (g: Game) => g.log[g.log.length - 1]?.text ?? '';
+
+function farm(seed = 7): Game {
+  const g = newRun(seed);
+  g.phase = 'farm';
+  return g;
+}
+function faceField(g: Game, x = fx, y = fy) { g.player = { x, y: y - 1, facing: 'down' }; }
+function planted(g: Game, crop: CropId, edition: Edition = 'none', x = fx, y = fy) {
+  const p = plotAt(g, x, y)!;
+  p.tilled = true;
+  p.crop = { seed: { uid: 10_000 + x * 100 + y, crop, edition }, age: 0, target: 2, ripe: false };
+  return p;
+}
+function produce(g: Game, crop: CropId, n: number, quality: 0 | 1 | 2 | 3 = 0) {
+  for (let i = 0; i < n; i++) g.basket.push({ uid: 20_000 + g.basket.length, crop, quality });
+}
+
+describe('map and derived values', () => {
+  it('treats out-of-bounds as trees and finds plots only on the field', () => {
+    expect(tileAt(-1, 0)).toBe('tree');
+    expect(tileAt(99, 99)).toBe('tree');
+    const g = farm();
+    expect(plotAt(g, 0, 0)).toBeNull();
+    expect(plotAt(g, fx, fy)).not.toBeNull();
+    expect(fixtureAt(g, fx, fy)).toBeNull();
+  });
+
+  it('formats the clock across morning, afternoon and past midnight', () => {
+    const g = farm();
+    expect(clockText(g)).toBe('6:00 am');
+    g.minutes = 7 * 60 + 5; expect(clockText(g)).toBe('1:05 pm');
+    g.minutes = 19 * 60; expect(clockText(g)).toBe('1:00 am');
+  });
+
+  it('charms change day length, hand size, basket size, interest cap and shipments', () => {
+    const g = farm();
+    expect(dayLength(g)).toBe(TUNING.dayMinutes);
+    expect(interestCap(g)).toBe(5);
+    g.charms = ['earlyRiser', 'crowsBargain', 'bigBasket', 'speculator', 'nightMarket'];
+    expect(dayLength(g)).toBe(TUNING.dayMinutes + 300);
+    expect(handSize(g)).toBe(TUNING.handSize + 1);
+    expect(basketSize(g)).toBe(TUNING.basketSize + 4);
+    expect(interestCap(g)).toBe(10);
+    g.phase = 'shop';
+    leaveShop(g);
+    expect(g.shipmentsLeft).toBe(TUNING.shipments + 1);
+  });
+
+  it('facingTile follows every direction', () => {
+    const g = farm();
+    g.player = { x: 5, y: 5, facing: 'up' }; expect(facingTile(g)).toEqual({ x: 5, y: 4 });
+    g.player.facing = 'left'; expect(facingTile(g)).toEqual({ x: 4, y: 5 });
+    g.player.facing = 'right'; expect(facingTile(g)).toEqual({ x: 6, y: 5 });
+  });
+
+  it('newRun works without an explicit seed', () => {
+    const g = newRun();
+    expect(g.pouch.length).toBeGreaterThan(10);
+    expect(g.hand).toHaveLength(TUNING.handSize);
+  });
+});
+
+describe('the last action of the day lands before nightfall', () => {
+  /** One minute of daylight left, facing the first field plot. */
+  function dusk(g = farm()) {
+    faceField(g);
+    g.minutes = dayLength(g) - 1;
+    return g;
+  }
+
+  it('watering counts for that night, and the plot wakes up dry', () => {
+    const g = dusk();
+    const p = planted(g, 'carrot');
+    interact(g);
+    expect(g.dayInWeek).toBe(2);
+    expect(p.crop!.age).toBe(1);
+    expect(p.watered).toBe(false);
+    expect(g.can).toBe(TUNING.canMax - 1);
+    expect(g.wateredToday).toBe(0);
+  });
+
+  it('a planted seed leaves the hand before the morning draw', () => {
+    const g = dusk();
+    plotAt(g, fx, fy)!.tilled = true;
+    const seed = g.hand[0];
+    interact(g);
+    expect(plotAt(g, fx, fy)!.crop!.seed).toBe(seed);
+    expect(g.hand).toHaveLength(TUNING.handSize);
+    expect(g.hand).not.toContain(seed);
+  });
+
+  it('a harvested crop is gone before the crows arrive', () => {
+    const g = dusk();
+    g.week = 3; g.omen = 'crows';
+    planted(g, 'carrot').crop!.ripe = true;
+    interact(g);
+    expect(g.basket).toHaveLength(1);
+    expect(g.log.map(l => l.text).join(' ')).not.toContain('Crows ate');
+  });
+
+  it('a watered regrowing crop grows the night it is harvested', () => {
+    const g = dusk();
+    const p = planted(g, 'bean');
+    p.crop!.ripe = true; p.watered = true;
+    interact(g);
+    expect(p.crop!.age).toBe(1);
+  });
+});
+
+describe('un-tilling', () => {
+  it('turns an empty plot back to grass, keeps its richness and frees it for a fixture', () => {
+    const g = farm();
+    faceField(g);
+    const p = plotAt(g, fx, fy)!;
+    Object.assign(p, { tilled: true, watered: true, richness: 2 });
+    untill(g);
+    expect(p).toMatchObject({ tilled: false, watered: false, richness: 2 });
+    expect(g.minutes).toBe(TUNING.untillCost);
+    expect(g.cues).toEqual(['untill']);
+    g.fixtureInv = ['sprinkler'];
+    placeFixture(g);
+    expect(g.fixtures).toHaveLength(1);
+  });
+
+  it('refuses a planted plot, grass and anything off the field, at no cost', () => {
+    const g = farm();
+    faceField(g);
+    untill(g); // grass
+    const p = planted(g, 'carrot');
+    untill(g);
+    expect(p.tilled).toBe(true);
+    expect(p.crop).not.toBeNull();
+    expect(lastText(g)).toContain('Something is growing');
+    g.player = { x: 3, y: 5, facing: 'up' };
+    untill(g); // the path
+    expect(g.cues).toEqual(['deny', 'deny', 'deny']);
+    expect(g.minutes).toBe(0);
+  });
+});
+
+describe('movement and daylight', () => {
+  it('blocks movement into solid tiles without spending time', () => {
+    const g = farm();
+    g.player = { ...SPAWN, facing: 'down' };
+    expect(move(g, 'up')).toBe(false); // the door
+    expect(g.minutes).toBe(0);
+    expect(move(g, 'down')).toBe(true);
+    expect(g.minutes).toBe(TUNING.stepCost);
+  });
+
+  it('passing out at sunset ends the day and returns you home', () => {
+    const g = farm();
+    g.minutes = dayLength(g) - 1;
+    g.player = { x: 10, y: 5, facing: 'right' };
+    move(g, 'right');
+    expect(g.dayInWeek).toBe(2);
+    expect(g.minutes).toBe(0);
+    expect(g.player).toMatchObject(SPAWN);
+    expect(g.log.some(l => l.text.includes('sun sets'))).toBe(true);
+  });
+
+  it('refuses actions once the day is already spent', () => {
+    const g = farm();
+    // Simulate a spent day that has not rolled over yet (e.g. extra daylight removed).
+    g.minutes = dayLength(g);
+    faceField(g);
+    interact(g);
+    expect(plotAt(g, fx, fy)!.tilled).toBe(false);
+  });
+});
+
+describe('interact', () => {
+  it('opens the farmhouse, bin and compost', () => {
+    const g = farm();
+    g.player = { x: 3, y: 4, facing: 'up' }; interact(g); expect(g.modal).toBe('sleep');
+    g.modal = null; g.player = { x: 6, y: 4, facing: 'up' }; interact(g); expect(g.modal).toBe('ship');
+    g.modal = null; g.player = { x: 8, y: 4, facing: 'up' }; interact(g); expect(g.modal).toBe('compost');
+  });
+
+  it('the bin refuses once the quota is met', () => {
+    const g = farm();
+    g.weekCleared = true;
+    g.player = { x: 6, y: 4, facing: 'up' };
+    interact(g);
+    expect(g.modal).toBeNull();
+    expect(lastText(g)).toMatch(/quota is met/);
+  });
+
+  it('refills at the well or pond, but not when full', () => {
+    const g = farm();
+    g.player = { x: 16, y: 4, facing: 'up' };
+    interact(g);
+    expect(lastText(g)).toMatch(/already full/);
+    g.can = 2;
+    interact(g);
+    expect(g.can).toBe(TUNING.canMax);
+    g.can = 0;
+    g.player = { x: 14, y: 3, facing: 'up' }; // pond
+    interact(g);
+    expect(g.can).toBe(TUNING.canMax);
+  });
+
+  it('does nothing facing plain path or grass', () => {
+    const g = farm();
+    g.player = { x: 10, y: 5, facing: 'up' };
+    interact(g);
+    expect(g.minutes).toBe(0);
+  });
+
+  it('describes a fixture standing on a plot', () => {
+    const g = farm();
+    g.fixtures.push({ id: 'scarecrow', x: fx, y: fy });
+    faceField(g);
+    interact(g);
+    expect(lastText(g)).toMatch(/Scarecrow stands here/);
+  });
+
+  it('Golden Hoe tills for free', () => {
+    const g = farm();
+    g.charms = ['goldenHoe'];
+    faceField(g);
+    interact(g);
+    expect(plotAt(g, fx, fy)!.tilled).toBe(true);
+    expect(g.minutes).toBe(0);
+  });
+
+  it('cannot plant with an empty hand', () => {
+    const g = farm();
+    plotAt(g, fx, fy)!.tilled = true;
+    g.hand = [];
+    faceField(g);
+    interact(g);
+    expect(lastText(g)).toMatch(/No seed selected/);
+  });
+
+  it('watering: empty can, drought cost, then ripeness report', () => {
+    const g = farm();
+    const p = planted(g, 'kale');
+    faceField(g);
+    g.can = 0;
+    interact(g);
+    expect(lastText(g)).toMatch(/can is empty/);
+    g.can = 5; g.week = 3; g.omen = 'drought';
+    interact(g);
+    expect(p.watered).toBe(true);
+    expect(g.minutes).toBe(TUNING.waterCost * 2);
+    interact(g);
+    expect(lastText(g)).toBe('Kale: ripe in 2 days.');
+    p.crop!.age = 1;
+    interact(g);
+    expect(lastText(g)).toBe('Kale: ripe in 1 day.');
+  });
+});
+
+describe('harvest', () => {
+  it('refuses when the basket is full', () => {
+    const g = farm();
+    planted(g, 'kale').crop!.ripe = true;
+    produce(g, 'radish', basketSize(g));
+    faceField(g);
+    interact(g);
+    expect(lastText(g)).toMatch(/basket is full/);
+  });
+
+  it('gold edition pays, perennial regrows, plain crops leave the plot', () => {
+    const g = farm();
+    const gold = planted(g, 'kale', 'gold'); gold.crop!.ripe = true;
+    const per = planted(g, 'kale', 'perennial', fx + 1); per.crop!.ripe = true;
+    const money = g.money;
+    faceField(g); interact(g);
+    expect(g.money).toBe(money + 2);
+    expect(gold.crop).toBeNull();
+    faceField(g, fx + 1); interact(g);
+    expect(per.crop).not.toBeNull();
+    expect(per.crop!.target).toBe(2);
+  });
+
+  it('twin harvest is capped by basket room; iridium edition sets quality', () => {
+    const g = farm();
+    produce(g, 'radish', basketSize(g) - 1);
+    planted(g, 'kale', 'twin').crop!.ripe = true;
+    faceField(g); interact(g);
+    expect(g.basket).toHaveLength(basketSize(g));
+    const h = farm();
+    planted(h, 'kale', 'iridium').crop!.ripe = true;
+    faceField(h); interact(h);
+    expect(h.basket[0].quality).toBe(3);
+  });
+
+  it('potatoes sometimes give two, and Seed Maker sometimes saves a seed', () => {
+    let extraPotato = false, saved = false;
+    for (let s = 1; s < 60 && !(extraPotato && saved); s++) {
+      const g = farm(s);
+      g.charms = ['seedMaker'];
+      const pouch = g.pouch.length;
+      planted(g, 'potato').crop!.ripe = true;
+      faceField(g); interact(g);
+      if (g.basket.length === 2) extraPotato = true;
+      if (g.pouch.length > pouch) saved = true;
+    }
+    expect(extraPotato).toBe(true);
+    expect(saved).toBe(true);
+  });
+});
+
+describe('fertilise, fixtures, seeds', () => {
+  it('fertilise needs a tilled plot and fertiliser, and caps at Gold', () => {
+    const g = farm();
+    faceField(g);
+    fertilise(g); expect(lastText(g)).toMatch(/Face a tilled plot/);
+    plotAt(g, fx, fy)!.tilled = true;
+    fertilise(g); expect(lastText(g)).toMatch(/No fertiliser/);
+    g.fertiliser = 3;
+    fertilise(g); expect(lastText(g)).toMatch(/Silver/);
+    fertilise(g); expect(lastText(g)).toMatch(/Gold/);
+    fertilise(g); expect(lastText(g)).toMatch(/as rich as it gets/);
+    expect(g.fertiliser).toBe(1);
+  });
+
+  it('fixtures need inventory and open, untilled field ground', () => {
+    const g = farm();
+    faceField(g);
+    placeFixture(g); expect(lastText(g)).toMatch(/No fixtures/);
+    g.fixtureInv = ['sprinkler', 'scarecrow'];
+    plotAt(g, fx, fy)!.tilled = true;
+    placeFixture(g); expect(lastText(g)).toMatch(/untilled field/);
+    plotAt(g, fx, fy)!.tilled = false;
+    placeFixture(g); expect(g.fixtures).toHaveLength(1);
+    placeFixture(g); expect(g.fixtures).toHaveLength(1); // occupied
+    g.player = { x: 10, y: 5, facing: 'up' }; // facing the path
+    placeFixture(g); expect(g.fixtures).toHaveLength(1);
+  });
+
+  it('selectSeed ignores out-of-range indexes', () => {
+    const g = farm();
+    selectSeed(g, 2); expect(g.selected).toBe(2);
+    selectSeed(g, 99); expect(g.selected).toBe(2);
+    selectSeed(g, -1); expect(g.selected).toBe(2);
+  });
+});
+
+describe('forecasts', () => {
+  it('an empty slot does nothing', () => {
+    const g = farm();
+    g.forecasts = [];
+    useForecast(g, 0);
+    expect(g.log).toHaveLength(0);
+  });
+
+  it('rain waters every tilled plot, except in a drought', () => {
+    const g = farm();
+    const p = planted(g, 'kale');
+    g.forecasts = ['rain'];
+    useForecast(g, 0);
+    expect(p.watered).toBe(true);
+    const d = farm();
+    const q = planted(d, 'kale');
+    d.week = 3; d.omen = 'drought'; d.forecasts = ['rain'];
+    useForecast(d, 0);
+    expect(q.watered).toBe(false);
+    expect(d.forecasts).toHaveLength(0);
+  });
+
+  it('heatwave grows crops and can ripen them; long day adds daylight', () => {
+    const g = farm();
+    const p = planted(g, 'kale');
+    p.crop!.target = 1;
+    g.forecasts = ['heatwave', 'longDay'];
+    useForecast(g, 0);
+    expect(p.crop!.ripe).toBe(true);
+    useForecast(g, 0);
+    expect(dayLength(g)).toBe(TUNING.dayMinutes + 180);
+  });
+
+  it('seed forecasts need a selected seed', () => {
+    const g = farm();
+    g.hand = [];
+    g.forecasts = ['lightning'];
+    useForecast(g, 0);
+    expect(g.forecasts).toEqual(['lightning']);
+  });
+
+  it('lightning, twin moon and hard frost act on the selected seed', () => {
+    const g = farm();
+    g.selected = 0;
+    const seed = g.hand[0];
+    g.forecasts = ['lightning', 'twinMoon'];
+    useForecast(g, 0); expect(seed.edition).toBe('gold');
+    useForecast(g, 0); expect(seed.edition).toBe('twin');
+    g.forecasts = ['hardFrost'];
+    const pouch = g.pouch.length;
+    useForecast(g, 0);
+    expect(g.pouch).toHaveLength(pouch - 1);
+    expect(g.pouch.includes(seed)).toBe(false);
+  });
+});
+
+describe('shipping and compost', () => {
+  it('toggles selection, capped at five, and previews', () => {
+    const g = farm();
+    produce(g, 'kale', 6);
+    for (const p of g.basket) toggleShip(g, p.uid);
+    expect(g.shipSel).toHaveLength(5);
+    toggleShip(g, g.basket[0].uid);
+    expect(g.shipSel).toHaveLength(4);
+    expect(shipPreview(g)!.pattern).toBe('quartet');
+  });
+
+  it('refuses to ship with nothing selected, no shipments, or a cleared week', () => {
+    const g = farm();
+    expect(ship(g)).toBeNull();
+    produce(g, 'kale', 1); toggleShip(g, g.basket[0].uid);
+    g.shipmentsLeft = 0; expect(ship(g)).toBeNull();
+    g.shipmentsLeft = 2; g.weekCleared = true; expect(ship(g)).toBeNull();
+  });
+
+  it('Golden Hoe pays for gold produce; the Locusts eat the first shipment of a day', () => {
+    const g = farm();
+    g.charms = ['goldenHoe'];
+    produce(g, 'kale', 2, 2);
+    g.basket.forEach(p => toggleShip(g, p.uid));
+    const money = g.money;
+    ship(g);
+    expect(g.money).toBe(money + 2);
+    const l = farm();
+    l.week = 3; l.omen = 'locusts';
+    produce(l, 'kale', 2);
+    l.basket.forEach(p => toggleShip(l, p.uid));
+    expect(ship(l)!.total).toBe(0);
+    produce(l, 'kale', 2);
+    l.basket.forEach(p => toggleShip(l, p.uid));
+    expect(ship(l)!.total).toBeGreaterThan(0);
+  });
+
+  it('a Golden Hoe shipment with no gold produce pays nothing extra', () => {
+    const g = farm();
+    g.charms = ['goldenHoe'];
+    produce(g, 'kale', 2, 0);
+    g.basket.forEach(p => toggleShip(g, p.uid));
+    const money = g.money;
+    ship(g);
+    expect(g.money).toBe(money);
+  });
+
+  it('compost uses charges, makes fertiliser and redraws seeds', () => {
+    const g = farm();
+    const pile = g.drawPile.length;
+    compostSeed(g, 0);
+    expect(g.fertiliser).toBe(1);
+    expect(g.hand).toHaveLength(TUNING.handSize);
+    expect(g.drawPile).toHaveLength(pile - 1);
+    compostSeed(g, 99); // no such seed
+    expect(g.compostLeft).toBe(TUNING.compostCharges - 1);
+    produce(g, 'kale', 1);
+    toggleShip(g, g.basket[0].uid);
+    compostProduce(g, g.basket[0].uid);
+    expect(g.basket).toHaveLength(0);
+    expect(g.shipSel).toHaveLength(0);
+    compostProduce(g, 12345); // no such produce
+    expect(g.compostedTotal).toBe(2);
+    g.compostLeft = 0;
+    compostSeed(g, 0); expect(lastText(g)).toMatch(/No compost charges/);
+    compostProduce(g, 1); expect(lastText(g)).toMatch(/No compost charges/);
+  });
+});
+
+describe('night and week end', () => {
+  it("Crow's Bargain eats one crop a night, and reports it", () => {
+    const g = farm();
+    g.charms = ['crowsBargain'];
+    planted(g, 'kale');
+    sleep(g);
+    expect(plotAt(g, fx, fy)!.crop).toBeNull();
+    expect(g.log.some(l => l.text.includes('Crows ate your Kale'))).toBe(true);
+  });
+
+  it('clearing the omen week of season one is a victory; continuing opens the cart', () => {
+    const g = farm();
+    g.week = 3;
+    g.weekCleared = true;
+    sleep(g);
+    expect(g.phase).toBe('victory');
+    continueFromVictory(g);
+    expect(g.phase).toBe('shop');
+  });
+
+  it('later omen weeks go straight to the cart', () => {
+    const g = farm();
+    g.season = 2; g.week = 3; g.weekCleared = true;
+    sleep(g);
+    expect(g.phase).toBe('shop');
+  });
+
+  it('the omen pool refills after every omen has been seen', () => {
+    const g = farm();
+    const seen = new Set<string>();
+    for (let i = 0; i < 7; i++) {
+      seen.add(g.omen);
+      g.week = 3; g.phase = 'shop';
+      leaveShop(g);
+    }
+    expect(seen.size).toBe(5);
+    expect(g.season).toBe(8);
+  });
+
+  it('a season turn with one crop says "crop", with none says nothing', () => {
+    const g = farm();
+    planted(g, 'kale');
+    g.week = 3; g.phase = 'shop';
+    leaveShop(g);
+    expect(lastText(g)).toBe('The season turns. 1 crop withered.');
+    const before = g.log.length;
+    g.week = 3; g.phase = 'shop';
+    leaveShop(g);
+    expect(g.log).toHaveLength(before);
+  });
+});
+
+describe('the traveling cart', () => {
+  function cart(money = 100) {
+    const g = farm();
+    g.weekCleared = true;
+    sleep(g);
+    g.money = money;
+    return g;
+  }
+
+  it('stocks two charms, a fixture and two packs', () => {
+    const g = cart();
+    expect(g.shop.map(s => s.kind)).toEqual(['charm', 'charm', 'fixture', 'pack', 'pack']);
+    expect(g.payout).not.toBeNull();
+  });
+
+  it('reroll costs money, climbs in price and keeps non-charm stock', () => {
+    const g = cart(2);
+    const fixture = g.shop[2];
+    reroll(g);
+    expect(g.money).toBe(0);
+    expect(g.rerollCost).toBe(TUNING.rerollBase + 1);
+    expect(g.shop).toContain(fixture);
+    reroll(g); // cannot afford
+    expect(g.rerollCost).toBe(TUNING.rerollBase + 1);
+  });
+
+  it('buy handles sold, unaffordable, full slots, charms, fixtures and every pack', () => {
+    const g = cart(0);
+    expect(buy(g, 99)).toBeNull();
+    expect(buy(g, 0)).toBe('Not enough money.');
+    g.money = 100;
+    g.charms = ['greenThumb', 'monoculture', 'rootCellar', 'sweetTooth', 'earlyRiser'];
+    g.shop[0] = { kind: 'charm', id: 'nightMarket', cost: 7, sold: false };
+    expect(buy(g, 0)).toMatch(/slots are full/);
+    g.charms = [];
+    expect(buy(g, 0)).toBeNull();
+    expect(g.charms).toEqual(['nightMarket']);
+    expect(buy(g, 0)).toBeNull(); // already sold
+    g.shop[2] = { kind: 'fixture', id: 'sprinkler', cost: 6, sold: false };
+    buy(g, 2);
+    expect(g.fixtureInv).toEqual(['sprinkler']);
+
+    for (const kind of ['seed', 'almanac', 'forecast'] as const) {
+      g.shop[3] = { kind: 'pack', id: kind, cost: 3, sold: false };
+      buy(g, 3);
+      expect(g.pack!.kind).toBe(kind);
+      skipPack(g);
+      expect(g.pack).toBeNull();
+    }
+  });
+
+  it('choosing from packs: seeds go to the pouch, forecasts need room', () => {
+    const g = cart();
+    expect(choosePack(g, 0)).toBeNull(); // no pack open
+    g.shop[3] = { kind: 'pack', id: 'seed', cost: 3, sold: false };
+    buy(g, 3);
+    const seed = g.pack!.seeds![1];
+    choosePack(g, 1);
+    expect(g.pouch).toContain(seed);
+    g.shop[4] = { kind: 'pack', id: 'forecast', cost: 3, sold: false };
+    buy(g, 4);
+    g.forecasts = ['rain', 'rain'];
+    expect(choosePack(g, 0)).toMatch(/slots are full/);
+    g.forecasts = [];
+    expect(choosePack(g, 0)).toBeNull();
+    expect(g.forecasts).toHaveLength(1);
+  });
+
+  it('seed packets roll editions some of the time', () => {
+    const g = cart(10_000);
+    const editions = new Set<string>();
+    for (let i = 0; i < 40; i++) {
+      g.shop[3] = { kind: 'pack', id: 'seed', cost: 0, sold: false };
+      buy(g, 3);
+      g.pack!.seeds!.forEach(s => editions.add(s.edition));
+      skipPack(g);
+    }
+    expect(editions.has('none')).toBe(true);
+    expect(editions.size).toBeGreaterThan(2);
+  });
+
+  it('sells charms for half, ignoring empty slots', () => {
+    const g = cart(0);
+    g.charms = ['nightMarket'];
+    sellCharm(g, 5);
+    expect(g.charms).toHaveLength(1);
+    sellCharm(g, 0);
+    expect(g.charms).toHaveLength(0);
+    expect(g.money).toBe(3);
+  });
+});

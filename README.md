@@ -1,0 +1,97 @@
+# Yield
+
+A walkable farming roguelike: Stardew-style days in the field, Balatro-style scoring at the shipping bin. Drawn in a folk-almanac style, entirely on canvas and DOM with no image assets.
+
+Full design: [GDD.md](GDD.md). This repository holds the playable prototype.
+
+## Quick start
+
+Needs Node.js 18 or newer (developed on Node 24).
+
+```sh
+npm install
+npm run dev        # play at http://localhost:5173
+```
+
+| Command | Does |
+|---|---|
+| `npm run dev` | Dev server with hot reload |
+| `npm run build` | Typecheck, then production build into `dist/` |
+| `npm test` | Run all tests |
+| `npm run coverage` | Run tests with coverage; fails below 90% for branches, statements, functions or lines. HTML report in `coverage/` |
+
+The page loads its fonts (IM Fell English) from Google Fonts and falls back to a system serif offline.
+
+## How to play
+
+1. **Seeds are cards.** Each morning you draw up to 6 from your Seed Pouch. Walk to the field, till a plot, plant a seed and water it every day it is growing.
+2. **Daylight is limited.** Walking and farm actions move the clock. At sunset the day ends. You can also sleep early at the farmhouse door.
+3. **Ship in patterns.** Harvested produce goes into your Basket. At the Shipping Bin choose up to 5: Pair, Trio, Three Sisters, Rainbow, Bumper Crop and so on. Score = **Yield × Quality**. Sort the cards by harvest order, crop, family, quality or yield; scoring still follows the order you pick them.
+4. **Meet the Quota.** Each week gives you 5 days and 4 shipments. Miss the quota by the last night, or spend the last shipment short of it, and the run ends.
+5. **Visit the Traveling Cart.** Between weeks, buy Charms, Fixtures, Seed Packets, Almanac Packs and Forecast Packs.
+6. **Survive the Omen.** The third week of each season adds a hazard, announced at the start of the season.
+
+**Compost** unwanted seeds or produce (4 charges a week) for fertiliser. Fertilised soil grows Silver, then Gold, produce.
+
+Clearing the first season's Omen Week wins. Play then continues endlessly with rising quotas.
+
+### Saving
+
+The run saves automatically after every action, so you can close or reload the page and pick up where you left off. One run is kept, in the browser's local storage. It belongs to that browser and address: another browser, or the dev server on a different port, starts its own. **New run** in the left panel abandons it.
+
+### Controls
+
+| Key | Action |
+|---|---|
+| `WASD` / arrows | Tap a new direction to turn; press again or hold to walk |
+| `E` / `Space` | Till, plant, water, harvest, or use what you face (door, bin, compost, well, pond) |
+| `F` | Fertilise the plot you face |
+| `R` | Place the next Fixture on the plot you face |
+| `U` | Turn the empty tilled plot you face back to grass |
+| `1`–`9`, `Tab` / `Shift+Tab` | Select a seed (or click it) |
+| `Z` / `X` | Use Forecast slot 1 / 2 (or click it) |
+| `P` | Seed Pouch and pattern levels |
+| `H` | Help |
+| `M` | Sound on / off (remembered between visits) |
+| `Enter` (main or numpad) | Confirm: begin, ship, sleep, continue |
+| `Esc` | Close a panel |
+
+## Prototype contents
+
+10 crops · 10 shipping patterns · 19 Charms · 6 Forecasts · 4 seed editions · 2 Fixtures (Sprinkler, Scarecrow) · 5 Omens · pattern levelling · the Cart · synthesised sound effects · autosave.
+
+**Not built yet:** music, season-specific crop lists, Greenhouse and other later fixtures, Starting Farms, difficulty levels and the Codex. Balance is untuned.
+
+## Code map
+
+| File | Contents |
+|---|---|
+| [src/data.ts](src/data.ts) | All content and tuning numbers (`TUNING`, `QUOTAS`) |
+| [src/scoring.ts](src/scoring.ts) | Pattern detection and Yield × Quality. Pure functions |
+| [src/game.ts](src/game.ts) | Run state and rules. No DOM |
+| [src/render.ts](src/render.ts) | Canvas drawing |
+| [src/ui.ts](src/ui.ts) | DOM panels, overlays and the score animation |
+| [src/audio.ts](src/audio.ts) | Sound effects, synthesised with Web Audio (no audio files) |
+| [src/save.ts](src/save.ts) | Autosave to local storage |
+| [src/sort.ts](src/sort.ts) | Sort orders for produce at the Shipping Bin |
+| [src/main.ts](src/main.ts) | Input handling and the frame loop |
+| [src/style.css](src/style.css) | Styling |
+
+Runs are driven by a seeded random generator (`newRun(seed)`), so tests are reproducible. In the browser console, `__yield.game()` returns the live state.
+
+## Tests
+
+Tests use Vitest. Browser-facing files run under jsdom with a stubbed canvas, so they check behaviour and that drawing code runs, not how it looks.
+
+| File | Covers |
+|---|---|
+| [tests/scoring.test.ts](tests/scoring.test.ts) | Patterns, quality tiers, Charm effects, quota scaling |
+| [tests/game.test.ts](tests/game.test.ts) | Core farming, week and Omen flow |
+| [tests/game-rules.test.ts](tests/game-rules.test.ts) | Edge cases for every rule, Forecasts and the Cart |
+| [tests/render.test.ts](tests/render.test.ts) | Canvas renderer |
+| [tests/audio.test.ts](tests/audio.test.ts) | Synth, mute preference and sound cues |
+| [tests/ui.test.ts](tests/ui.test.ts) | Panels, modals and screens |
+| [tests/main.test.ts](tests/main.test.ts) | Keyboard, mouse and frame loop through the real entry point |
+| [tests/save.test.ts](tests/save.test.ts) | Saving, restoring and rejecting bad saves |
+| [tests/resume.test.ts](tests/resume.test.ts) | Starting the game with a saved run |
+| [tests/sort.test.ts](tests/sort.test.ts) | Sort orders and the remembered choice |

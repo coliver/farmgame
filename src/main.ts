@@ -1,0 +1,216 @@
+import './style.css';
+import { play, toggleMuted } from './audio';
+import {
+  buy, choosePack, compostProduce, compostSeed, continueFromVictory, fertilise, interact,
+  leaveShop, move, newRun, placeFixture, reroll, say, selectSeed, sellCharm, ship, skipPack,
+  sleep, toggleShip, untill, useForecast, walkable, type Dir, type Game,
+} from './game';
+import { CH, CW, draw, type View } from './render';
+import { loadGame, saveGame } from './save';
+import { setSortMode, type SortMode } from './sort';
+import { animating, clearAnim, playScore, renderAll, renderToasts } from './ui';
+import type { ScoreResult } from './scoring';
+
+const canvas = document.getElementById('cv') as HTMLCanvasElement;
+canvas.width = CW; canvas.height = CH;
+const ctx = canvas.getContext('2d')!;
+
+const saved = loadGame();
+let g: Game = saved ?? newRun();
+if (saved?.phase === 'farm') say(g, 'Welcome back. Your farm is as you left it.');
+const view: View = { px: 0, py: 0, fromX: g.player.x, fromY: g.player.y, movedAt: 0 };
+// Debug hook for automated playtests.
+(window as unknown as Record<string, unknown>).__yield = { game: () => g, walkable: (x: number, y: number) => walkable(g, x, y) };
+
+/** Every change to the run passes through here, so this is also where it is saved. */
+function refresh() {
+  for (const c of g.cues.splice(0)) play(c);
+  renderAll(g);
+  saveGame(g);
+}
+
+function begin() {
+  g.phase = 'farm';
+  say(g, 'Spring, day one. Till the field and plant your seeds.');
+  play('open');
+}
+
+function openPanel(modal: 'help' | 'pouch' | 'restart') {
+  g.modal = modal;
+  play('open');
+}
+
+function closePanel() {
+  g.modal = null;
+  clearAnim();
+  play('close');
+}
+
+function mute() {
+  const off = toggleMuted();
+  say(g, off ? 'Sound off.' : 'Sound on.');
+  play('select'); // silent when muting
+}
+
+function after(fn: () => void) {
+  const day = g.dayCount;
+  fn();
+  if (g.dayCount !== day) { view.fromX = g.player.x; view.fromY = g.player.y; }
+  refresh();
+}
+
+// ---------------------------------------------------------------- keyboard
+
+const KEY_DIR: Record<string, Dir> = {
+  ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down',
+  ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
+};
+const held: Dir[] = [];
+let lastStep = 0;
+const STEP_MS = 135;
+
+function tryStep(dir: Dir, now: number) {
+  const fx = g.player.x, fy = g.player.y, day = g.dayCount;
+  const moved = move(g, dir);
+  if (moved && g.dayCount === day) { view.fromX = fx; view.fromY = fy; view.movedAt = now; }
+  else { view.fromX = g.player.x; view.fromY = g.player.y; }
+  lastStep = now;
+  refresh();
+}
+
+const farming = () => g.phase === 'farm' && !g.modal;
+
+window.addEventListener('keydown', e => {
+  const dir = KEY_DIR[e.code];
+  if (dir) e.preventDefault();
+  if (e.code === 'Space' || e.code === 'Tab') e.preventDefault();
+
+  if (e.code === 'Escape') {
+    if (g.modal && !animating()) { closePanel(); refresh(); }
+    return;
+  }
+  if (e.code === 'KeyM') {
+    if (!e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) { mute(); refresh(); }
+    return;
+  }
+  if (e.code === 'Enter' || e.code === 'NumpadEnter') {
+    if (g.phase === 'intro') { begin(); refresh(); }
+    else if (g.phase === 'victory') { continueFromVictory(g); refresh(); }
+    else if (g.modal === 'sleep') after(() => sleep(g));
+    else if (g.modal === 'ship') doShip();
+    return;
+  }
+  if (!farming()) return;
+
+  if (dir) {
+    if (!e.repeat && !held.includes(dir)) {
+      held.unshift(dir);
+      const now = performance.now();
+      // A fresh press in a new direction only turns, so you can face a plot without stepping onto it.
+      if (g.player.facing !== dir) { g.player.facing = dir; lastStep = now + 60; refresh(); }
+      else tryStep(dir, now);
+    }
+    return;
+  }
+  if (e.repeat) return;
+  switch (e.code) {
+    case 'KeyE': case 'Space': after(() => interact(g)); break;
+    case 'KeyF': after(() => fertilise(g)); break;
+    case 'KeyR': after(() => placeFixture(g)); break;
+    case 'KeyU': after(() => untill(g)); break;
+    case 'KeyZ': after(() => useForecast(g, 0)); break;
+    case 'KeyX': after(() => useForecast(g, 1)); break;
+    case 'KeyH': openPanel('help'); refresh(); break;
+    case 'KeyP': openPanel('pouch'); refresh(); break;
+    case 'Tab': if (g.hand.length) { selectSeed(g, (g.selected + (e.shiftKey ? -1 : 1) + g.hand.length) % g.hand.length); refresh(); } break;
+    default:
+      if (/^Digit[1-9]$/.test(e.code)) { selectSeed(g, Number(e.code.slice(5)) - 1); refresh(); }
+  }
+});
+window.addEventListener('keyup', e => {
+  const dir = KEY_DIR[e.code];
+  if (dir) { const i = held.indexOf(dir); if (i >= 0) held.splice(i, 1); }
+});
+window.addEventListener('blur', () => { held.length = 0; });
+
+// ---------------------------------------------------------------- clicks
+
+/** Each counted line climbs a semitone; the total lands with a chord, and a fanfare if it met the quota. */
+function scoreSound(run: Game, res: ScoreResult, step: number) {
+  if (step > res.lines.length) {
+    play(res.total > 0 ? 'total' : 'deny');
+    if (run.weekCleared) play('quotaMet');
+    return;
+  }
+  const line = res.lines[step - 1], prev = res.lines[step - 2];
+  play(prev && line.quality !== prev.quality ? 'mult' : 'chip', 2 ** (Math.min(step - 1, 24) / 12));
+}
+
+function doShip() {
+  if (animating()) return;
+  const run = g;
+  const res = ship(run);
+  const endRun = () => {
+    if (g !== run) return; // a new run started while the score was on screen
+    g.modal = null; g.phase = 'gameover'; clearAnim(); play('gameOver'); refresh();
+  };
+  if (res) playScore(res, refresh, run.doomed ? endRun : undefined, step => scoreSound(run, res, step));
+  refresh();
+}
+
+document.addEventListener('click', e => {
+  const el = (e.target as HTMLElement).closest<HTMLElement>('[data-act]');
+  if (!el) return;
+  const i = Number(el.dataset.i);
+  const uid = Number(el.dataset.uid);
+  switch (el.dataset.act) {
+    case 'begin': begin(); break;
+    case 'seed': selectSeed(g, i); break;
+    case 'forecast': if (farming()) after(() => useForecast(g, i)); return;
+    case 'pick': if (!animating()) { clearAnim(); g.lastResult = null; toggleShip(g, uid); } break;
+    case 'ship': doShip(); return;
+    case 'close': if (!animating()) closePanel(); break;
+    case 'sleep': after(() => sleep(g)); return;
+    case 'compostSeed': compostSeed(g, i); break;
+    case 'compostProduce': compostProduce(g, uid); break;
+    case 'help': openPanel('help'); break;
+    case 'pouch': openPanel('pouch'); break;
+    case 'mute': mute(); break;
+    case 'sort': setSortMode(el.dataset.sort as SortMode); play('select'); break;
+    case 'restart': openPanel('restart'); break;
+    case 'buy': { const err = buy(g, i); if (err) flash(err); break; }
+    case 'choose': { const err = choosePack(g, i); if (err) flash(err); break; }
+    case 'skip': skipPack(g); play('close'); break;
+    case 'reroll': reroll(g); break;
+    case 'sell': sellCharm(g, i); break;
+    case 'leave': after(() => leaveShop(g)); return;
+    case 'continue': continueFromVictory(g); break;
+    case 'newRun':
+      g = newRun(); clearAnim(); play('open');
+      view.fromX = g.player.x; view.fromY = g.player.y;
+      break;
+  }
+  refresh();
+});
+
+function flash(text: string) {
+  const el = document.createElement('div');
+  el.className = 'flash';
+  el.textContent = text;
+  document.body.appendChild(el); // outside #overlay, which re-renders after every click
+  setTimeout(() => el.remove(), 1800);
+}
+
+// ---------------------------------------------------------------- loop
+
+let lastToast = 0;
+function frame(now: number) {
+  if (farming() && held.length && now - lastStep >= STEP_MS) tryStep(held[0], now);
+  draw(ctx, g, view, now);
+  if (now - lastToast > 200) { renderToasts(g); lastToast = now; }
+  requestAnimationFrame(frame);
+}
+
+refresh();
+document.fonts?.ready.then(() => refresh());
+requestAnimationFrame(frame);

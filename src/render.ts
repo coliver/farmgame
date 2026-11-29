@@ -1,0 +1,385 @@
+// Canvas renderer: woodcut / almanac look, everything drawn procedurally.
+import { CROPS, type Family } from './data';
+import { FIELD, H, MAP, W, dayLength, facingTile, plotAt, type Game, type Growing } from './game';
+
+export const TILE = 40;
+export const CW = W * TILE;
+export const CH = H * TILE;
+
+const C = {
+  parchment: '#efe3c8',
+  parchDark: '#e2d2ad',
+  grass: '#d9d3a4',
+  grassInk: '#7d8f5a',
+  path: '#eadbb6',
+  fieldGround: '#d6c79c',
+  soil: '#8a6a46',
+  soilWet: '#5b4330',
+  ink: '#2b2118',
+  inkSoft: 'rgba(43,33,24,0.35)',
+  ochre: '#c08a2e',
+  sage: '#7d8f5a',
+  madder: '#9c3b2a',
+  indigo: '#34466b',
+  pond: '#5d7393',
+};
+
+function hash(x: number, y: number, n = 0) {
+  let h = (x * 374761393 + y * 668265263 + n * 2147483647) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+let bg: HTMLCanvasElement | null = null;
+
+function line(ctx: CanvasRenderingContext2D, x1: number, y1: number, x2: number, y2: number) {
+  ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+}
+
+function hatch(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, gap: number, color: string) {
+  ctx.save();
+  ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
+  ctx.strokeStyle = color; ctx.lineWidth = 1;
+  for (let i = -h; i < w; i += gap) line(ctx, x + i, y + h, x + i + h, y);
+  ctx.restore();
+}
+
+function buildBackground(): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = CW; c.height = CH;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = C.parchment; ctx.fillRect(0, 0, CW, CH);
+
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const t = MAP[y * W + x];
+    const px = x * TILE, py = y * TILE;
+    if (t === 'grass' || t === 'tree' || t === 'house' || t === 'door') {
+      ctx.fillStyle = C.grass; ctx.fillRect(px, py, TILE, TILE);
+      ctx.strokeStyle = C.grassInk; ctx.lineWidth = 1;
+      for (let k = 0; k < 4; k++) {
+        const gx = px + 4 + hash(x, y, k) * 30, gy = py + 8 + hash(x, y, k + 9) * 28;
+        line(ctx, gx, gy, gx - 2, gy - 5); line(ctx, gx, gy, gx + 2, gy - 6);
+      }
+    } else if (t === 'path' || t === 'bin' || t === 'compost' || t === 'well') {
+      ctx.fillStyle = C.path; ctx.fillRect(px, py, TILE, TILE);
+      ctx.fillStyle = C.inkSoft;
+      for (let k = 0; k < 3; k++) {
+        ctx.beginPath();
+        ctx.ellipse(px + 6 + hash(x, y, k) * 28, py + 6 + hash(x, y, k + 4) * 28, 2.5, 1.6, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (t === 'field') {
+      ctx.fillStyle = C.fieldGround; ctx.fillRect(px, py, TILE, TILE);
+      ctx.fillStyle = C.inkSoft;
+      for (let k = 0; k < 5; k++) ctx.fillRect(px + hash(x, y, k) * 38, py + hash(x, y, k + 7) * 38, 1.5, 1.5);
+    } else if (t === 'pond') {
+      ctx.fillStyle = C.pond; ctx.fillRect(px, py, TILE, TILE);
+    }
+  }
+
+  // field border: double ink rule like an almanac plate
+  const fx = FIELD.x0 * TILE, fy = FIELD.y0 * TILE;
+  const fw = (FIELD.x1 - FIELD.x0 + 1) * TILE, fh = (FIELD.y1 - FIELD.y0 + 1) * TILE;
+  ctx.strokeStyle = C.ink; ctx.lineWidth = 2; ctx.strokeRect(fx - 3, fy - 3, fw + 6, fh + 6);
+  ctx.lineWidth = 1; ctx.strokeRect(fx - 7, fy - 7, fw + 14, fh + 14);
+
+  // pond waves
+  ctx.strokeStyle = 'rgba(239,227,200,0.7)'; ctx.lineWidth = 1.2;
+  for (let i = 0; i < 6; i++) {
+    const wx = 14 * TILE + 10 + (i % 3) * 52, wy = TILE + 14 + Math.floor(i / 3) * 36;
+    ctx.beginPath(); ctx.moveTo(wx, wy);
+    ctx.quadraticCurveTo(wx + 6, wy - 5, wx + 12, wy); ctx.quadraticCurveTo(wx + 18, wy + 5, wx + 24, wy);
+    ctx.stroke();
+  }
+  ctx.strokeStyle = C.ink; ctx.lineWidth = 2; ctx.strokeRect(14 * TILE, TILE, 4 * TILE, 2 * TILE);
+
+  drawHouse(ctx);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const t = MAP[y * W + x];
+    if (t === 'tree') drawTree(ctx, x * TILE, y * TILE, hash(x, y, 3));
+    if (t === 'bin') drawBin(ctx, x * TILE, y * TILE);
+    if (t === 'compost') drawCompost(ctx, x * TILE, y * TILE);
+    if (t === 'well') drawWell(ctx, x * TILE, y * TILE);
+  }
+  return c;
+}
+
+function drawTree(ctx: CanvasRenderingContext2D, px: number, py: number, r: number) {
+  const cx = px + TILE / 2, cy = py + TILE / 2 - 2;
+  ctx.fillStyle = C.ink; ctx.fillRect(cx - 2, cy + 6, 4, 12);
+  ctx.fillStyle = r > 0.5 ? '#6f8350' : '#5f7446';
+  ctx.beginPath();
+  ctx.arc(cx - 6, cy + 2, 10, 0, Math.PI * 2);
+  ctx.arc(cx + 6, cy + 1, 11, 0, Math.PI * 2);
+  ctx.arc(cx, cy - 7, 11, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = C.ink; ctx.lineWidth = 1.5; ctx.stroke();
+  hatch(ctx, cx - 4, cy - 2, 18, 14, 4, 'rgba(43,33,24,0.45)');
+}
+
+function drawHouse(ctx: CanvasRenderingContext2D) {
+  const x = 1 * TILE, y = 1 * TILE, w = 4 * TILE, h = 3 * TILE;
+  ctx.fillStyle = '#d8c39a'; ctx.fillRect(x + 6, y + 40, w - 12, h - 40);
+  ctx.strokeStyle = C.ink; ctx.lineWidth = 2; ctx.strokeRect(x + 6, y + 40, w - 12, h - 40);
+  // timber frame
+  ctx.lineWidth = 1.5;
+  line(ctx, x + 6, y + 70, x + w - 6, y + 70);
+  for (const dx of [40, 120]) line(ctx, x + dx, y + 40, x + dx, y + h);
+  // roof
+  ctx.fillStyle = C.madder;
+  ctx.beginPath(); ctx.moveTo(x - 2, y + 44); ctx.lineTo(x + w / 2, y + 2); ctx.lineTo(x + w + 2, y + 44); ctx.closePath();
+  ctx.fill(); ctx.lineWidth = 2; ctx.stroke();
+  ctx.save(); ctx.clip();
+  ctx.strokeStyle = 'rgba(43,33,24,0.5)'; ctx.lineWidth = 1;
+  for (let i = 0; i < 8; i++) line(ctx, x, y + 10 + i * 5, x + w, y + 10 + i * 5);
+  ctx.restore();
+  // window
+  ctx.fillStyle = C.ochre; ctx.fillRect(x + 20, y + 80, 18, 16);
+  ctx.strokeStyle = C.ink; ctx.strokeRect(x + 20, y + 80, 18, 16);
+  line(ctx, x + 29, y + 80, x + 29, y + 96);
+  // door at tile (3,3)
+  const dx = 3 * TILE + 8, dy = 3 * TILE + 2;
+  ctx.fillStyle = '#6b4a2e'; ctx.fillRect(dx, dy, 24, 36);
+  ctx.strokeRect(dx, dy, 24, 36);
+  ctx.fillStyle = C.ochre; ctx.beginPath(); ctx.arc(dx + 19, dy + 20, 2, 0, Math.PI * 2); ctx.fill();
+}
+
+function drawBin(ctx: CanvasRenderingContext2D, px: number, py: number) {
+  ctx.fillStyle = '#9a7246'; ctx.fillRect(px + 4, py + 12, 32, 24);
+  ctx.strokeStyle = C.ink; ctx.lineWidth = 2; ctx.strokeRect(px + 4, py + 12, 32, 24);
+  ctx.lineWidth = 1; line(ctx, px + 4, py + 24, px + 36, py + 24);
+  ctx.fillStyle = '#7a5634'; ctx.fillRect(px + 2, py + 6, 36, 7); ctx.strokeRect(px + 2, py + 6, 36, 7);
+  ctx.fillStyle = C.ink; ctx.font = 'bold 10px "IM Fell English SC", serif'; ctx.textAlign = 'center';
+  ctx.fillText('SHIP', px + 20, py + 34);
+}
+
+function drawCompost(ctx: CanvasRenderingContext2D, px: number, py: number) {
+  ctx.fillStyle = '#6f5a3a'; ctx.fillRect(px + 5, py + 14, 30, 22);
+  ctx.strokeStyle = C.ink; ctx.lineWidth = 2; ctx.strokeRect(px + 5, py + 14, 30, 22);
+  ctx.lineWidth = 1; for (const dx of [12, 20, 28]) line(ctx, px + dx, py + 14, px + dx, py + 36);
+  ctx.strokeStyle = C.inkSoft;
+  for (const dx of [12, 22]) {
+    ctx.beginPath(); ctx.moveTo(px + dx, py + 12);
+    ctx.quadraticCurveTo(px + dx - 4, py + 7, px + dx, py + 3); ctx.stroke();
+  }
+}
+
+function drawWell(ctx: CanvasRenderingContext2D, px: number, py: number) {
+  ctx.fillStyle = '#b5a887'; ctx.beginPath(); ctx.ellipse(px + 20, py + 28, 15, 9, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = C.ink; ctx.lineWidth = 2; ctx.stroke();
+  ctx.fillStyle = C.pond; ctx.beginPath(); ctx.ellipse(px + 20, py + 27, 9, 5, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.lineWidth = 2; line(ctx, px + 7, py + 26, px + 7, py + 6); line(ctx, px + 33, py + 26, px + 33, py + 6);
+  ctx.fillStyle = C.madder;
+  ctx.beginPath(); ctx.moveTo(px + 2, py + 9); ctx.lineTo(px + 20, py); ctx.lineTo(px + 38, py + 9); ctx.closePath();
+  ctx.fill(); ctx.stroke();
+}
+
+// ---------------------------------------------------------------- dynamic layer
+
+function drawCrop(ctx: CanvasRenderingContext2D, px: number, py: number, g: Growing, t: number) {
+  const def = CROPS[g.seed.crop];
+  const prog = g.ripe ? 1 : g.age / g.target;
+  const cx = px + TILE / 2, base = py + TILE - 8;
+  ctx.strokeStyle = C.ink; ctx.lineWidth = 1.5;
+  if (prog === 0) {
+    ctx.fillStyle = '#4a3624';
+    ctx.beginPath(); ctx.ellipse(cx, base - 2, 5, 3, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    return;
+  }
+  const s = 0.45 + 0.55 * prog;
+  const sway = g.ripe ? Math.sin(t / 500 + px) * 1.2 : 0;
+  ctx.save();
+  ctx.translate(cx + sway, base);
+  ctx.scale(s, s);
+  drawPlant(ctx, def.family, def.id, def.color, g.ripe);
+  ctx.restore();
+  if (g.seed.edition !== 'none') {
+    const col = { gold: C.ochre, twin: C.indigo, iridium: '#7b4f8f', perennial: C.sage }[g.seed.edition];
+    ctx.fillStyle = col;
+    ctx.beginPath(); ctx.arc(px + TILE - 7, py + 7, 3.5, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = C.ink; ctx.lineWidth = 1; ctx.stroke();
+  }
+  if (g.ripe) {
+    const a = 0.5 + 0.5 * Math.sin(t / 250 + py);
+    ctx.fillStyle = `rgba(192,138,46,${0.35 + a * 0.4})`;
+    ctx.font = '12px serif'; ctx.textAlign = 'center';
+    ctx.fillText('✦', px + 8, py + 12);
+  }
+}
+
+function leaf(ctx: CanvasRenderingContext2D, x: number, y: number, len: number, ang: number, fill: string) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(ang);
+  ctx.fillStyle = fill;
+  ctx.beginPath(); ctx.moveTo(0, 0);
+  ctx.quadraticCurveTo(len * 0.4, -len * 0.35, len, 0);
+  ctx.quadraticCurveTo(len * 0.4, len * 0.35, 0, 0);
+  ctx.fill(); ctx.stroke();
+  ctx.restore();
+}
+
+function drawPlant(ctx: CanvasRenderingContext2D, fam: Family, id: string, color: string, ripe: boolean) {
+  ctx.strokeStyle = C.ink; ctx.lineWidth = 1.5;
+  const green = '#6f8a4a';
+  switch (fam) {
+    case 'Root': {
+      leaf(ctx, 0, -6, 16, -Math.PI / 2 - 0.5, green);
+      leaf(ctx, 0, -6, 18, -Math.PI / 2, green);
+      leaf(ctx, 0, -6, 16, -Math.PI / 2 + 0.5, green);
+      if (ripe) {
+        ctx.fillStyle = color;
+        ctx.beginPath(); ctx.ellipse(0, -2, id === 'potato' ? 9 : 7, 6, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        hatch(ctx, -2, -6, 8, 8, 3, 'rgba(43,33,24,0.35)');
+      }
+      break;
+    }
+    case 'Greens': {
+      const fill = ripe ? color : green;
+      for (let i = 0; i < 5; i++) leaf(ctx, 0, -4, 15, -Math.PI + (i * Math.PI) / 4, fill);
+      if (ripe) {
+        ctx.fillStyle = color; ctx.beginPath(); ctx.arc(0, -8, id === 'cabbage' ? 10 : 7, 0, Math.PI * 2);
+        ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.arc(0, -8, 4, Math.PI, Math.PI * 2); ctx.stroke();
+      }
+      break;
+    }
+    case 'Fruit': {
+      line(ctx, 0, 0, 0, -18);
+      leaf(ctx, 0, -10, 14, -Math.PI + 0.3, green);
+      leaf(ctx, 0, -14, 14, -0.3, green);
+      if (ripe) {
+        ctx.fillStyle = color;
+        const pts = id === 'squash' ? [[0, -4, 9]] : [[-7, -6, 5], [6, -9, 5], [-1, -18, 4.5]];
+        for (const [x, y, r] of pts) { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
+      }
+      break;
+    }
+    case 'Field': {
+      ctx.lineWidth = 2; line(ctx, 0, 0, 0, -28); ctx.lineWidth = 1.5;
+      leaf(ctx, 0, -8, 14, -Math.PI + 0.6, green);
+      leaf(ctx, 0, -14, 14, -0.6, green);
+      leaf(ctx, 0, -20, 12, -Math.PI + 0.7, green);
+      if (ripe) {
+        ctx.fillStyle = color;
+        if (id === 'corn') { ctx.beginPath(); ctx.ellipse(5, -20, 4, 9, 0.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
+        else for (const [x, y] of [[-6, -12], [6, -18], [-5, -24]]) {
+          ctx.beginPath(); ctx.ellipse(x, y, 2.5, 6, 0.3, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        }
+      }
+      break;
+    }
+  }
+}
+
+function drawFixture(ctx: CanvasRenderingContext2D, id: string, px: number, py: number) {
+  const cx = px + TILE / 2, cy = py + TILE / 2;
+  ctx.strokeStyle = C.ink; ctx.lineWidth = 2;
+  if (id === 'sprinkler') {
+    ctx.fillStyle = '#8b8f94';
+    ctx.beginPath(); ctx.arc(cx, cy + 4, 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.lineWidth = 1.5;
+    for (let i = 0; i < 4; i++) {
+      const a = (i * Math.PI) / 2;
+      line(ctx, cx + Math.cos(a) * 9, cy + 4 + Math.sin(a) * 9, cx + Math.cos(a) * 15, cy + 4 + Math.sin(a) * 15);
+    }
+    ctx.fillStyle = C.indigo; ctx.beginPath(); ctx.arc(cx, cy + 4, 2.5, 0, Math.PI * 2); ctx.fill();
+  } else {
+    line(ctx, cx, cy - 12, cx, cy + 16);
+    line(ctx, cx - 13, cy - 2, cx + 13, cy - 2);
+    ctx.fillStyle = '#d9c08a'; ctx.beginPath(); ctx.arc(cx, cy - 13, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = C.ochre;
+    ctx.beginPath(); ctx.moveTo(cx - 10, cy - 16); ctx.lineTo(cx + 10, cy - 16); ctx.lineTo(cx, cy - 26); ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = C.madder; ctx.fillRect(cx - 6, cy - 2, 12, 12); ctx.strokeRect(cx - 6, cy - 2, 12, 12);
+  }
+}
+
+function drawPlayer(ctx: CanvasRenderingContext2D, px: number, py: number, facing: string, walking: number) {
+  const cx = px + TILE / 2, by = py + TILE - 4;
+  const bob = Math.abs(Math.sin(walking * Math.PI)) * 2;
+  ctx.fillStyle = 'rgba(43,33,24,0.25)';
+  ctx.beginPath(); ctx.ellipse(cx, by, 10, 3.5, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.save(); ctx.translate(0, -bob);
+  ctx.strokeStyle = C.ink; ctx.lineWidth = 1.8;
+  // legs
+  ctx.fillStyle = C.indigo;
+  ctx.fillRect(cx - 6, by - 10, 5, 9); ctx.strokeRect(cx - 6, by - 10, 5, 9);
+  ctx.fillRect(cx + 1, by - 10, 5, 9); ctx.strokeRect(cx + 1, by - 10, 5, 9);
+  // smock
+  ctx.fillStyle = C.madder;
+  ctx.beginPath(); ctx.moveTo(cx - 9, by - 9); ctx.lineTo(cx - 7, by - 24); ctx.lineTo(cx + 7, by - 24); ctx.lineTo(cx + 9, by - 9); ctx.closePath();
+  ctx.fill(); ctx.stroke();
+  hatch(ctx, cx - 8, by - 22, 16, 12, 4, 'rgba(43,33,24,0.3)');
+  // head
+  ctx.fillStyle = '#e8c9a0';
+  ctx.beginPath(); ctx.arc(cx, by - 29, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  // eyes by facing
+  ctx.fillStyle = C.ink;
+  if (facing === 'down') { ctx.fillRect(cx - 3, by - 29, 1.6, 1.6); ctx.fillRect(cx + 1.5, by - 29, 1.6, 1.6); }
+  if (facing === 'left') ctx.fillRect(cx - 4, by - 29, 1.6, 1.6);
+  if (facing === 'right') ctx.fillRect(cx + 2.5, by - 29, 1.6, 1.6);
+  // straw hat
+  ctx.fillStyle = C.ochre;
+  ctx.beginPath(); ctx.ellipse(cx, by - 33, 11, 3.5, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.ellipse(cx, by - 36, 5.5, 4, 0, Math.PI, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.restore();
+}
+
+// ---------------------------------------------------------------- frame
+
+export interface View { px: number; py: number; fromX: number; fromY: number; movedAt: number }
+
+export function draw(ctx: CanvasRenderingContext2D, g: Game, view: View, t: number) {
+  if (!bg) bg = buildBackground();
+  ctx.drawImage(bg, 0, 0);
+
+  // field plots
+  for (let y = FIELD.y0; y <= FIELD.y1; y++) for (let x = FIELD.x0; x <= FIELD.x1; x++) {
+    const p = plotAt(g, x, y)!;
+    const px = x * TILE, py = y * TILE;
+    if (p.tilled) {
+      ctx.fillStyle = p.watered ? C.soilWet : C.soil;
+      ctx.fillRect(px + 2, py + 2, TILE - 4, TILE - 4);
+      ctx.strokeStyle = p.watered ? 'rgba(20,14,8,0.6)' : 'rgba(43,33,24,0.55)'; ctx.lineWidth = 1;
+      for (let k = 0; k < 4; k++) line(ctx, px + 5, py + 9 + k * 8, px + TILE - 5, py + 9 + k * 8);
+      ctx.strokeStyle = C.ink; ctx.lineWidth = 1.2; ctx.strokeRect(px + 2, py + 2, TILE - 4, TILE - 4);
+      if (p.richness > 0) {
+        ctx.fillStyle = p.richness === 2 ? C.ochre : '#c9c9c9';
+        ctx.font = '9px serif'; ctx.textAlign = 'left';
+        ctx.fillText(p.richness === 2 ? '★★' : '★', px + 4, py + TILE - 5);
+      }
+    }
+    if (p.crop) drawCrop(ctx, px, py, p.crop, t);
+  }
+  for (const f of g.fixtures) drawFixture(ctx, f.id, f.x * TILE, f.y * TILE);
+
+  // facing marker
+  if (g.phase === 'farm' && !g.modal) {
+    const ft = facingTile(g);
+    ctx.save();
+    ctx.strokeStyle = C.madder; ctx.lineWidth = 2; ctx.setLineDash([5, 4]);
+    ctx.lineDashOffset = -t / 60;
+    ctx.strokeRect(ft.x * TILE + 1, ft.y * TILE + 1, TILE - 2, TILE - 2);
+    ctx.restore();
+  }
+
+  // player tween
+  const k = Math.min(1, (t - view.movedAt) / 110);
+  const px = (view.fromX + (g.player.x - view.fromX) * k) * TILE;
+  const py = (view.fromY + (g.player.y - view.fromY) * k) * TILE;
+  drawPlayer(ctx, px, py, g.player.facing, k < 1 ? k : 0);
+
+  // daylight tint: warm late afternoon, indigo dusk
+  const f = g.minutes / dayLength(g);
+  if (f > 0.6) {
+    const a = (f - 0.6) / 0.4;
+    ctx.fillStyle = `rgba(192,110,46,${0.12 * Math.min(1, a * 1.5)})`;
+    ctx.fillRect(0, 0, CW, CH);
+    if (a > 0.5) { ctx.fillStyle = `rgba(52,70,107,${0.35 * (a - 0.5) * 2})`; ctx.fillRect(0, 0, CW, CH); }
+  }
+
+  // vignette
+  const grd = ctx.createRadialGradient(CW / 2, CH / 2, CH * 0.45, CW / 2, CH / 2, CW * 0.65);
+  grd.addColorStop(0, 'rgba(90,60,30,0)');
+  grd.addColorStop(1, 'rgba(90,60,30,0.28)');
+  ctx.fillStyle = grd; ctx.fillRect(0, 0, CW, CH);
+}
