@@ -12,7 +12,9 @@ import { animating, clearAnim, playScore, renderAll, renderToasts } from './ui';
 import type { ScoreResult } from './scoring';
 
 const canvas = document.getElementById('cv') as HTMLCanvasElement;
-canvas.width = CW; canvas.height = CH;
+/** Draw at twice the map's size so the canvas stays sharp when scaled up or on dense screens. */
+const SCALE = 2;
+canvas.width = CW * SCALE; canvas.height = CH * SCALE;
 const ctx = canvas.getContext('2d')!;
 
 const saved = loadGame();
@@ -206,7 +208,7 @@ function flash(text: string) {
 let lastToast = 0;
 function frame(now: number) {
   if (farming() && held.length && now - lastStep >= STEP_MS) tryStep(held[0], now);
-  draw(ctx, g, view, now);
+  draw(ctx, g, view, now, SCALE);
   if (now - lastToast > 200) { renderToasts(g); lastToast = now; }
   requestAnimationFrame(frame);
 }

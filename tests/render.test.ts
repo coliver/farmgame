@@ -63,3 +63,15 @@ describe('draw', () => {
     expect(dashes() - start).toBe(3);
   });
 });
+
+describe('render scale', () => {
+  it('paints the background once per scale and draws in map coordinates', () => {
+    const g = newRun(4);
+    g.phase = 'farm';
+    const before = calls.filter(c => c === 'setTransform').length;
+    draw(ctx(), g, view(), 0, 2);
+    draw(ctx(), g, view(), 0, 2);
+    draw(ctx(), g, view(), 0, 1);
+    expect(calls.filter(c => c === 'setTransform').length - before).toBe(3);
+  });
+});

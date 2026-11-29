@@ -66,9 +66,9 @@ describe('panels', () => {
     renderAll(g);
     expect(text('#left')).toContain('Week I');
     expect(text('#left')).toContain('Strikes in the Omen Week');
-    expect($$('#tray .hand .card')).toHaveLength(6);
-    expect(text('#tray .basket')).toContain('Empty');
-    expect($$('#right .card.empty')).toHaveLength(6);
+    expect($$('#tray .hand .card.mini')).toHaveLength(6);
+    expect(text('#right .basket')).toContain('Empty');
+    expect($$('#right .row.empty')).toHaveLength(6);
     expect(text('#right')).toContain('None. Buy at the Cart.');
     expect($('#overlay')!.className).toBe('');
   });
@@ -84,11 +84,25 @@ describe('panels', () => {
     stock(g, 4);
     renderAll(g);
     expect(text('#right')).toContain('Green Thumb');
-    expect($$('#right .card.forecast .key').map(e => e.textContent)).toEqual(['Z', 'X']);
+    expect($$('#right .row.forecast .key').map(e => e.textContent)).toEqual(['Z', 'X']);
     expect($$('#right .chip em')).toHaveLength(1);
     expect($('#tray .card.ed-gold .ed')!.textContent).toBe('gold');
-    expect($$('#tray .card.produce')).toHaveLength(4);
+    expect(text('#right .basket')).toContain('4/10');
     expect($('#left .quota.cleared')).not.toBeNull();
+  });
+
+  it('groups the basket by crop, most plentiful first, with quality stars', () => {
+    const g = farm();
+    g.basket = [
+      { uid: 1, crop: 'radish', quality: 0 },
+      { uid: 2, crop: 'carrot', quality: 0 },
+      { uid: 3, crop: 'carrot', quality: 2 },
+      { uid: 4, crop: 'carrot', quality: 1 },
+      { uid: 5, crop: 'cabbage', quality: 0 },
+    ];
+    renderAll(g);
+    const rows = $$('#right .tally li').map(li => li.textContent!.replace(/\s+/g, ' ').trim());
+    expect(rows).toEqual(['Carrot×3★★ ★', 'Cabbage×1', 'Radish×1']);
   });
 
   it('marks the omen week, and greys charms under the Tax Collector', () => {
@@ -98,7 +112,7 @@ describe('panels', () => {
     renderAll(g);
     expect(text('#left')).toContain('Omen Week');
     expect(text('#left')).toContain('Season 14');
-    expect($('#right .card.charm.disabled')).not.toBeNull();
+    expect($('#right .row.charm.disabled')).not.toBeNull();
   });
 
   it('explains an empty hand differently when seeds remain', () => {

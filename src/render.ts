@@ -30,7 +30,8 @@ function hash(x: number, y: number, n = 0) {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
-let bg: HTMLCanvasElement | null = null;
+/** The background is static, so it is painted once per render scale and reused every frame. */
+let bg: { canvas: HTMLCanvasElement; scale: number } | null = null;
 
 function line(ctx: CanvasRenderingContext2D, x1: number, y1: number, x2: number, y2: number) {
   ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
@@ -44,10 +45,11 @@ function hatch(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h
   ctx.restore();
 }
 
-function buildBackground(): HTMLCanvasElement {
+function buildBackground(scale: number): HTMLCanvasElement {
   const c = document.createElement('canvas');
-  c.width = CW; c.height = CH;
+  c.width = CW * scale; c.height = CH * scale;
   const ctx = c.getContext('2d')!;
+  ctx.scale(scale, scale);
   ctx.fillStyle = C.parchment; ctx.fillRect(0, 0, CW, CH);
 
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
@@ -328,9 +330,15 @@ function drawPlayer(ctx: CanvasRenderingContext2D, px: number, py: number, facin
 
 export interface View { px: number; py: number; fromX: number; fromY: number; movedAt: number }
 
-export function draw(ctx: CanvasRenderingContext2D, g: Game, view: View, t: number) {
-  if (!bg) bg = buildBackground();
-  ctx.drawImage(bg, 0, 0);
+/**
+ * Paint one frame in map coordinates (CW × CH). `scale` is the backing-store multiple of the
+ * canvas: 2 keeps the woodcut lines sharp when the canvas is shown larger than 800 × 520 or on a
+ * high-density screen.
+ */
+export function draw(ctx: CanvasRenderingContext2D, g: Game, view: View, t: number, scale = 1) {
+  if (!bg || bg.scale !== scale) bg = { canvas: buildBackground(scale), scale };
+  ctx.setTransform(scale, 0, 0, scale, 0, 0);
+  ctx.drawImage(bg.canvas, 0, 0, CW, CH);
 
   // field plots
   for (let y = FIELD.y0; y <= FIELD.y1; y++) for (let x = FIELD.x0; x <= FIELD.x1; x++) {

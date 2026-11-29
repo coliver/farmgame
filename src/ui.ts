@@ -1,7 +1,7 @@
 // DOM panels and overlays. Pure view: reads Game, writes HTML with data-act hooks.
 import {
   CHARMS, CROPS, EDITION_TEXT, FIXTURES, FORECASTS, OMENS, PATTERNS, PATTERN_ORDER,
-  QUALITY_NAME, SEASON_NAMES, TUNING, quotaFor, type CharmId, type ForecastId,
+  QUALITY_NAME, SEASON_NAMES, TUNING, quotaFor, type CharmId, type CropId, type ForecastId,
 } from './data';
 import { isMuted } from './audio';
 import { SORTS, sortMode, sortProduce, type SortMode } from './sort';
@@ -41,14 +41,13 @@ export function clearAnim() { if (anim) clearInterval(anim.timer); anim = null; 
 
 // ---------------------------------------------------------------- cards
 
-function seedCard(s: Seed, i: number, opts: { selected?: boolean; act?: string; price?: string } = {}) {
+function seedCard(s: Seed, i: number, opts: { selected?: boolean; act?: string; price?: string; mini?: boolean } = {}) {
   const c = CROPS[s.crop];
-  return `<div class="card seed ed-${s.edition} ${opts.selected ? 'sel' : ''}" style="--c:${c.color}"
-      ${opts.act ? `data-act="${opts.act}" data-i="${i}"` : ''} title="${c.name}${s.edition !== 'none' ? ' · ' + EDITION_TEXT[s.edition] : ''}">
-    <div class="num">${c.numeral}</div>
+  return `<div class="card seed ed-${s.edition} ${opts.selected ? 'sel' : ''} ${opts.mini ? 'mini' : ''}" style="--c:${c.color}"
+      ${opts.act ? `data-act="${opts.act}" data-i="${i}"` : ''} title="${c.name} · ${c.family}${c.regrow ? ', regrows' : ''}${s.edition !== 'none' ? ' · ' + EDITION_TEXT[s.edition] : ''}">
     <div class="orb"></div>
-    <div class="name">${c.name}</div>
-    <div class="meta"><span>◷${c.days}d</span><span>Y${c.yield}</span></div>
+    <div class="name ${c.name.length > 8 ? 'long' : ''}">${c.name}</div>
+    <div class="meta"><span>◷${c.days}d</span><span class="yv">Y${c.yield}</span></div>
     <div class="fam">${c.family}${c.regrow ? ' · regrows' : ''}</div>
     ${s.edition !== 'none' ? `<div class="ed">${s.edition}</div>` : ''}
     ${opts.act === 'seed' && i < 9 ? `<div class="key">${i + 1}</div>` : ''}
@@ -64,7 +63,7 @@ function produceCard(p: Produce, opts: { order?: number; act?: string; scoring?:
     <div class="orb"></div>
     <div class="name">${c.name}</div>
     <div class="stars">${stars(p.quality) || '&nbsp;'}</div>
-    <div class="meta"><span>Y${c.yield}</span><span>${c.family}</span></div>
+    <div class="meta"><span class="yv">Y${c.yield}</span><span>${c.family}</span></div>
     ${opts.order ? `<div class="key">${opts.order}</div>` : ''}
   </div>`;
 }
@@ -90,7 +89,6 @@ function forecastCard(id: ForecastId, i: number, opts: { act?: string; key?: str
   </div>`;
 }
 
-const emptySlot = (label: string) => `<div class="card empty"><span>${label}</span></div>`;
 const muteButton = () => `<button data-act="mute">Sound: ${isMuted() ? 'off' : 'on'} <kbd>M</kbd></button>`;
 
 // ---------------------------------------------------------------- panels
@@ -106,7 +104,6 @@ function renderHud(g: Game) {
     </div>
     <div class="res">
       <span title="Watering can">❍ Can <b>${g.can}/${TUNING.canMax}</b></span>
-      <span title="Fertiliser (F)">♨ Fertiliser <b>${g.fertiliser}</b></span>
       <span class="money" title="Money">$<b>${g.money}</b></span>
     </div>`;
 }
@@ -126,9 +123,9 @@ function renderLeft(g: Game) {
     </section>
     <section class="plate tallies">
       <div><span>Shipments</span><b>${g.shipmentsLeft}</b></div>
-      <div><span>Compost</span><b>${g.compostLeft}</b></div>
-      <div><span>Days left</span><b>${weekDays(g) - g.dayInWeek + 1}</b></div>
       <div><span>Seeds in pile</span><b>${g.drawPile.length}</b></div>
+      <div><span>Compost</span><b>${g.compostLeft}</b></div>
+      <div title="Fertilise the plot you face with F"><span>Fertiliser</span><b>${g.fertiliser}</b></div>
     </section>
     <section class="plate omen ${isOmenWeek(g) ? 'active' : ''}">
       <div class="kicker">${isOmenWeek(g) ? 'The omen is upon you' : 'Omen of this season'}</div>
@@ -138,40 +135,70 @@ function renderLeft(g: Game) {
       ${isOmenWeek(g) ? '' : '<small>Strikes in the Omen Week</small>'}
     </section>
     <div class="buttons">
-      <button data-act="pouch">Pouch &amp; Almanac <kbd>P</kbd></button>
-      <button data-act="help">How to play <kbd>H</kbd></button>
+      <button data-act="pouch">Pouch <kbd>P</kbd></button>
+      <button data-act="help">Help <kbd>H</kbd></button>
       ${muteButton()}
       <button data-act="restart">New run</button>
     </div>`;
 }
 
+/** A compact charm or forecast line for the side panel. The full card appears at the Cart. */
+function charmRow(id: CharmId, disabled: boolean) {
+  const c = CHARMS[id];
+  return `<div class="row charm ${disabled ? 'disabled' : ''}" title="${c.name}: ${c.text}">
+    <span class="glyph">${c.glyph}</span><span class="body"><b>${c.name}</b><small>${c.text}</small></span></div>`;
+}
+function forecastRow(id: ForecastId, i: number) {
+  const f = FORECASTS[id];
+  return `<div class="row forecast" data-act="forecast" data-i="${i}" title="${f.name}: ${f.text}">
+    <span class="key">${i ? 'X' : 'Z'}</span><span class="glyph">${f.glyph}</span><span class="body"><b>${f.name}</b><small>${f.text}</small></span></div>`;
+}
+const emptyRow = (label: string) => `<div class="row empty">${label}</div>`;
+
+/** The basket grouped by crop, most plentiful first: the counts are what patterns are built from. */
+function basketTally(g: Game) {
+  const groups = new Map<CropId, Produce[]>();
+  for (const p of g.basket) {
+    const list = groups.get(p.crop);
+    if (list) list.push(p); else groups.set(p.crop, [p]);
+  }
+  const rows = [...groups.values()].sort((a, b) => b.length - a.length || CROPS[b[0].crop].yield - CROPS[a[0].crop].yield);
+  const head = `<h4>Basket <small>${g.basket.length}/${basketSize(g)} · ship at the bin</small></h4>`;
+  if (!rows.length) return `${head}<p class="muted">Empty. Harvest ripe crops (E).</p>`;
+  return `${head}<ul class="tally">${rows.map(r => {
+    const c = CROPS[r[0].crop];
+    const q = r.filter(p => p.quality).sort((a, b) => b.quality - a.quality)
+      .map(p => `<span class="q${p.quality}" title="${QUALITY_NAME[p.quality]}">${stars(p.quality)}</span>`).join(' ');
+    return `<li style="--c:${c.color}" title="${c.name} · ${c.family}"><i class="dot"></i><span class="nm">${c.name}</span><b>×${r.length}</b><span class="stars">${q}</span></li>`;
+  }).join('')}</ul>`;
+}
+
 function renderRight(g: Game) {
   const taxed = omenActive(g, 'taxCollector');
   const charms = Array.from({ length: TUNING.charmSlots }, (_, i) =>
-    g.charms[i] ? charmCard(g.charms[i], i, { disabled: taxed }) : emptySlot(roman(i + 1)));
+    g.charms[i] ? charmRow(g.charms[i], taxed) : emptyRow(roman(i + 1)));
   const fc = Array.from({ length: TUNING.forecastSlots }, (_, i) =>
-    g.forecasts[i] ? forecastCard(g.forecasts[i], i, { act: 'forecast', key: i ? 'X' : 'Z' }) : emptySlot('Forecast'));
+    g.forecasts[i] ? forecastRow(g.forecasts[i], i) : emptyRow('Forecast'));
   $('right').innerHTML = `
-    <h4>Charms ${taxed ? '<em>disabled by the Tax Collector</em>' : ''}</h4>
-    <div class="charms">${charms.join('')}</div>
-    <h4>Forecasts</h4>
-    <div class="forecasts">${fc.join('')}</div>
-    <h4>Fixtures <small>place with R</small></h4>
-    <div class="fixtures">${g.fixtureInv.length
-      ? g.fixtureInv.map((f, i) => `<span class="chip">${FIXTURES[f].glyph} ${FIXTURES[f].name}${i === 0 ? ' <em>next</em>' : ''}</span>`).join('')
-      : '<span class="muted">None. Buy at the Cart.</span>'}</div>`;
+    <section class="plate">
+      <h4>Charms ${taxed ? '<em>disabled by the Tax Collector</em>' : ''}</h4>
+      <div class="rows">${charms.join('')}</div>
+      <h4>Forecasts</h4>
+      <div class="rows">${fc.join('')}</div>
+      <h4>Fixtures <small>place with R</small></h4>
+      <div class="fixtures">${g.fixtureInv.length
+        ? g.fixtureInv.map((f, i) => `<span class="chip">${FIXTURES[f].glyph} ${FIXTURES[f].name}${i === 0 ? ' <em>next</em>' : ''}</span>`).join('')
+        : '<span class="muted">None. Buy at the Cart.</span>'}</div>
+    </section>
+    <section class="plate basket">${basketTally(g)}</section>`;
 }
 
 function renderTray(g: Game) {
   $('tray').innerHTML = `
-    <section class="hand">
-      <h4>Seed hand <small>${g.hand.length}/${TUNING.handSize} · press 1–9 or click to select</small></h4>
-      <div class="cards">${g.hand.length ? g.hand.map((s, i) => seedCard(s, i, { selected: i === g.selected, act: 'seed' })).join('') : `<span class="muted">${g.drawPile.length ? `Hand empty. You draw again tomorrow morning (${g.drawPile.length} left in the pile).` : 'No seeds left this week. Compost or harvest instead.'}</span>`}</div>
-    </section>
-    <section class="basket">
-      <h4>Basket <small>${g.basket.length}/${basketSize(g)} · ship at the bin</small></h4>
-      <div class="cards">${g.basket.length ? g.basket.map(p => produceCard(p)).join('') : '<span class="muted">Empty. Harvest ripe crops (E).</span>'}</div>
-    </section>`;
+    <div class="hand">
+      <h4>Seed hand <small>${g.hand.length}/${TUNING.handSize} · 1–9, Tab or click to select</small></h4>
+      <div class="cards">${g.hand.length ? g.hand.map((s, i) => seedCard(s, i, { selected: i === g.selected, act: 'seed', mini: true })).join('') : `<span class="muted">${g.drawPile.length ? `Hand empty. You draw again tomorrow morning (${g.drawPile.length} left in the pile).` : 'No seeds left this week. Compost or harvest instead.'}</span>`}</div>
+    </div>`;
 }
 
 // ---------------------------------------------------------------- overlays
@@ -305,7 +332,8 @@ function helpModal() {
 }
 
 function pouchModal(g: Game) {
-  const sorted = [...g.pouch].sort((a, b) => CROPS[a.crop].numeral.length - CROPS[b.crop].numeral.length || a.crop.localeCompare(b.crop));
+  const order = Object.keys(CROPS);
+  const sorted = [...g.pouch].sort((a, b) => order.indexOf(a.crop) - order.indexOf(b.crop));
   return `<div class="modal pouch">
     <div class="kicker">Your Seed Pouch · ${g.pouch.length} seeds</div>
     <h2>Pouch &amp; Almanac</h2>
