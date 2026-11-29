@@ -2,6 +2,8 @@
 
 A walkable farming roguelike: Stardew-style days in the field, Balatro-style scoring at the shipping bin. Drawn in a folk-almanac style, entirely on canvas and DOM with no image assets.
 
+**[Play it in your browser](https://coliver.github.io/farmgame/)**
+
 Full design: [GDD.md](GDD.md). This repository holds the playable prototype.
 
 ## Quick start
@@ -21,6 +23,8 @@ npm run dev        # play at http://localhost:5173
 | `npm run coverage` | Run tests with coverage; fails below 90% for branches, statements, functions or lines. HTML report in `coverage/` |
 
 The page loads its fonts (IM Fell English) from Google Fonts and falls back to a system serif offline.
+
+Every push to `main` runs the tests, builds the game and publishes it to GitHub Pages ([.github/workflows/pages.yml](.github/workflows/pages.yml)). A failing test or build leaves the published version as it was.
 
 ## How to play
 
