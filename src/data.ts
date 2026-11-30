@@ -15,20 +15,19 @@ export interface CropDef {
   yield: number;
   regrow?: number;
   color: string;
-  numeral: string;
 }
 
 export const CROPS: Record<CropId, CropDef> = {
-  radish:     { id: 'radish',     name: 'Radish',     family: 'Root',   days: 1, yield: 3,  color: '#b8475a', numeral: 'I' },
-  parsnip:    { id: 'parsnip',    name: 'Parsnip',    family: 'Root',   days: 2, yield: 6,  color: '#e2cf9a', numeral: 'II' },
-  carrot:     { id: 'carrot',     name: 'Carrot',     family: 'Root',   days: 3, yield: 9,  color: '#d77a2b', numeral: 'III' },
-  potato:     { id: 'potato',     name: 'Potato',     family: 'Root',   days: 3, yield: 7,  color: '#a8865a', numeral: 'IV' },
-  kale:       { id: 'kale',       name: 'Kale',       family: 'Greens', days: 2, yield: 7,  color: '#4f6b3a', numeral: 'V' },
-  cabbage:    { id: 'cabbage',    name: 'Cabbage',    family: 'Greens', days: 4, yield: 15, color: '#8fae6a', numeral: 'VI' },
-  strawberry: { id: 'strawberry', name: 'Strawberry', family: 'Fruit',  days: 4, yield: 10, regrow: 2, color: '#c3302c', numeral: 'VII' },
-  squash:     { id: 'squash',     name: 'Squash',     family: 'Fruit',  days: 3, yield: 11, color: '#d9a531', numeral: 'VIII' },
-  bean:       { id: 'bean',       name: 'Bean',       family: 'Field',  days: 3, yield: 5,  regrow: 2, color: '#5d7d3c', numeral: 'IX' },
-  corn:       { id: 'corn',       name: 'Corn',       family: 'Field',  days: 4, yield: 9,  regrow: 3, color: '#e8c33f', numeral: 'X' },
+  radish:     { id: 'radish',     name: 'Radish',     family: 'Root',   days: 1, yield: 3,  color: '#b8475a' },
+  parsnip:    { id: 'parsnip',    name: 'Parsnip',    family: 'Root',   days: 2, yield: 6,  color: '#e2cf9a' },
+  carrot:     { id: 'carrot',     name: 'Carrot',     family: 'Root',   days: 3, yield: 9,  color: '#d77a2b' },
+  potato:     { id: 'potato',     name: 'Potato',     family: 'Root',   days: 3, yield: 7,  color: '#a8865a' },
+  kale:       { id: 'kale',       name: 'Kale',       family: 'Greens', days: 2, yield: 7,  color: '#4f6b3a' },
+  cabbage:    { id: 'cabbage',    name: 'Cabbage',    family: 'Greens', days: 4, yield: 15, color: '#8fae6a' },
+  strawberry: { id: 'strawberry', name: 'Strawberry', family: 'Fruit',  days: 4, yield: 10, regrow: 2, color: '#c3302c' },
+  squash:     { id: 'squash',     name: 'Squash',     family: 'Fruit',  days: 3, yield: 11, color: '#d9a531' },
+  bean:       { id: 'bean',       name: 'Bean',       family: 'Field',  days: 3, yield: 5,  regrow: 2, color: '#5d7d3c' },
+  corn:       { id: 'corn',       name: 'Corn',       family: 'Field',  days: 4, yield: 9,  regrow: 3, color: '#e8c33f' },
 };
 
 export const FAMILIES: Family[] = ['Root', 'Greens', 'Fruit', 'Field'];

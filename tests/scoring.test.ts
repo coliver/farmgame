@@ -147,3 +147,27 @@ describe('quotaFor', () => {
     expect(quotaFor(5, 1)).toBe(Math.round((12000 * 1.8) / 50) * 50);
   });
 });
+
+describe('what the count shows', () => {
+  it('keeps every shipped produce in picking order, scoring or not', () => {
+    const shipped = [p('radish'), p('kale'), p('kale')];
+    const res = scoreShipment(shipped, ctx())!;
+    expect(res.shipped).toEqual(shipped);
+    expect(res.shipped).not.toBe(shipped);
+    expect(res.scoringUids).toEqual([shipped[1].uid, shipped[2].uid]);
+  });
+
+  it('tags each line with the produce and the charm behind it', () => {
+    const shipped = [p('carrot'), p('carrot')];
+    const res = scoreShipment(shipped, ctx({ charms: ['greenThumb', 'almanacOwl'] }))!;
+    const tags = res.lines.map(l => [l.uid ?? null, l.charm ?? null]);
+    expect(tags).toEqual([
+      [null, null],                        // the pattern
+      [shipped[0].uid, null],              // Carrot +9 Yield
+      [shipped[0].uid, 'greenThumb'],
+      [shipped[1].uid, null],
+      [shipped[1].uid, 'greenThumb'],
+      [null, 'almanacOwl'],                // applies to the whole shipment
+    ]);
+  });
+});

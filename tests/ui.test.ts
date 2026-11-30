@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CHARMS, FORECASTS, OMENS, type CharmId, type ForecastId, type OmenId } from '../src/data';
 import { FIELD, newRun, plotAt, say, ship, sleep, toggleShip, type Game, type Modal } from '../src/game';
-import { animating, clearAnim, playScore, renderAll, renderToasts } from '../src/ui';
+import { animating, clearAnim, playScore, renderAll, renderToasts, skipScore, stepDelay } from '../src/ui';
 import { mountPage } from './dom';
 
 const $ = (sel: string) => document.querySelector<HTMLElement>(sel);
@@ -44,19 +44,148 @@ describe('entrance animation', () => {
     expect($('#overlay')!.className).toBe('open still');
   });
 
-  it('animates only the score line just counted', () => {
+});
+
+describe('the score count', () => {
+  /** Ship kale 800 (Normal) and 801 (Silver) as a Pair, with charms that add lines to both. */
+  function shipPair(charms: CharmId[] = ['trellisTwine', 'greenThumb'], quota?: number) {
     vi.useFakeTimers();
     const g = farm();
-    stock(g, 2);
+    g.charms = charms;
+    if (quota) g.quota = quota;
+    stock(g, 3);
     g.modal = 'ship';
     toggleShip(g, 800); toggleShip(g, 801);
     const res = ship(g)!;
+    let at = 0;
+    /** Advance the clock to just after line `step` is counted. */
+    const reach = (step: number) => {
+      for (let s = at + 1; s <= step; s++) vi.advanceTimersByTime(stepDelay(s, res.lines.length));
+      at = step;
+    };
+    return { g, res, reach };
+  }
+
+  it('paces the count: slower first, quicker later, with a beat before the total', () => {
+    expect(stepDelay(1, 10)).toBe(240);
+    expect(stepDelay(5, 10)).toBeLessThan(stepDelay(2, 10));
+    expect(stepDelay(30, 40)).toBe(80);
+    expect(stepDelay(11, 10)).toBe(320);
+  });
+
+  it('keeps the shipped cards on the table and lights each one as it scores', () => {
+    const { g, res, reach } = shipPair();
     playScore(res, () => renderAll(g));
-    vi.advanceTimersByTime(160 * 2);
-    expect($$('.scorebox .lines li')).toHaveLength(2);
-    expect($$('.scorebox .lines li.new')).toEqual([$$('.scorebox .lines li')[1]]);
-    vi.advanceTimersByTime(160 * res.lines.length);
-    expect($('.scorebox .lines li.new')).toBeNull();
+    renderAll(g);
+    expect($$('.played .card.produce').map(c => c.dataset.uid)).toEqual(['800', '801']);
+    expect($$('.played .card.scored')).toHaveLength(2);
+    expect($('.played .counting')).toBeNull();
+    expect(text('.modal')).toContain('Week tally 0 /'); // the shipment is not added until it lands
+    expect($$('.rest .card.dim')).toHaveLength(1);
+    expect($('[data-act=skipScore]')).not.toBeNull();
+
+    reach(1); // the pattern itself
+    expect(text('.scorebox .caption')).toContain('Pair');
+    expect($('.scorebox .y.bump')).not.toBeNull();
+    expect($('.scorebox .q.bump')).not.toBeNull();
+
+    reach(2); // Kale +7 Yield, on the first card
+    expect($('.played .counting')!.dataset.uid).toBe('800');
+    expect(text('.played .pop.y')).toBe('+7');
+    expect($('.scorebox .y.bump')).not.toBeNull();
+    expect($('.scorebox .q.bump')).toBeNull();
+    expect($('.charm-strip .lit')).toBeNull();
+
+    reach(res.lines.findIndex(l => l.charm === 'greenThumb') + 1);
+    expect(text('.charm-strip .lit')).toContain('Green Thumb');
+
+    reach(res.lines.findIndex(l => l.charm === 'trellisTwine') + 1);
+    expect(text('.played .pop.again')).toBe('again');
+
+    reach(res.lines.findIndex(l => l.source.startsWith('Silver')) + 1);
+    expect($('.played .counting')!.dataset.uid).toBe('801');
+    expect(text('.played .pop.q')).toBe('+1');
+  });
+
+  it('settles on the total with the full breakdown, then calls back once', () => {
+    const { g, res, reach } = shipPair([], 1);
+    const done = vi.fn();
+    playScore(res, () => renderAll(g), done);
+    playScore(res, () => renderAll(g), done); // replaying cancels the first timer
+    renderAll(g);
+    expect(animating()).toBe(true);
+    expect($('.scorebox.done')).toBeNull();
+    reach(1);
+    expect(text('.modal')).not.toContain('Quota met');
+    vi.advanceTimersByTime(10_000);
+    expect(animating()).toBe(false);
+    expect(text('.scorebox .total')).toContain(String(res.total));
+    expect($$('.scorebox .breakdown li')).toHaveLength(res.lines.length);
+    expect(text('.modal')).toContain('Quota met');
+    expect($('[data-act=skipScore]')).toBeNull();
+    expect(done).toHaveBeenCalledTimes(1);
+    clearAnim();
+    clearAnim();
+  });
+
+  it('skips to the total, sounding only the total', () => {
+    const { g, res } = shipPair();
+    const steps: number[] = [];
+    const done = vi.fn();
+    playScore(res, () => renderAll(g), done, s => steps.push(s));
+    vi.advanceTimersByTime(stepDelay(1, res.lines.length));
+    skipScore();
+    expect(animating()).toBe(false);
+    expect(steps).toEqual([1, res.lines.length + 1]);
+    expect($('.scorebox.done')).not.toBeNull();
+    skipScore(); // already landed
+    expect(steps).toHaveLength(2);
+    vi.advanceTimersByTime(1400);
+    expect(done).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('panels and focus', () => {
+  it('opens as a labelled dialog and puts everything behind it out of reach', () => {
+    const g = farm();
+    open(g, 'help');
+    const modal = $('.modal')!;
+    expect(modal.getAttribute('role')).toBe('dialog');
+    expect(modal.getAttribute('aria-label')).toBe("The Almanac's Instructions");
+    expect(document.activeElement).toBe(modal);
+    expect($('#main')!.hasAttribute('inert')).toBe(true);
+    open(g, null);
+    expect($('#main')!.hasAttribute('inert')).toBe(false);
+  });
+
+  it('keeps keyboard focus on the same control across a redraw', () => {
+    const g = farm();
+    stock(g, 3);
+    open(g, 'ship');
+    $('[data-act=pick][data-uid="801"]')!.focus();
+    toggleShip(g, 801);
+    renderAll(g);
+    expect((document.activeElement as HTMLElement).dataset.uid).toBe('801');
+    expect(document.activeElement!.getAttribute('aria-pressed')).toBe('true');
+    // The control is gone after the redraw: focus falls back to the panel.
+    g.basket = g.basket.filter(p => p.uid !== 801);
+    renderAll(g);
+    expect(document.activeElement).toBe($('.modal'));
+  });
+
+  it('leaves a mouse-clicked card unfocused, so Enter still ships', () => {
+    const g = farm();
+    stock(g, 2);
+    open(g, 'ship');
+    const card = $('[data-act=pick]')!;
+    card.focus();
+    const matches = card.matches.bind(card);
+    vi.spyOn(Element.prototype, 'matches').mockImplementation(function (this: Element, sel: string) {
+      return sel === ':focus-visible' ? false : matches.call(this, sel);
+    });
+    renderAll(g);
+    vi.restoreAllMocks();
+    expect(document.activeElement).toBe($('.modal'));
   });
 });
 
@@ -66,9 +195,9 @@ describe('panels', () => {
     renderAll(g);
     expect(text('#left')).toContain('Week I');
     expect(text('#left')).toContain('Strikes in the Omen Week');
-    expect($$('#tray .hand .card')).toHaveLength(6);
-    expect(text('#tray .basket')).toContain('Empty');
-    expect($$('#right .card.empty')).toHaveLength(6);
+    expect($$('#tray .hand .card.mini')).toHaveLength(6);
+    expect(text('#right .basket')).toContain('Empty');
+    expect($$('#right .row.empty')).toHaveLength(6);
     expect(text('#right')).toContain('None. Buy at the Cart.');
     expect($('#overlay')!.className).toBe('');
   });
@@ -84,11 +213,25 @@ describe('panels', () => {
     stock(g, 4);
     renderAll(g);
     expect(text('#right')).toContain('Green Thumb');
-    expect($$('#right .card.forecast .key').map(e => e.textContent)).toEqual(['Z', 'X']);
+    expect($$('#right .row.forecast .key').map(e => e.textContent)).toEqual(['Z', 'X']);
     expect($$('#right .chip em')).toHaveLength(1);
     expect($('#tray .card.ed-gold .ed')!.textContent).toBe('gold');
-    expect($$('#tray .card.produce')).toHaveLength(4);
+    expect(text('#right .basket')).toContain('4/10');
     expect($('#left .quota.cleared')).not.toBeNull();
+  });
+
+  it('groups the basket by crop, most plentiful first, with quality stars', () => {
+    const g = farm();
+    g.basket = [
+      { uid: 1, crop: 'radish', quality: 0 },
+      { uid: 2, crop: 'carrot', quality: 0 },
+      { uid: 3, crop: 'carrot', quality: 2 },
+      { uid: 4, crop: 'carrot', quality: 1 },
+      { uid: 5, crop: 'cabbage', quality: 0 },
+    ];
+    renderAll(g);
+    const rows = $$('#right .tally li').map(li => li.textContent!.replace(/\s+/g, ' ').trim());
+    expect(rows).toEqual(['Carrot×3★★ ★', 'Cabbage×1', 'Radish×1']);
   });
 
   it('marks the omen week, and greys charms under the Tax Collector', () => {
@@ -98,7 +241,7 @@ describe('panels', () => {
     renderAll(g);
     expect(text('#left')).toContain('Omen Week');
     expect(text('#left')).toContain('Season 14');
-    expect($('#right .card.charm.disabled')).not.toBeNull();
+    expect($('#right .row.charm.disabled')).not.toBeNull();
   });
 
   it('explains an empty hand differently when seeds remain', () => {
@@ -116,6 +259,19 @@ describe('panels', () => {
     for (const id of Object.keys(CHARMS) as CharmId[]) { g.charms = [id]; renderAll(g); expect(text('#right')).toContain(CHARMS[id].name); }
     for (const id of Object.keys(FORECASTS) as ForecastId[]) { g.forecasts = [id]; renderAll(g); expect(text('#right')).toContain(FORECASTS[id].name); }
     for (const id of Object.keys(OMENS) as OmenId[]) { g.omen = id; renderAll(g); expect(text('#left')).toContain(OMENS[id].name); }
+  });
+
+  it('announces each message once to screen readers', () => {
+    const g = farm();
+    say(g, 'first');
+    renderToasts(g);
+    expect(text('#announce')).toBe('first');
+    $('#announce')!.textContent = '';
+    renderToasts(g);
+    expect(text('#announce')).toBe('');
+    say(g, 'second'); say(g, 'third');
+    renderToasts(g);
+    expect(text('#announce')).toBe('second third');
   });
 
   it('shows fresh toasts and drops old ones', () => {
@@ -160,31 +316,6 @@ describe('shipping bin', () => {
     open(g, 'ship');
     expect(text('.modal')).toContain('Quota met');
     expect($('.modal [data-act=pick]')).toBeNull();
-  });
-
-  it('animates a score line by line, then settles and calls back', () => {
-    vi.useFakeTimers();
-    const g = farm();
-    g.quota = 1;
-    stock(g, 2); toggleShip(g, 800); toggleShip(g, 801);
-    g.modal = 'ship';
-    const res = ship(g)!;
-    const done = vi.fn();
-    playScore(res, () => renderAll(g), done);
-    playScore(res, () => renderAll(g), done); // replaying cancels the first timer
-    renderAll(g);
-    expect(animating()).toBe(true);
-    expect($('.scorebox.done')).toBeNull();
-    vi.advanceTimersByTime(170);
-    expect($$('.scorebox .lines li')).toHaveLength(1);
-    expect(text('.modal')).not.toContain('Quota met');
-    vi.advanceTimersByTime(10_000);
-    expect(animating()).toBe(false);
-    expect(text('.scorebox .total')).toContain(String(res.total));
-    expect(text('.modal')).toContain('Quota met');
-    expect(done).toHaveBeenCalledTimes(1);
-    clearAnim();
-    clearAnim();
   });
 
   it('shows fractional Quality to one decimal', () => {

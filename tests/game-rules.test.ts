@@ -584,6 +584,11 @@ describe('the traveling cart', () => {
     expect(choosePack(g, 0)).toBeNull(); // no pack open
     g.shop[3] = { kind: 'pack', id: 'seed', cost: 3, sold: false };
     buy(g, 3);
+    const size = g.pouch.length;
+    expect(choosePack(g, 3)).toBeNull(); // past the last option: nothing taken, pack still open
+    expect(choosePack(g, -1)).toBeNull();
+    expect(g.pouch).toHaveLength(size);
+    expect(g.pack).not.toBeNull();
     const seed = g.pack!.seeds![1];
     choosePack(g, 1);
     expect(g.pouch).toContain(seed);

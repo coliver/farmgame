@@ -1,7 +1,7 @@
 // DOM panels and overlays. Pure view: reads Game, writes HTML with data-act hooks.
 import {
   CHARMS, CROPS, EDITION_TEXT, FIXTURES, FORECASTS, OMENS, PATTERNS, PATTERN_ORDER,
-  QUALITY_NAME, SEASON_NAMES, TUNING, quotaFor, type CharmId, type ForecastId,
+  QUALITY_NAME, SEASON_NAMES, TUNING, quotaFor, type CharmId, type CropId, type ForecastId,
 } from './data';
 import { isMuted } from './audio';
 import { SORTS, sortMode, sortProduce, type SortMode } from './sort';
@@ -19,79 +19,112 @@ const stars = (q: number) => ['', '★', '★★', '★★★'][q];
 
 // ---------------------------------------------------------------- score animation
 
-interface Anim { res: ScoreResult; step: number; timer: number }
+interface Anim {
+  res: ScoreResult; step: number; timer: number;
+  rerender: () => void; onDone?: () => void; onStep?: (step: number) => void;
+}
 let anim: Anim | null = null;
+
+/**
+ * Milliseconds before line `step` is counted. The first lines are slow enough to follow, then the
+ * count speeds up, so a long shipment builds instead of dragging. The total waits a beat.
+ */
+export function stepDelay(step: number, lines: number) {
+  if (step > lines) return 320;
+  return Math.max(80, Math.round(240 * 0.88 ** (step - 1)));
+}
+
 /** `onStep` hears each line as it is counted (1..n), then once more (n + 1) when the total lands. */
 export function playScore(res: ScoreResult, rerender: () => void, onDone?: () => void, onStep?: (step: number) => void) {
-  if (anim) clearInterval(anim.timer);
-  const a: Anim = { res, step: 0, timer: 0 };
-  a.timer = window.setInterval(() => {
+  if (anim) clearTimeout(anim.timer);
+  const a: Anim = { res, step: 0, timer: 0, rerender, onDone, onStep };
+  anim = a;
+  const next = () => {
     a.step++;
     onStep?.(a.step);
-    if (a.step > res.lines.length) {
-      clearInterval(a.timer);
-      if (onDone) setTimeout(onDone, 1400);
-    }
+    if (a.step > res.lines.length) land(a);
+    else a.timer = window.setTimeout(next, stepDelay(a.step + 1, res.lines.length));
     rerender();
-  }, 160);
-  anim = a;
+  };
+  a.timer = window.setTimeout(next, stepDelay(1, res.lines.length));
+}
+function land(a: Anim) {
+  a.step = a.res.lines.length + 1;
+  if (a.onDone) setTimeout(a.onDone, 1400);
+}
+/** Jump to the total. The skipped lines make no sound; the total sounds as usual. */
+export function skipScore() {
+  const a = anim;
+  if (!a || a.step > a.res.lines.length) return;
+  clearTimeout(a.timer);
+  land(a);
+  a.onStep?.(a.step);
+  a.rerender();
 }
 export const animating = () => !!anim && anim.step <= anim.res.lines.length;
-export function clearAnim() { if (anim) clearInterval(anim.timer); anim = null; }
+export function clearAnim() { if (anim) clearTimeout(anim.timer); anim = null; }
 
 // ---------------------------------------------------------------- cards
 
-function seedCard(s: Seed, i: number, opts: { selected?: boolean; act?: string; price?: string } = {}) {
+/**
+ * A card is a real button when it does something, so it can be reached and pressed from the
+ * keyboard; otherwise a plain box. Its parts are spans, the only content a button may hold.
+ */
+function card(cls: string, attrs: string, inner: string, act?: string, data = '') {
+  return act
+    ? `<button type="button" class="card ${cls}" data-act="${act}" ${data} ${attrs}>${inner}</button>`
+    : `<div class="card ${cls}" ${attrs}>${inner}</div>`;
+}
+const keyBadge = (k?: string | number) => (k === undefined || k === '' ? '' : `<span class="key">${k}</span>`);
+
+function seedCard(s: Seed, i: number, opts: { selected?: boolean; act?: string; price?: string; mini?: boolean; key?: string | number } = {}) {
   const c = CROPS[s.crop];
-  return `<div class="card seed ed-${s.edition} ${opts.selected ? 'sel' : ''}" style="--c:${c.color}"
-      ${opts.act ? `data-act="${opts.act}" data-i="${i}"` : ''} title="${c.name}${s.edition !== 'none' ? ' · ' + EDITION_TEXT[s.edition] : ''}">
-    <div class="num">${c.numeral}</div>
-    <div class="orb"></div>
-    <div class="name">${c.name}</div>
-    <div class="meta"><span>◷${c.days}d</span><span>Y${c.yield}</span></div>
-    <div class="fam">${c.family}${c.regrow ? ' · regrows' : ''}</div>
-    ${s.edition !== 'none' ? `<div class="ed">${s.edition}</div>` : ''}
-    ${opts.act === 'seed' && i < 9 ? `<div class="key">${i + 1}</div>` : ''}
-    ${opts.price ? `<div class="price">${opts.price}</div>` : ''}
-  </div>`;
+  const title = `${c.name} · ${c.family}${c.regrow ? ', regrows' : ''}${s.edition !== 'none' ? ' · ' + EDITION_TEXT[s.edition] : ''}`;
+  const key = opts.key ?? (opts.act === 'seed' && i < 9 ? i + 1 : undefined);
+  return card(`seed ed-${s.edition} ${opts.selected ? 'sel' : ''} ${opts.mini ? 'mini' : ''}`,
+    `style="--c:${c.color}" title="${title}" ${opts.act === 'seed' ? `aria-pressed="${!!opts.selected}"` : ''}`, `
+    <span class="orb"></span>
+    <span class="name ${c.name.length > 8 ? 'long' : ''}">${c.name}</span>
+    <span class="meta"><span>◷${c.days}d</span><span class="yv">Y${c.yield}</span></span>
+    <span class="fam">${c.family}${c.regrow ? ' · regrows' : ''}</span>
+    ${s.edition !== 'none' ? `<span class="ed">${s.edition}</span>` : ''}
+    ${keyBadge(key)}
+    ${opts.price ? `<span class="price">${opts.price}</span>` : ''}`, opts.act, `data-i="${i}"`);
 }
 
-function produceCard(p: Produce, opts: { order?: number; act?: string; scoring?: boolean; dim?: boolean } = {}) {
+function produceCard(p: Produce, opts: { order?: number; act?: string; scoring?: boolean; dim?: boolean; extra?: string } = {}) {
   const c = CROPS[p.crop];
-  return `<div class="card produce q${p.quality} ${opts.order ? 'sel' : ''} ${opts.scoring ? 'scoring' : ''} ${opts.dim ? 'dim' : ''}"
-      style="--c:${c.color}" ${opts.act ? `data-act="${opts.act}" data-uid="${p.uid}"` : ''}
-      title="${c.name} · ${QUALITY_NAME[p.quality]} · ${c.family}">
-    <div class="orb"></div>
-    <div class="name">${c.name}</div>
-    <div class="stars">${stars(p.quality) || '&nbsp;'}</div>
-    <div class="meta"><span>Y${c.yield}</span><span>${c.family}</span></div>
-    ${opts.order ? `<div class="key">${opts.order}</div>` : ''}
-  </div>`;
+  return card(`produce q${p.quality} ${opts.order ? 'sel' : ''} ${opts.scoring ? 'scoring' : ''} ${opts.dim ? 'dim' : ''} ${opts.extra ?? ''}`,
+    `style="--c:${c.color}" title="${c.name} · ${QUALITY_NAME[p.quality]} · ${c.family}" data-uid="${p.uid}"
+     ${opts.act === 'pick' ? `aria-pressed="${!!opts.order}"` : ''}`, `
+    <span class="orb"></span>
+    <span class="name ${c.name.length > 8 ? 'long' : ''}">${c.name}</span>
+    <span class="stars">${stars(p.quality) || '&nbsp;'}</span>
+    <span class="meta"><span class="yv">Y${c.yield}</span><span>${c.family}</span></span>
+    ${keyBadge(opts.order || undefined)}`, opts.act);
 }
 
-function charmCard(id: CharmId, i: number, opts: { act?: string; price?: string; disabled?: boolean } = {}) {
+function charmCard(id: CharmId, i: number, opts: { act?: string; price?: string; disabled?: boolean; key?: string; armed?: boolean } = {}) {
   const c = CHARMS[id];
-  return `<div class="card charm ${opts.disabled ? 'disabled' : ''}" ${opts.act ? `data-act="${opts.act}" data-i="${i}"` : ''}>
-    <div class="num">${roman(i + 1)}</div>
-    <div class="glyph">${c.glyph}</div>
-    <div class="name">${c.name}</div>
-    <div class="text">${c.text}</div>
-    ${opts.price ? `<div class="price">${opts.price}</div>` : ''}
-  </div>`;
+  return card(`charm ${opts.disabled ? 'disabled' : ''} ${opts.armed ? 'armed' : ''}`, `title="${c.name}: ${c.text}"`, `
+    <span class="num">${roman(i + 1)}</span>
+    <span class="glyph">${c.glyph}</span>
+    <span class="name">${c.name}</span>
+    <span class="text">${c.text}</span>
+    ${opts.price ? `<span class="price">${opts.price}</span>` : ''}
+    ${keyBadge(opts.key)}`, opts.act, `data-i="${i}"`);
 }
 
 function forecastCard(id: ForecastId, i: number, opts: { act?: string; key?: string } = {}) {
   const f = FORECASTS[id];
-  return `<div class="card forecast" ${opts.act ? `data-act="${opts.act}" data-i="${i}"` : ''}>
-    <div class="glyph">${f.glyph}</div>
-    <div class="name">${f.name}</div>
-    <div class="text">${f.text}</div>
-    ${opts.key ? `<div class="key">${opts.key}</div>` : ''}
-  </div>`;
+  return card('forecast', `title="${f.name}: ${f.text}"`, `
+    <span class="glyph">${f.glyph}</span>
+    <span class="name">${f.name}</span>
+    <span class="text">${f.text}</span>
+    ${keyBadge(opts.key)}`, opts.act, `data-i="${i}"`);
 }
 
-const emptySlot = (label: string) => `<div class="card empty"><span>${label}</span></div>`;
-const muteButton = () => `<button data-act="mute">Sound: ${isMuted() ? 'off' : 'on'} <kbd>M</kbd></button>`;
+const muteButton = () => `<button data-act="mute" aria-pressed="${!isMuted()}">Sound ${isMuted() ? 'off' : 'on'} <kbd>M</kbd></button>`;
 
 // ---------------------------------------------------------------- panels
 
@@ -106,7 +139,6 @@ function renderHud(g: Game) {
     </div>
     <div class="res">
       <span title="Watering can">❍ Can <b>${g.can}/${TUNING.canMax}</b></span>
-      <span title="Fertiliser (F)">♨ Fertiliser <b>${g.fertiliser}</b></span>
       <span class="money" title="Money">$<b>${g.money}</b></span>
     </div>`;
 }
@@ -126,9 +158,9 @@ function renderLeft(g: Game) {
     </section>
     <section class="plate tallies">
       <div><span>Shipments</span><b>${g.shipmentsLeft}</b></div>
-      <div><span>Compost</span><b>${g.compostLeft}</b></div>
-      <div><span>Days left</span><b>${weekDays(g) - g.dayInWeek + 1}</b></div>
       <div><span>Seeds in pile</span><b>${g.drawPile.length}</b></div>
+      <div><span>Compost</span><b>${g.compostLeft}</b></div>
+      <div title="Fertilise the plot you face with F"><span>Fertiliser</span><b>${g.fertiliser}</b></div>
     </section>
     <section class="plate omen ${isOmenWeek(g) ? 'active' : ''}">
       <div class="kicker">${isOmenWeek(g) ? 'The omen is upon you' : 'Omen of this season'}</div>
@@ -138,40 +170,70 @@ function renderLeft(g: Game) {
       ${isOmenWeek(g) ? '' : '<small>Strikes in the Omen Week</small>'}
     </section>
     <div class="buttons">
-      <button data-act="pouch">Pouch &amp; Almanac <kbd>P</kbd></button>
-      <button data-act="help">How to play <kbd>H</kbd></button>
+      <button data-act="pouch">Pouch <kbd>P</kbd></button>
+      <button data-act="help">Help <kbd>H</kbd></button>
       ${muteButton()}
       <button data-act="restart">New run</button>
     </div>`;
 }
 
+/** A compact charm or forecast line for the side panel. The full card appears at the Cart. */
+function charmRow(id: CharmId, disabled: boolean) {
+  const c = CHARMS[id];
+  return `<div class="row charm ${disabled ? 'disabled' : ''}" title="${c.name}: ${c.text}">
+    <span class="glyph">${c.glyph}</span><span class="body"><b>${c.name}</b><small>${c.text}</small></span></div>`;
+}
+function forecastRow(id: ForecastId, i: number) {
+  const f = FORECASTS[id];
+  return `<button type="button" class="row forecast" data-act="forecast" data-i="${i}" title="${f.name}: ${f.text}">
+    <span class="key">${i ? 'X' : 'Z'}</span><span class="glyph">${f.glyph}</span><span class="body"><b>${f.name}</b><small>${f.text}</small></span></button>`;
+}
+const emptyRow = (label: string) => `<div class="row empty">${label}</div>`;
+
+/** The basket grouped by crop, most plentiful first: the counts are what patterns are built from. */
+function basketTally(g: Game) {
+  const groups = new Map<CropId, Produce[]>();
+  for (const p of g.basket) {
+    const list = groups.get(p.crop);
+    if (list) list.push(p); else groups.set(p.crop, [p]);
+  }
+  const rows = [...groups.values()].sort((a, b) => b.length - a.length || CROPS[b[0].crop].yield - CROPS[a[0].crop].yield);
+  const head = `<h4>Basket <small>${g.basket.length}/${basketSize(g)} · ship at the bin</small></h4>`;
+  if (!rows.length) return `${head}<p class="muted">Empty. Harvest ripe crops (E).</p>`;
+  return `${head}<ul class="tally">${rows.map(r => {
+    const c = CROPS[r[0].crop];
+    const q = r.filter(p => p.quality).sort((a, b) => b.quality - a.quality)
+      .map(p => `<span class="q${p.quality}" title="${QUALITY_NAME[p.quality]}">${stars(p.quality)}</span>`).join(' ');
+    return `<li style="--c:${c.color}" title="${c.name} · ${c.family}"><i class="dot"></i><span class="nm">${c.name}</span><b>×${r.length}</b><span class="stars">${q}</span></li>`;
+  }).join('')}</ul>`;
+}
+
 function renderRight(g: Game) {
   const taxed = omenActive(g, 'taxCollector');
   const charms = Array.from({ length: TUNING.charmSlots }, (_, i) =>
-    g.charms[i] ? charmCard(g.charms[i], i, { disabled: taxed }) : emptySlot(roman(i + 1)));
+    g.charms[i] ? charmRow(g.charms[i], taxed) : emptyRow(roman(i + 1)));
   const fc = Array.from({ length: TUNING.forecastSlots }, (_, i) =>
-    g.forecasts[i] ? forecastCard(g.forecasts[i], i, { act: 'forecast', key: i ? 'X' : 'Z' }) : emptySlot('Forecast'));
+    g.forecasts[i] ? forecastRow(g.forecasts[i], i) : emptyRow('Forecast'));
   $('right').innerHTML = `
-    <h4>Charms ${taxed ? '<em>disabled by the Tax Collector</em>' : ''}</h4>
-    <div class="charms">${charms.join('')}</div>
-    <h4>Forecasts</h4>
-    <div class="forecasts">${fc.join('')}</div>
-    <h4>Fixtures <small>place with R</small></h4>
-    <div class="fixtures">${g.fixtureInv.length
-      ? g.fixtureInv.map((f, i) => `<span class="chip">${FIXTURES[f].glyph} ${FIXTURES[f].name}${i === 0 ? ' <em>next</em>' : ''}</span>`).join('')
-      : '<span class="muted">None. Buy at the Cart.</span>'}</div>`;
+    <section class="plate">
+      <h4>Charms ${taxed ? '<em>disabled by the Tax Collector</em>' : ''}</h4>
+      <div class="rows">${charms.join('')}</div>
+      <h4>Forecasts</h4>
+      <div class="rows">${fc.join('')}</div>
+      <h4>Fixtures <small>place with R</small></h4>
+      <div class="fixtures">${g.fixtureInv.length
+        ? g.fixtureInv.map((f, i) => `<span class="chip">${FIXTURES[f].glyph} ${FIXTURES[f].name}${i === 0 ? ' <em>next</em>' : ''}</span>`).join('')
+        : '<span class="muted">None. Buy at the Cart.</span>'}</div>
+    </section>
+    <section class="plate basket">${basketTally(g)}</section>`;
 }
 
 function renderTray(g: Game) {
   $('tray').innerHTML = `
-    <section class="hand">
-      <h4>Seed hand <small>${g.hand.length}/${TUNING.handSize} · press 1–9 or click to select</small></h4>
-      <div class="cards">${g.hand.length ? g.hand.map((s, i) => seedCard(s, i, { selected: i === g.selected, act: 'seed' })).join('') : `<span class="muted">${g.drawPile.length ? `Hand empty. You draw again tomorrow morning (${g.drawPile.length} left in the pile).` : 'No seeds left this week. Compost or harvest instead.'}</span>`}</div>
-    </section>
-    <section class="basket">
-      <h4>Basket <small>${g.basket.length}/${basketSize(g)} · ship at the bin</small></h4>
-      <div class="cards">${g.basket.length ? g.basket.map(p => produceCard(p)).join('') : '<span class="muted">Empty. Harvest ripe crops (E).</span>'}</div>
-    </section>`;
+    <div class="hand">
+      <h4>Seed hand <small>${g.hand.length}/${TUNING.handSize} · 1–9, Tab or click to select</small></h4>
+      <div class="cards">${g.hand.length ? g.hand.map((s, i) => seedCard(s, i, { selected: i === g.selected, act: 'seed', mini: true })).join('') : `<span class="muted">${g.drawPile.length ? `Hand empty. You draw again tomorrow morning (${g.drawPile.length} left in the pile).` : 'No seeds left this week. Compost or harvest instead.'}</span>`}</div>
+    </div>`;
 }
 
 // ---------------------------------------------------------------- overlays
@@ -184,20 +246,47 @@ function patternTable(g: Game, highlight?: string) {
   }).join('')}</table>`;
 }
 
+/** "+9 Yield" → { amount: '+9', kind: 'y' }. Lines that change nothing (a retrigger) give null. */
+function lineDelta(text: string): { amount: string; kind: 'y' | 'q' } | null {
+  const m = /([+×][\d.]+) (Yield|Quality)/.exec(text);
+  return m ? { amount: m[1], kind: m[2] === 'Yield' ? 'y' : 'q' } : null;
+}
+
+/**
+ * The Yield × Quality boxes. While counting (`step` given) they show the running totals, a box
+ * bumps when its number changes, and a caption names the line just counted. Once the total lands
+ * the full breakdown is one click away. Every state has the same height, so nothing jumps.
+ */
 function scoreBox(res: ScoreResult | null, g: Game, step?: number) {
   if (!res) return `<div class="scorebox empty"><div class="pattern">Select produce to see the pattern</div>
-    <div class="yq"><span class="y">0</span><span class="x">×</span><span class="q">0</span></div></div>`;
-  const shown = step === undefined ? res.lines.length : Math.min(step, res.lines.length);
-  const line = res.lines[Math.max(0, shown - 1)];
-  const done = step === undefined || step > res.lines.length;
-  const y = done ? res.yield : line.yield, q = done ? res.quality : line.quality;
-  return `<div class="scorebox ${done ? 'done' : ''}">
+    <div class="yq"><span class="y">0</span><span class="x">×</span><span class="q">0</span></div>
+    <div class="caption">&nbsp;</div><div class="total">&nbsp;</div></div>`;
+  const counting = step !== undefined && step <= res.lines.length;
+  const done = step === undefined || !counting;
+  const line = counting && step > 0 ? res.lines[step - 1] : null;
+  const prev = line ? res.lines[step! - 2] : null;
+  const y = line ? line.yield : done ? res.yield : 0, q = line ? line.quality : done ? res.quality : 0;
+  const bumpY = !!line && (!prev || prev.yield !== line.yield);
+  const bumpQ = !!line && (!prev || prev.quality !== line.quality);
+  const caption = line ? `<b>${line.source}</b> ${line.text}`
+    : '&nbsp;';
+  const breakdown = step !== undefined && done
+    ? `<details class="breakdown"><summary>Breakdown</summary><ol class="lines">${res.lines.map(l => `<li><b>${l.source}</b> ${l.text}</li>`).join('')}</ol></details>`
+    : '';
+  return `<div class="scorebox ${done && step !== undefined ? 'done' : ''}">
     <div class="pattern">${PATTERNS[res.pattern].name} <small>Lv ${g.levels[res.pattern]}</small></div>
-    <div class="yq"><span class="y">${fmt(y)}</span><span class="x">×</span><span class="q">${fmt(q)}</span></div>
-    ${step !== undefined ? `<ol class="lines">${res.lines.slice(0, shown).map((l, i) =>
-      `<li${i === step - 1 ? ' class="new"' : ''}><b>${l.source}</b> ${l.text}</li>`).join('')}</ol>` : ''}
-    <div class="total">${done ? '= ' + fmt(res.total) : '&nbsp;'}</div>
+    <div class="yq"><span class="y ${bumpY ? 'bump' : ''}">${fmt(y)}</span><span class="x">×</span><span class="q ${bumpQ ? 'bump' : ''}">${fmt(q)}</span></div>
+    <div class="caption" aria-live="off">${done && step !== undefined ? breakdown : caption}</div>
+    <div class="total">${done && step !== undefined ? '= ' + fmt(res.total) : step === undefined ? '= ' + fmt(res.total) : '&nbsp;'}</div>
   </div>`;
+}
+
+/** The charms in play, so each one can light up on the lines it adds. */
+function charmStrip(g: Game, lit?: CharmId) {
+  const charms = omenActive(g, 'taxCollector') ? [] : g.charms;
+  if (!charms.length) return '';
+  return `<div class="charm-strip">${charms.map(c =>
+    `<span class="chip ${c === lit ? 'lit' : ''}" title="${CHARMS[c].text}">${CHARMS[c].glyph} ${CHARMS[c].name}</span>`).join('')}</div>`;
 }
 
 function sortBar() {
@@ -208,29 +297,54 @@ function sortBar() {
 }
 
 function shipModal(g: Game) {
-  const ani = anim && g.lastResult === anim.res;
+  const ani = anim && g.lastResult === anim.res ? anim : null;
   const preview = ani ? null : shipPreview(g);
-  const res = ani ? anim!.res : preview;
-  const scoringUids = res?.scoringUids ?? [];
+  const res = ani ? ani.res : preview;
   const busy = animating();
   const cleared = g.weekCleared;
-  return `<div class="modal ship">
+  const line = ani && ani.step >= 1 && ani.step <= ani.res.lines.length ? ani.res.lines[ani.step - 1] : null;
+  // The tally already holds this shipment; while it is being counted, show the week before it.
+  const tally = busy ? g.weekScore - ani!.res.total : g.weekScore;
+
+  let cards: string;
+  if (ani) {
+    // The shipped produce stays on the table while it scores, in the order it was picked.
+    const delta = line ? lineDelta(line.text) : null;
+    const played = ani.res.shipped.map(p => {
+      const now = !!line && line.uid === p.uid;
+      const pop = now ? `<span class="pop ${delta?.kind ?? 'again'}">${delta?.amount ?? 'again'}</span>` : '';
+      return `<div class="played-card">${produceCard(p, {
+        extra: `${ani.res.scoringUids.includes(p.uid) ? 'scored' : 'idle'} ${now ? 'counting' : ''}`,
+      })}${pop}</div>`;
+    }).join('');
+    const rest = sortProduce(g.basket, sortMode()).map(p => produceCard(p, { act: busy || cleared ? undefined : 'pick', dim: true })).join('');
+    cards = `<div class="cards played" aria-label="Shipped">${played}</div>
+      ${rest ? `<div class="cards rest">${rest}</div>` : ''}`;
+  } else {
+    const scoringUids = res?.scoringUids ?? [];
+    cards = `<div class="cards">${g.basket.length ? sortProduce(g.basket, sortMode()).map(p => {
+      const order = g.shipSel.indexOf(p.uid) + 1;
+      return produceCard(p, { order: order || undefined, act: cleared ? undefined : 'pick', scoring: scoringUids.includes(p.uid) });
+    }).join('') : '<span class="muted">Your basket is empty.</span>'}</div>`;
+  }
+
+  return `<div class="modal ship ${busy ? 'busy' : ''}">
     <div class="kicker">The Shipping Bin</div>
     <h2>Choose up to five</h2>
-    <p class="muted">Shipments left <b>${g.shipmentsLeft}</b> · Week tally <b>${fmt(g.weekScore)}</b> / ${fmt(g.quota)}
+    <p class="muted">Shipments left <b>${g.shipmentsLeft}</b> · Week tally <b>${fmt(tally)}</b> / ${fmt(g.quota)}
       ${omenActive(g, 'locusts') && g.shipmentsToday === 0 ? ' · <em class="bad">The Locusts will devour this shipment</em>' : ''}</p>
     <div class="ship-grid">
       <div>
-        ${g.basket.length > 1 ? sortBar() : ''}
-        <div class="cards">${g.basket.length ? sortProduce(g.basket, sortMode()).map(p => {
-          const order = g.shipSel.indexOf(p.uid) + 1;
-          return produceCard(p, { order: order || undefined, act: busy || cleared ? undefined : 'pick', scoring: !ani && scoringUids.includes(p.uid) });
-        }).join('') : '<span class="muted">Your basket is empty.</span>'}</div>
-        ${scoreBox(res, g, ani ? anim!.step : undefined)}
+        ${g.basket.length > 1 && !busy ? sortBar() : '<div class="sorts"></div>'}
+        ${cards}
+        ${charmStrip(g, line?.charm)}
+        ${scoreBox(res, g, ani ? ani.step : undefined)}
         ${cleared && !busy ? '<p class="good">Quota met! Sleep to meet the Traveling Cart.</p>' : ''}
         <div class="actions">
-          <button class="primary" data-act="ship" ${!preview || busy || cleared || g.shipmentsLeft <= 0 ? 'disabled' : ''}>Ship <kbd>Enter</kbd></button>
-          <button data-act="close">Leave <kbd>Esc</kbd></button>
+          ${busy
+            ? '<button data-act="skipScore">Skip to total <kbd>Enter</kbd></button>'
+            : `<button class="primary" data-act="ship" ${!preview || cleared || g.shipmentsLeft <= 0 ? 'disabled' : ''}>Ship <kbd>Enter</kbd></button>`}
+          <button data-act="close" ${busy ? 'disabled' : ''}>Leave <kbd>Esc</kbd></button>
         </div>
       </div>
       <div class="side">${patternTable(g, res?.pattern)}</div>
@@ -305,7 +419,8 @@ function helpModal() {
 }
 
 function pouchModal(g: Game) {
-  const sorted = [...g.pouch].sort((a, b) => CROPS[a.crop].numeral.length - CROPS[b.crop].numeral.length || a.crop.localeCompare(b.crop));
+  const order = Object.keys(CROPS);
+  const sorted = [...g.pouch].sort((a, b) => order.indexOf(a.crop) - order.indexOf(b.crop));
   return `<div class="modal pouch">
     <div class="kicker">Your Seed Pouch · ${g.pouch.length} seeds</div>
     <h2>Pouch &amp; Almanac</h2>
@@ -341,21 +456,35 @@ function introScreen(g: Game) {
   </div>`;
 }
 
+// The owned charm waiting on a second press to be sold, or -1. Lives here, not in the run,
+// because it is a moment of the interface: any other action forgets it.
+let armed = -1;
+export const armedSell = () => armed;
+export function armSell(i: number) { armed = i; }
+
 function shopScreen(g: Game) {
   const p = g.payout;
   const nextSeason = g.week === 3;
   const nextQuota = nextSeason ? quotaFor(g.season + 1, 1) : quotaFor(g.season, g.week + 1);
   const items = g.shop.map((it, i) => {
     const price = it.sold ? 'Sold' : `$${it.cost}`;
-    if (it.kind === 'charm') return `<div class="item ${it.sold ? 'sold' : ''}">${charmCard(it.id as CharmId, i, { act: it.sold ? undefined : 'buy', price })}</div>`;
-    if (it.kind === 'fixture') {
-      const f = FIXTURES[it.id as 'sprinkler'];
-      return `<div class="item ${it.sold ? 'sold' : ''}"><div class="card fixture" ${it.sold ? '' : `data-act="buy" data-i="${i}"`}>
-        <div class="glyph">${f.glyph}</div><div class="name">${f.name}</div><div class="text">${f.text}</div><div class="price">${price}</div></div></div>`;
+    const act = it.sold ? undefined : 'buy';
+    const key = it.sold ? undefined : String(i + 1);
+    let inner: string;
+    if (it.kind === 'charm') inner = charmCard(it.id as CharmId, i, { act, price, key });
+    else {
+      const fx = FIXTURES[it.id as 'sprinkler'];
+      const [glyph, name, text] = it.kind === 'fixture'
+        ? [fx.glyph, fx.name, fx.text]
+        : PACKS[it.id as 'seed'];
+      inner = card(it.kind, `title="${name}: ${text}"`, `<span class="glyph">${glyph}</span><span class="name">${name}</span>
+        <span class="text">${text}</span><span class="price">${price}</span>${keyBadge(key)}`, act, `data-i="${i}"`);
     }
-    const pk = { seed: ['✿', 'Seed Packet', 'Choose 1 of 3 seeds for your Pouch'], almanac: ['☉', 'Almanac Pack', 'Choose 1 of 3 patterns to level up'], forecast: ['☂', 'Forecast Pack', 'Choose 1 of 2 forecasts'] }[it.id as 'seed'];
-    return `<div class="item ${it.sold ? 'sold' : ''}"><div class="card pack" ${it.sold ? '' : `data-act="buy" data-i="${i}"`}>
-      <div class="glyph">${pk[0]}</div><div class="name">${pk[1]}</div><div class="text">${pk[2]}</div><div class="price">${price}</div></div></div>`;
+    return `<div class="item ${it.sold ? 'sold' : ''}">${inner}</div>`;
+  });
+  const owned = g.charms.map((c, i) => {
+    const value = Math.floor(CHARMS[c].cost / 2);
+    return charmCard(c, i, { act: 'sell', armed: armed === i, price: armed === i ? `Sell for $${value}?` : `Sell $${value}`, key: `⇧${i + 1}` });
   });
   return `<div class="modal shop">
     <div class="kicker">Between weeks</div>
@@ -364,31 +493,37 @@ function shopScreen(g: Game) {
     <div class="purse">Purse <b>$${g.money}</b></div>
     <div class="cards shelf">${items.join('')}</div>
     <div class="actions">
-      <button data-act="reroll" ${g.money < g.rerollCost ? 'disabled' : ''}>Reroll charms $${g.rerollCost}</button>
-      <button class="primary" data-act="leave">${nextSeason ? 'Into the next season' : 'Next week'} · quota ${fmt(nextQuota)} →</button>
+      <button data-act="reroll" ${g.money < g.rerollCost ? 'disabled' : ''}>Reroll charms $${g.rerollCost} <kbd>R</kbd></button>
+      <button class="primary" data-act="leave">${nextSeason ? 'Into the next season' : 'Next week'} · quota ${fmt(nextQuota)} <kbd>Enter</kbd></button>
     </div>
-    <h4>Your charms <small>click to sell for half</small></h4>
-    <div class="cards">${g.charms.length ? g.charms.map((c, i) => charmCard(c, i, { act: 'sell', price: `Sell $${Math.floor(CHARMS[c].cost / 2)}` })).join('') : '<span class="muted">None yet.</span>'}</div>
+    <h4>Your charms <small>press twice to sell for half · Shift+1–5</small></h4>
+    <div class="cards">${owned.length ? owned.join('') : '<span class="muted">None yet.</span>'}</div>
   </div>`;
 }
+const PACKS: Record<'seed' | 'almanac' | 'forecast', [string, string, string]> = {
+  seed: ['✿', 'Seed Packet', 'Choose 1 of 3 seeds for your Pouch'],
+  almanac: ['☉', 'Almanac Pack', 'Choose 1 of 3 patterns to level up'],
+  forecast: ['☂', 'Forecast Pack', 'Choose 1 of 2 forecasts'],
+};
 
 function packScreen(g: Game) {
   const pk = g.pack!;
   let cards = '';
-  if (pk.seeds) cards = pk.seeds.map((s, i) => seedCard(s, i, { act: 'choose' })).join('');
+  if (pk.seeds) cards = pk.seeds.map((s, i) => seedCard(s, i, { act: 'choose', key: i + 1 })).join('');
   if (pk.patterns) cards = pk.patterns.map((id, i) => {
     const now = patternBase(id, g.levels[id]), next = patternBase(id, g.levels[id] + 1);
-    return `<div class="card page" data-act="choose" data-i="${i}">
-      <div class="num">${roman(g.levels[id] + 1)}</div><div class="glyph">☉</div>
-      <div class="name">${PATTERNS[id].name}</div><div class="text">${PATTERNS[id].rule}</div>
-      <div class="text"><span class="y">${now.yield}→${next.yield}</span> × <span class="q">${now.quality}→${next.quality}</span></div></div>`;
+    return card('page', `title="${PATTERNS[id].name}: ${PATTERNS[id].rule}"`, `
+      <span class="num">${roman(g.levels[id] + 1)}</span><span class="glyph">☉</span>
+      <span class="name">${PATTERNS[id].name}</span><span class="text">${PATTERNS[id].rule}</span>
+      <span class="text"><span class="y">${now.yield}→${next.yield}</span> × <span class="q">${now.quality}→${next.quality}</span></span>
+      ${keyBadge(i + 1)}`, 'choose', `data-i="${i}"`);
   }).join('');
-  if (pk.forecasts) cards = pk.forecasts.map((f, i) => forecastCard(f, i, { act: 'choose' })).join('');
-  const title = { seed: 'Seed Packet', almanac: 'Almanac Pack', forecast: 'Forecast Pack' }[pk.kind];
+  if (pk.forecasts) cards = pk.forecasts.map((f, i) => forecastCard(f, i, { act: 'choose', key: String(i + 1) })).join('');
+  const title = PACKS[pk.kind][1];
   return `<div class="modal pack">
     <div class="kicker">Opened</div><h2>${title}</h2><p class="muted">Choose one.</p>
     <div class="cards">${cards}</div>
-    <div class="actions"><button data-act="skip">Skip</button></div>
+    <div class="actions"><button data-act="skip">Skip <kbd>Esc</kbd></button></div>
   </div>`;
 }
 
@@ -405,9 +540,21 @@ function endScreen(g: Game, won: boolean) {
     </div>
     <div class="actions">
       ${won ? '<button class="primary" data-act="continue">Continue to the Cart (endless) <kbd>Enter</kbd></button>' : ''}
-      <button ${won ? '' : 'class="primary"'} data-act="newRun">New run</button>
+      <button ${won ? '' : 'class="primary"'} data-act="newRun">New run${won ? '' : ' <kbd>Enter</kbd>'}</button>
     </div>
   </div>`;
+}
+
+/** A selector that finds "the same" control again after the overlay is rebuilt. */
+function controlKey(el: HTMLElement): string | null {
+  const btn = el.closest<HTMLElement>('[data-act]');
+  if (!btn) return null;
+  return ['act', 'i', 'uid', 'sort'].filter(k => btn.dataset[k] !== undefined)
+    .map(k => `[data-${k}="${btn.dataset[k]}"]`).join('');
+}
+/** Keyboard focus only: a card focused by a mouse click must not keep Enter from shipping. */
+function keyboardFocused(el: Element) {
+  try { return el.matches(':focus-visible'); } catch { return true; }
 }
 
 function renderOverlay(g: Game) {
@@ -426,12 +573,48 @@ function renderOverlay(g: Game) {
   // The panel is rebuilt on every render. Its entrance must play only when a different screen
   // appears, or it blinks out on each click and each counted score line.
   const screen = !html ? '' : g.phase === 'farm' ? String(g.modal) : g.phase === 'shop' && g.pack ? 'pack' : g.phase;
-  ov.className = !html ? '' : ov.dataset.screen === screen ? 'open still' : 'open';
+  const same = !!html && ov.dataset.screen === screen;
+  if (!same) armed = -1;
+
+  // Rebuilding also throws away keyboard focus and the scroll position. Note both, put them back.
+  const active = document.activeElement as HTMLElement | null;
+  const focusKey = same && active && ov.contains(active) && keyboardFocused(active) ? controlKey(active) : null;
+  const hadFocus = !!active && ov.contains(active);
+  const scroll = same ? ov.querySelector('.modal')?.scrollTop ?? 0 : 0;
+
+  ov.className = !html ? '' : same ? 'open still' : 'open';
   ov.dataset.screen = screen;
   ov.innerHTML = html;
+  // Everything behind an open panel is out of reach of Tab and of screen readers.
+  for (const id of ['hud', 'main']) $(id).toggleAttribute('inert', !!html);
+
+  const modal = ov.querySelector<HTMLElement>('.modal');
+  if (!modal) return;
+  const heading = modal.querySelector('h1, h2');
+  modal.setAttribute('role', 'dialog');
+  modal.setAttribute('aria-modal', 'true');
+  modal.setAttribute('aria-label', heading?.textContent?.trim() ?? '');
+  modal.tabIndex = -1;
+  modal.scrollTop = scroll;
+  const again = focusKey ? modal.querySelector<HTMLElement>(focusKey) : null;
+  if (again) again.focus({ preventScroll: true });
+  // A new screen, or focus lost with the rebuild: hold focus on the panel itself, so Tab starts
+  // inside it and Enter still means "confirm" rather than pressing whichever card had it.
+  else if (!same || hadFocus) modal.focus({ preventScroll: true });
+}
+
+// Toasts fade on a timer and are redrawn constantly, so screen readers hear each message once,
+// through a separate live region, instead of reading the toast stack.
+let announced = -Infinity;
+function announce(g: Game) {
+  const fresh = g.log.filter(l => l.at > announced);
+  if (!fresh.length) return;
+  announced = fresh[fresh.length - 1].at;
+  $('announce').textContent = fresh.map(l => l.text).join(' ');
 }
 
 export function renderToasts(g: Game) {
+  announce(g);
   const now = performance.now();
   $('toasts').innerHTML = g.log.filter(l => now - l.at < 4200)
     .map(l => `<div class="toast ${l.tone}" style="opacity:${Math.min(1, (4200 - (now - l.at)) / 600)}">${l.text}</div>`).join('');

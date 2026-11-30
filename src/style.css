@@ -14,8 +14,11 @@
   --table-2: #3a2b1f;
   --yield: #34466b;
   --quality: #9c3b2a;
-  --serif: 'IM Fell English', 'Iowan Old Style', Georgia, serif;
-  --sc: 'IM Fell English SC', 'IM Fell English', Georgia, serif;
+  /* Digits come from EB Garamond (a digits-only subset, see index.html): its lining figures read
+     at a glance where Fell's old-style 1 and 0 look like ı and o. Every other character falls
+     through to Fell. */
+  --serif: 'EB Garamond', 'IM Fell English', 'Iowan Old Style', Georgia, serif;
+  --sc: 'EB Garamond', 'IM Fell English SC', 'IM Fell English', Georgia, serif;
 }
 
 * { box-sizing: border-box; }
@@ -42,7 +45,16 @@ small { font-size: 0.8em; color: var(--ink-2); }
 .y { color: var(--yield); font-weight: bold; }
 .q { color: var(--quality); font-weight: bold; }
 
-#app { max-width: 1340px; margin: 0 auto; padding: 10px 14px 14px; display: flex; flex-direction: column; gap: 10px; }
+/*
+ * The farm screen fits the window: the HUD on top, then three columns as tall as what is left.
+ * The canvas takes whatever the middle column can give it after the seed hand, keeping its
+ * 20:13 shape. Side columns scroll inside themselves if a long run overfills them.
+ */
+#app {
+  --tray-h: 156px;
+  max-width: 1800px; height: 100vh; height: 100dvh; margin: 0 auto; padding: 10px 14px 12px;
+  display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 10px;
+}
 
 /* ---------------------------------------------------------------- hud */
 #hud {
@@ -62,9 +74,20 @@ small { font-size: 0.8em; color: var(--ink-2); }
 .res .money b { color: var(--ochre); }
 
 /* ---------------------------------------------------------------- layout */
-#main { display: grid; grid-template-columns: 220px minmax(0, 1fr) 236px; gap: 12px; align-items: start; }
-#stage { position: relative; border: 3px solid var(--ink); outline: 2px solid var(--parch-3); outline-offset: 3px; background: var(--parch); }
-#stage canvas { display: block; width: 100%; height: auto; image-rendering: auto; }
+#main { display: grid; grid-template-columns: 220px minmax(0, 1fr) 248px; gap: 12px; min-height: 0; }
+#left, #right { min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--parch-3) transparent; }
+#center {
+  container-type: size; min-width: 0; min-height: 0;
+  display: flex; flex-direction: column; align-items: center; gap: 10px;
+  /* Unregistered, so the cq units resolve in the children, against #center. 16px is the frame. */
+  --stage-w: min(100cqw, (100cqh - var(--tray-h) - 10px - 16px) * 20 / 13 + 16px, 1316px);
+}
+#stage {
+  position: relative; width: calc(var(--stage-w) - 10px); margin-top: 5px;
+  border: 3px solid var(--ink); outline: 2px solid var(--parch-3); outline-offset: 3px; background: var(--parch);
+}
+#stage canvas { display: block; width: 100%; height: auto; }
+#tray { width: var(--stage-w); height: var(--tray-h); flex: none; }
 #toasts { position: absolute; left: 0; right: 0; bottom: 10px; display: flex; flex-direction: column; align-items: center; gap: 4px; pointer-events: none; }
 .toast {
   background: var(--parch); border: 1px solid var(--ink); padding: 4px 12px; border-radius: 2px;
@@ -74,7 +97,7 @@ small { font-size: 0.8em; color: var(--ink-2); }
 .toast.bad { border-color: var(--madder); box-shadow: 2px 2px 0 var(--madder); }
 
 /* plates: parchment panels with double rules */
-.plate, #right, #tray section {
+.plate, #tray {
   background: var(--parch);
   border: 1px solid var(--ink);
   outline: 1px solid var(--ink); outline-offset: -5px;
@@ -102,28 +125,93 @@ small { font-size: 0.8em; color: var(--ink-2); }
 .omen.active .omen-glyph { color: var(--madder); }
 .omen h3, .omen-card h3 { margin: 2px 0; font-family: var(--sc); font-weight: normal; font-size: 19px; }
 .omen p, .omen-card p { margin: 2px 0 4px; font-size: 14px; }
-.buttons { display: flex; flex-direction: column; gap: 6px; }
+.buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.buttons button { padding: 5px 4px; font-size: 14px; white-space: nowrap; }
 
-button {
+/* Plain buttons. Cards and side-panel rows are buttons too, but keep their own look. */
+button:not(.card, .row) {
   background: var(--parch-2); border: 1px solid var(--ink); padding: 6px 12px; cursor: pointer;
   color: var(--ink); box-shadow: 0 2px 0 var(--ink);
 }
-button:hover:not(:disabled) { background: var(--parch); transform: translateY(-1px); }
-button:active:not(:disabled) { transform: translateY(1px); box-shadow: none; }
+button:not(.card, .row):hover:not(:disabled) { background: var(--parch); transform: translateY(-1px); }
+button:not(.card, .row):active:not(:disabled) { transform: translateY(1px); box-shadow: none; }
 button.primary { background: var(--madder); color: var(--parch); }
 button.primary:hover:not(:disabled) { background: #b04631; }
 button:disabled { opacity: 0.45; cursor: default; }
+button.card, button.row { font: inherit; color: inherit; cursor: pointer; margin: 0; }
+button.card > span, .card > span { display: block; }
+button.card .meta, .card .meta { display: flex; }
+
+/* Keyboard focus: a madder ring, clear on parchment and on the dark table alike. */
+:focus-visible { outline: 2px solid var(--madder); outline-offset: 2px; }
+/* Cards draw their inner double rule with outline; while focused it becomes the madder ring. */
+.card:focus-visible, .row:focus-visible { outline: 3px solid var(--madder); outline-offset: 2px; }
+.card:focus-visible { transform: translateY(-4px); }
+.modal:focus-visible, .modal:focus { outline: 2px solid var(--parch-3); outline-offset: -8px; }
+.card.charm.armed { box-shadow: 0 0 0 2px var(--madder), 0 3px 0 rgba(43,33,24,0.35); }
+.card.charm.armed .price { background: var(--madder); }
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
 
 #right h4, #tray h4, .modal h4 { margin: 4px 0 6px; font-family: var(--sc); font-weight: normal; font-size: 16px; }
 #right h4 em { color: var(--madder); font-size: 12px; font-style: italic; display: block; }
-.charms, .forecasts { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 8px; }
-#right .card { width: auto; min-height: 120px; }
+#right { display: flex; flex-direction: column; gap: 10px; }
+#right .plate { padding: 10px 12px; }
+
+/* compact charm and forecast lines; the effect text is clamped to two lines until hovered */
+.rows { display: flex; flex-direction: column; gap: 3px; margin-bottom: 6px; }
+.row {
+  position: relative; display: flex; gap: 8px; align-items: flex-start; padding: 3px 6px;
+  border: 1px solid var(--ink); border-radius: 3px; background: linear-gradient(180deg, #f4e7cc, #e8d6ae);
+  text-align: left; line-height: 1.15;
+}
+.row .glyph { flex: none; width: 20px; text-align: center; font-size: 18px; line-height: 1.1; color: var(--madder); }
+.row .body { min-width: 0; display: flex; flex-direction: column; }
+.row .body b { font-family: var(--sc); font-weight: normal; font-size: 14px; }
+.row .body small {
+  font-size: 12px; color: var(--ink-2);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+/* On shorter screens each effect gets one line, so the basket below keeps its room. */
+@media (max-height: 860px) { .row .body small { -webkit-line-clamp: 1; } }
+.row:hover .body small, .row:focus-visible .body small { -webkit-line-clamp: unset; }
+.row.charm.disabled { filter: grayscale(1); opacity: 0.55; }
+.row.forecast { background: linear-gradient(180deg, #eef0f3, #d4dbe5); padding-left: 24px; }
+.row.forecast .glyph { color: var(--indigo); }
+.row.forecast[data-act] { cursor: pointer; }
+.row.forecast[data-act]:hover { transform: translateX(-2px); box-shadow: 2px 2px 0 rgba(43,33,24,0.3); }
+.row .key {
+  position: absolute; left: 4px; top: 50%; transform: translateY(-50%); width: 16px; height: 16px; border-radius: 50%;
+  background: var(--ink); color: var(--parch); font-size: 10px; line-height: 16px; text-align: center; font-family: var(--sc);
+}
+.row.empty {
+  display: block; padding: 3px 8px; background: transparent; border-style: dashed;
+  color: var(--ink-2); font-family: var(--sc); font-size: 12px;
+}
 .fixtures { display: flex; flex-wrap: wrap; gap: 4px; }
 .chip { border: 1px solid var(--ink); padding: 1px 6px; font-size: 13px; background: var(--parch-2); }
 .chip em { color: var(--madder); font-size: 11px; }
 
-#tray { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-#tray .cards { min-height: 132px; }
+/* the basket, grouped by crop */
+.tally { list-style: none; margin: 0; padding: 0; }
+.tally li {
+  display: grid; grid-template-columns: 12px auto 1fr auto; column-gap: 7px; align-items: center;
+  padding: 2px 0; border-bottom: 1px dotted var(--ink-soft);
+}
+.tally .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--c); border: 1px solid var(--ink); }
+.tally .nm { font-family: var(--sc); font-size: 14px; }
+.tally b { font-family: var(--sc); font-size: 16px; font-weight: normal; }
+.tally .stars { grid-column: 3; grid-row: 1; font-size: 11px; line-height: 1; color: var(--ochre); white-space: nowrap; overflow: hidden; }
+.tally b { grid-column: 4; }
+.tally .stars .q1 { color: #6f6f6f; }
+.tally .stars .q3 { color: var(--iridium); }
+
+/* the seed hand, under the field */
+#tray { padding: 6px 12px 8px; overflow: hidden; }
+#tray h4 { margin: 0 0 8px; }
+#tray .cards { flex-wrap: nowrap; gap: 6px; padding-left: 6px; }
 
 /* ---------------------------------------------------------------- cards */
 .cards { display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-start; }
@@ -146,7 +234,7 @@ button:disabled { opacity: 0.45; cursor: default; }
 .card .text { font-size: 11.5px; margin-top: 4px; }
 .card .glyph { font-size: 26px; line-height: 1.1; margin-top: 2px; color: var(--indigo); }
 .card .key {
-  position: absolute; top: -7px; left: -7px; width: 18px; height: 18px; border-radius: 50%;
+  position: absolute; top: -7px; left: -7px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px;
   background: var(--ink); color: var(--parch); font-size: 11px; line-height: 18px; font-family: var(--sc);
 }
 .card .price {
@@ -172,7 +260,16 @@ button:disabled { opacity: 0.45; cursor: default; }
 .card.ed-perennial { background: linear-gradient(180deg, #e8eed8, #cbd8ad); }
 .card.ed-perennial .ed { background: var(--sage); }
 
-.card.produce { width: 76px; min-height: 112px; }
+.card.mini { width: 70px; min-height: 0; height: 100px; padding: 6px 4px 4px; }
+.card.mini .orb { width: 26px; height: 26px; margin-top: 2px; }
+.card.mini .name { font-size: 13px; margin-top: 3px; }
+.card.mini .name.long { font-size: 11px; letter-spacing: -0.2px; }
+.card.mini .meta { margin-top: 3px; }
+.card.mini .ed { top: 3px; right: 3px; font-size: 9px; }
+.card .meta .yv { color: var(--yield); }
+
+.card.produce { width: 80px; min-height: 112px; }
+.card.produce .name { font-size: 13px; }
 .card.produce .stars { color: var(--ochre); font-size: 12px; height: 14px; }
 .card.produce.q1 .stars { color: #8d8d8d; }
 .card.produce.q3 .stars { color: var(--iridium); }
@@ -184,7 +281,7 @@ button:disabled { opacity: 0.45; cursor: default; }
 .card.charm.disabled { filter: grayscale(1); opacity: 0.55; }
 .card.forecast { background: linear-gradient(180deg, #e9ecf0, #ccd5e0); }
 .card.forecast .glyph { color: var(--indigo); }
-.card.empty { background: transparent; border-style: dashed; outline: none; box-shadow: none; display: flex; align-items: center; justify-content: center; color: var(--ink-soft); font-family: var(--sc); }
+
 .card.pack, .card.fixture, .card.page { width: 120px; min-height: 160px; }
 .card.pack { background: linear-gradient(180deg, #efe0bc, #d9bd83); }
 .card.page { background: linear-gradient(180deg, #f3ead6, #ddd0ae); }
@@ -218,6 +315,41 @@ button:disabled { opacity: 0.45; cursor: default; }
 .ship-grid { display: grid; grid-template-columns: minmax(0, 1fr) 290px; gap: 18px; align-items: start; }
 .ship .cards { padding-top: 10px; min-height: 130px; }
 .sorts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 8px; } /* room for a lifted card's badge */
+.sorts:empty { height: 26px; }
+
+/* The bin is pinned to the top, so the panel grows downwards instead of re-centring as it changes. */
+#overlay[data-screen="ship"] { align-items: flex-start; }
+#overlay[data-screen="ship"] .modal { margin-top: 3vh; }
+.modal.ship.busy { cursor: pointer; }
+
+/* the count: shipped cards stay on the table and light up one at a time */
+.ship .cards.played { padding-top: 26px; min-height: 0; }
+.ship .cards.rest { min-height: 0; padding-top: 8px; margin-top: 6px; border-top: 1px dotted var(--ink-soft); }
+.played-card { position: relative; }
+.card.produce.idle { opacity: 0.5; }
+.card.produce.dim { opacity: 0.45; }
+.card.produce.counting {
+  transform: translateY(-10px) scale(1.06); z-index: 1;
+  box-shadow: 0 0 0 2px var(--ochre), 0 10px 0 rgba(43,33,24,0.3);
+  animation: lift .09s ease-out;
+}
+/* Each counted line rebuilds the card, so these replay per line: short enough to finish at the
+   fastest pace (80ms), which also makes a card pulse once for every line it scores. */
+@keyframes lift { from { transform: translateY(-4px) scale(1.02); } }
+.pop {
+  position: absolute; z-index: 2; top: -26px; left: 50%; transform: translateX(-50%);
+  padding: 0 8px; border-radius: 3px; border: 1px solid var(--ink);
+  font-family: var(--sc); font-size: 18px; line-height: 1.3; color: var(--parch); white-space: nowrap;
+  pointer-events: none; animation: pop-up .08s ease-out;
+}
+.pop.y { background: var(--yield); }
+.pop.q { background: var(--quality); }
+.pop.again { background: var(--ink); font-size: 13px; }
+@keyframes pop-up { from { transform: translate(-50%, 5px); opacity: 0.5; } }
+.charm-strip { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 10px; }
+.charm-strip .chip { transition: background .1s, color .1s; }
+.charm-strip .chip.lit { background: var(--madder); color: var(--parch); animation: chip-lit .25s ease-out; }
+@keyframes chip-lit { from { transform: scale(1.15); } }
 .sorts span { font-family: var(--sc); font-size: 13px; color: var(--ink-2); }
 .sorts button { font-size: 13px; padding: 2px 10px; }
 .sorts button.on, .sorts button.on:hover { background: var(--ink); color: var(--parch); }
@@ -233,8 +365,19 @@ button:disabled { opacity: 0.45; cursor: default; }
 .scorebox .total { font-family: var(--sc); font-size: 34px; min-height: 40px; color: var(--ink); }
 .scorebox.done .total { animation: pop .3s ease-out; color: var(--madder); }
 @keyframes pop { 0% { transform: scale(1.5); } 100% { transform: scale(1); } }
-.scorebox .lines { text-align: left; columns: 2; font-size: 13px; margin: 6px 0; padding-left: 22px; }
-.scorebox .lines li.new { animation: rise .16s ease-out; }
+.scorebox .yq span { font-variant-numeric: lining-nums tabular-nums; }
+.scorebox .yq span.bump { animation: bump .2s ease-out; }
+@keyframes bump { from { transform: scale(1.18); } }
+.scorebox .caption { min-height: 24px; font-size: 15px; line-height: 24px; }
+.scorebox .caption b { font-family: var(--sc); font-weight: normal; }
+.breakdown summary { cursor: pointer; font-family: var(--sc); font-size: 14px; color: var(--ink-2); }
+.scorebox .lines { text-align: left; columns: 2; font-size: 13px; line-height: 1.35; margin: 6px 0; padding-left: 22px; }
+
+/* Counting, lifting and popping are decoration: anyone who asks for less motion gets none. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 1ms !important; transition-duration: 1ms !important; }
+  .card.produce.counting, .card:focus-visible, .card[data-act]:hover { transform: none; }
+}
 
 table.patterns { width: 100%; border-collapse: collapse; font-size: 13px; }
 table.patterns td { padding: 3px 4px; border-bottom: 1px dotted var(--ink-soft); }
@@ -263,12 +406,20 @@ table.keys td { padding: 4px 6px; border-bottom: 1px dotted var(--ink-soft); }
   font-family: var(--sc);
 }
 
+/* Too short to fit: let the page scroll again, with the canvas sized from the width alone. */
+@media (max-height: 679px), (max-width: 1100px) {
+  #app { height: auto; }
+  #main { align-items: start; }
+  #left, #right { overflow: visible; }
+  #center { container-type: inline-size; --stage-w: min(100cqw, 1316px); }
+}
 @media (max-width: 1100px) {
   #main { grid-template-columns: 1fr; }
   #left { flex-direction: row; flex-wrap: wrap; }
   #left > * { flex: 1 1 200px; }
   #hud { grid-template-columns: 1fr; text-align: center; }
   .res { justify-content: center; }
-  #tray { grid-template-columns: 1fr; }
+  #tray { height: auto; }
+  #tray .cards { flex-wrap: wrap; }
   .ship-grid, .modal .cols { grid-template-columns: 1fr; }
 }

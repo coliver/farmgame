@@ -22,7 +22,7 @@ npm run dev        # play at http://localhost:5173
 | `npm test` | Run all tests |
 | `npm run coverage` | Run tests with coverage; fails below 90% for branches, statements, functions or lines. HTML report in `coverage/` |
 
-The page loads its fonts (IM Fell English) from Google Fonts and falls back to a system serif offline.
+The page loads its fonts from Google Fonts: IM Fell English for text, and the digits of EB Garamond for numbers (Fell's old-style figures make 150 read like ı5o). Offline it falls back to a system serif.
 
 Every push to `main` runs the tests, builds the game and publishes it to GitHub Pages ([.github/workflows/pages.yml](.github/workflows/pages.yml)). A failing test or build leaves the published version as it was.
 
@@ -57,8 +57,19 @@ The run saves automatically after every action, so you can close or reload the p
 | `P` | Seed Pouch and pattern levels |
 | `H` | Help |
 | `M` | Sound on / off (remembered between visits) |
-| `Enter` (main or numpad) | Confirm: begin, ship, sleep, continue |
-| `Esc` | Close a panel |
+| `Enter` (main or numpad) | Confirm: begin, ship, sleep, continue, leave the Cart, start a new run after a loss |
+| `Esc` | Close a panel, or skip a pack |
+
+At the Traveling Cart:
+
+| Key | Action |
+|---|---|
+| `1`–`5` | Buy that shelf item (or choose from an open pack: `1`–`3`) |
+| `Shift`+`1`–`5` | Sell that charm. Press twice: the first press asks, the second sells |
+| `R` | Reroll the charms |
+| `Enter` | Leave for the next week |
+
+On any panel, `Tab` moves between its buttons and cards, and `Enter` or `Space` presses the one in focus. On the farm, `Tab` cycles the seed hand instead.
 
 ## Prototype contents
 

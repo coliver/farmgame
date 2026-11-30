@@ -8,11 +8,13 @@ import {
 import { CH, CW, draw, type View } from './render';
 import { loadGame, saveGame } from './save';
 import { setSortMode, type SortMode } from './sort';
-import { animating, clearAnim, playScore, renderAll, renderToasts } from './ui';
+import { animating, armSell, armedSell, clearAnim, playScore, renderAll, renderToasts, skipScore } from './ui';
 import type { ScoreResult } from './scoring';
 
 const canvas = document.getElementById('cv') as HTMLCanvasElement;
-canvas.width = CW; canvas.height = CH;
+/** Draw at twice the map's size so the canvas stays sharp when scaled up or on dense screens. */
+const SCALE = 2;
+canvas.width = CW * SCALE; canvas.height = CH * SCALE;
 const ctx = canvas.getContext('2d')!;
 
 const saved = loadGame();
@@ -79,27 +81,61 @@ function tryStep(dir: Dir, now: number) {
 }
 
 const farming = () => g.phase === 'farm' && !g.modal;
+const panelOpen = () => g.phase !== 'farm' || !!g.modal;
+
+/** A charm sells on its second press, so one stray click or key cannot throw it away. */
+function trySell(i: number) {
+  if (!g.charms[i]) return;
+  if (armedSell() === i) { sellCharm(g, i); armSell(-1); }
+  else { armSell(i); play('select'); }
+}
+
+/** The Traveling Cart and its packs: number keys pick, as the seed hand does on the farm. */
+function cartKey(e: KeyboardEvent) {
+  if (e.repeat) return;
+  const digit = /^Digit([1-9])$/.exec(e.code);
+  const i = digit ? Number(digit[1]) - 1 : -1;
+  if (g.pack) {
+    if (i >= 0) { const err = choosePack(g, i); if (err) flash(err); refresh(); }
+    return;
+  }
+  if (i >= 0 && e.shiftKey) trySell(i);
+  else if (i >= 0) { armSell(-1); const err = buy(g, i); if (err) flash(err); }
+  else if (e.code === 'KeyR') { armSell(-1); reroll(g); }
+  else return;
+  refresh();
+}
 
 window.addEventListener('keydown', e => {
   const dir = KEY_DIR[e.code];
-  if (dir) e.preventDefault();
-  if (e.code === 'Space' || e.code === 'Tab') e.preventDefault();
+  const confirmKey = e.code === 'Enter' || e.code === 'NumpadEnter';
+  // On a panel, a button reached with Tab presses itself with Enter or Space; the shortcut
+  // for the same key must not fire as well.
+  if (panelOpen() && (confirmKey || e.code === 'Space') && e.target instanceof Element && e.target.closest('button')) return;
+  if (dir && farming()) e.preventDefault();
+  if (e.code === 'Space' || (e.code === 'Tab' && farming())) e.preventDefault();
 
   if (e.code === 'Escape') {
     if (g.modal && !animating()) { closePanel(); refresh(); }
+    else if (g.phase === 'shop' && g.pack) { skipPack(g); play('close'); refresh(); }
+    else if (g.phase === 'shop' && armedSell() >= 0) { armSell(-1); refresh(); }
     return;
   }
   if (e.code === 'KeyM') {
     if (!e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) { mute(); refresh(); }
     return;
   }
-  if (e.code === 'Enter' || e.code === 'NumpadEnter') {
+  if (confirmKey) {
     if (g.phase === 'intro') { begin(); refresh(); }
     else if (g.phase === 'victory') { continueFromVictory(g); refresh(); }
+    else if (g.phase === 'gameover') { startNewRun(); refresh(); }
+    else if (g.phase === 'shop' && !g.pack) { armSell(-1); after(() => leaveShop(g)); }
     else if (g.modal === 'sleep') after(() => sleep(g));
-    else if (g.modal === 'ship') doShip();
+    else if (g.modal === 'ship') { if (animating()) skipScore(); else doShip(); }
     return;
   }
+  if (e.code === 'Space' && g.modal === 'ship' && animating()) { skipScore(); return; }
+  if (g.phase === 'shop') { cartKey(e); return; }
   if (!farming()) return;
 
   if (dir) {
@@ -160,15 +196,18 @@ function doShip() {
 
 document.addEventListener('click', e => {
   const el = (e.target as HTMLElement).closest<HTMLElement>('[data-act]');
-  if (!el) return;
+  // A click anywhere on the bin while the score is counting jumps to the total.
+  if (!el) { if (animating() && (e.target as HTMLElement).closest('.modal.ship')) skipScore(); return; }
   const i = Number(el.dataset.i);
   const uid = Number(el.dataset.uid);
+  if (el.dataset.act !== 'sell') armSell(-1);
   switch (el.dataset.act) {
     case 'begin': begin(); break;
     case 'seed': selectSeed(g, i); break;
     case 'forecast': if (farming()) after(() => useForecast(g, i)); return;
     case 'pick': if (!animating()) { clearAnim(); g.lastResult = null; toggleShip(g, uid); } break;
     case 'ship': doShip(); return;
+    case 'skipScore': skipScore(); return;
     case 'close': if (!animating()) closePanel(); break;
     case 'sleep': after(() => sleep(g)); return;
     case 'compostSeed': compostSeed(g, i); break;
@@ -182,16 +221,18 @@ document.addEventListener('click', e => {
     case 'choose': { const err = choosePack(g, i); if (err) flash(err); break; }
     case 'skip': skipPack(g); play('close'); break;
     case 'reroll': reroll(g); break;
-    case 'sell': sellCharm(g, i); break;
+    case 'sell': trySell(i); break;
     case 'leave': after(() => leaveShop(g)); return;
     case 'continue': continueFromVictory(g); break;
-    case 'newRun':
-      g = newRun(); clearAnim(); play('open');
-      view.fromX = g.player.x; view.fromY = g.player.y;
-      break;
+    case 'newRun': startNewRun(); break;
   }
   refresh();
 });
+
+function startNewRun() {
+  g = newRun(); clearAnim(); play('open');
+  view.fromX = g.player.x; view.fromY = g.player.y;
+}
 
 function flash(text: string) {
   const el = document.createElement('div');
@@ -206,7 +247,7 @@ function flash(text: string) {
 let lastToast = 0;
 function frame(now: number) {
   if (farming() && held.length && now - lastStep >= STEP_MS) tryStep(held[0], now);
-  draw(ctx, g, view, now);
+  draw(ctx, g, view, now, SCALE);
   if (now - lastToast > 200) { renderToasts(g); lastToast = now; }
   requestAnimationFrame(frame);
 }

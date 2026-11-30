@@ -8,20 +8,25 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IM+Fell+English:ital@0;1&family=IM+Fell+English+SC&display=swap" rel="stylesheet" />
+  <!-- Digits only: lining figures for every number in the game; letters stay IM Fell. -->
+  <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,700;1,400&text=0123456789&display=swap" rel="stylesheet" />
 </head>
 <body>
   <div id="app">
     <header id="hud"></header>
     <div id="main">
       <aside id="left"></aside>
-      <div id="stage">
-        <canvas id="cv"></canvas>
-        <div id="toasts"></div>
-      </div>
+      <main id="center">
+        <div id="stage">
+          <canvas id="cv" role="img" aria-label="The farm seen from above: the house, shipping bin, compost heap, well, pond and field"></canvas>
+          <div id="toasts" aria-hidden="true"></div>
+        </div>
+        <section id="tray"></section>
+      </main>
       <aside id="right"></aside>
     </div>
-    <footer id="tray"></footer>
     <div id="overlay"></div>
+    <div id="announce" class="sr-only" aria-live="polite"></div>
   </div>
   <script type="module" src="/src/main.ts"></script>
 </body>
