@@ -69,6 +69,16 @@ At the Traveling Cart:
 | `R` | Reroll the charms |
 | `Enter` | Leave for the next week |
 
+#### On a phone or tablet
+
+Touch screens (detected with the CSS `pointer: coarse` media query) get a landscape layout; held upright, the game asks you to turn the device. The field fills the height of the screen, and:
+
+- **Drag anywhere on the left** to bring up a joystick ([nipplejs](https://github.com/yoannmoinet/nipplejs)). A small push turns you to face a tile; a full push walks.
+- **The big button on the right** does what `E` does, and names it ("Water Kale, 10 min").
+- **Fertilise, Place and Un-till** buttons appear above it when there is something for them to do.
+- **Seed cards** in the top left: tap to select.
+- **☰ Almanac** opens a drawer with the quota, omen, charms, forecasts (tap to use), fixtures, basket, pouch and help.
+
 On any panel, `Tab` moves between its buttons and cards, and `Enter` or `Space` presses the one in focus. On the farm, `Tab` cycles the seed hand instead.
 
 ## Prototype contents
@@ -106,7 +116,9 @@ Tests use Vitest. Browser-facing files run under jsdom with a stubbed canvas, so
 | [tests/render.test.ts](tests/render.test.ts) | Canvas renderer |
 | [tests/audio.test.ts](tests/audio.test.ts) | Synth, mute preference and sound cues |
 | [tests/ui.test.ts](tests/ui.test.ts) | Panels, modals and screens |
-| [tests/main.test.ts](tests/main.test.ts) | Keyboard, mouse and frame loop through the real entry point |
+| [tests/main.test.ts](tests/main.test.ts) | Keyboard, mouse, joystick, touch buttons and frame loop through the real entry point |
+| [tests/touch.test.ts](tests/touch.test.ts) | Reading the joystick as a direction, turn or walk |
+| [tests/touch-main.test.ts](tests/touch-main.test.ts) | Starting on a touch screen: the touch layout and the joystick |
 | [tests/save.test.ts](tests/save.test.ts) | Saving, restoring and rejecting bad saves |
 | [tests/resume.test.ts](tests/resume.test.ts) | Starting the game with a saved run |
 | [tests/sort.test.ts](tests/sort.test.ts) | Sort orders and the remembered choice |

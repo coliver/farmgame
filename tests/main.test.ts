@@ -4,11 +4,13 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import * as audio from '../src/audio';
 import type { Game } from '../src/game';
 import type { View } from '../src/render';
+import type { Steer } from '../src/touch';
 import { mountPage, stubCanvas } from './dom';
 
 let frames: FrameRequestCallback[] = [];
 let game: () => Game;
 let view: () => View;
+let steer: (s: Steer | null) => void;
 
 beforeAll(async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval', 'clearTimeout', 'clearInterval', 'performance'] });
@@ -17,7 +19,7 @@ beforeAll(async () => {
   vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => { frames.push(cb); return 1; });
   Object.defineProperty(document, 'fonts', { configurable: true, value: { ready: Promise.resolve() } });
   await import('../src/main');
-  ({ game, view } = (window as unknown as { __yield: { game: () => Game; view: () => View } }).__yield);
+  ({ game, view, steer } = (window as unknown as { __yield: { game: () => Game; view: () => View; steer: typeof steer } }).__yield);
 });
 afterAll(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
@@ -134,6 +136,60 @@ describe('main', () => {
     expect(view().strides).toBe(strides + 1);
     tap('KeyP'); // a panel opens without a pose
     expect(view().act).toBeNull();
+  });
+
+  it('the joystick turns on a small push, walks on a full one, and stops on release', () => {
+    const g = game();
+    g.player = { x: 5, y: 5, facing: 'down' };
+    steer({ dir: 'right', walk: false });
+    expect(g.player).toMatchObject({ x: 5, facing: 'right' });
+    steer({ dir: 'right', walk: false }); // already facing: nothing changes
+    steer({ dir: 'right', walk: true });
+    expect(g.player.x).toBe(6); // already facing right, so the first step is at once
+    frame(140); frame(140);
+    expect(g.player.x).toBe(8); // held: the frame loop keeps walking
+    steer({ dir: 'up', walk: true }); // a new direction turns first
+    expect(g.player).toMatchObject({ x: 8, facing: 'up' });
+    steer({ dir: 'up', walk: false }); // eased off: stops walking, keeps facing
+    const y = g.player.y;
+    frame(300);
+    expect(g.player.y).toBe(y);
+    steer(null);
+    frame(300);
+    expect(g.player.x).toBe(8);
+    g.modal = 'help';
+    steer({ dir: 'left', walk: true }); // ignored behind a panel
+    expect(g.player.facing).toBe('up');
+    steer(null);
+    g.modal = null;
+  });
+
+  it('the touch buttons act, fertilise, place and un-till; the drawer opens and closes', () => {
+    const g = game();
+    g.player = { x: 5, y: 5, facing: 'down' };
+    click('act');
+    expect(g.plots[6 * 20 + 5].tilled).toBe(true);
+    expect(view().act?.kind).toBe('till'); // the touch button plays the same pose as E
+    g.fertiliser = 1;
+    click('fertilise');
+    expect(g.fertiliser).toBe(0);
+    click('untill');
+    expect(g.plots[6 * 20 + 5].tilled).toBe(false);
+    g.fixtureInv = ['scarecrow'];
+    click('place');
+    expect(g.fixtures).toHaveLength(1);
+    const app = document.getElementById('app')!;
+    click('drawer');
+    expect(app.classList.contains('drawer-open')).toBe(true);
+    expect(document.querySelector('#hud [data-act="drawer"]')!.getAttribute('aria-expanded')).toBe('true');
+    click('help'); // a panel opened from the drawer closes it
+    expect(app.classList.contains('drawer-open')).toBe(false);
+    click('close');
+    g.modal = 'help';
+    click('act'); // farm buttons do nothing behind a panel
+    click('fertilise'); click('place'); click('untill');
+    expect(g.fixtures).toHaveLength(1);
+    g.modal = null;
   });
 
   it('farm keys: select, till, plant, fertilise, place, forecast', () => {
