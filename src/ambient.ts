@@ -50,6 +50,8 @@ export interface Ambience {
   calm: boolean; w: number; h: number; rainAt?: number; dawnAt?: number; crowsAt?: number;
   /** The last non-rain forecast used, and when, for its moment of weather. */
   weather?: { id: string; at: number };
+  /** The week's weather, which lasts all week: a drizzle, a snowfall, warm haze, market bunting. */
+  sky?: string;
 }
 
 function ripple(ctx: CanvasRenderingContext2D, x: number, y: number, len: number, phase: number) {
@@ -249,9 +251,11 @@ const MOTE = [
 function drawMotes(ctx: CanvasRenderingContext2D, a: Ambience) {
   if (a.calm) return;
   const m = MOTE[a.season];
+  // a snow week thickens winter's flakes
+  const n = a.sky === 'snow' ? m.n * 2.5 : m.n;
   ctx.save();
   ctx.strokeStyle = 'rgba(43,33,24,0.45)'; ctx.lineWidth = 0.8;
-  for (let i = 0; i < m.n; i++) {
+  for (let i = 0; i < n; i++) {
     const sp = 0.6 + hash(i, 21) * 0.8;
     const x = (((hash(i, 22) * a.w + a.t * 0.018 * sp + wind(hash(i, 22) * a.w, a.t) * 30) % a.w) + a.w) % a.w;
     const y = (((hash(i, 23) * a.h + a.t * m.fall * sp + Math.sin(a.t / 900 + i) * 8) % a.h) + a.h) % a.h;
@@ -320,6 +324,71 @@ function drawCrows(ctx: CanvasRenderingContext2D, a: Ambience) {
   ctx.restore();
 }
 
+/**
+ * The week's weather, for as long as it lasts. Showers fall as a light drizzle with rings on the
+ * pond, a warm spell hangs an amber haze, long days a golden one, and a market week strings
+ * bunting from the farmhouse to the oak.
+ */
+function drawSky(ctx: CanvasRenderingContext2D, a: Ambience) {
+  ctx.save();
+  switch (a.sky) {
+    case 'showers': {
+      ctx.fillStyle = 'rgba(52,70,107,0.1)'; ctx.fillRect(0, 0, a.w, a.h);
+      if (a.calm) break;
+      ctx.strokeStyle = 'rgba(226,236,245,0.45)'; ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let i = 0; i < 45; i++) {
+        const sp = 0.8 + hash(i, 71) * 0.4;
+        const x = (hash(i, 72) * (a.w + 80) - 40 + a.t * 0.05) % (a.w + 40);
+        const y = ((hash(i, 73) * a.h + a.t * 0.5 * sp) % (a.h + 40)) - 20;
+        ctx.moveTo(x, y); ctx.lineTo(x - 3, y + 10);
+      }
+      ctx.stroke();
+      break;
+    }
+    case 'snow':
+      ctx.fillStyle = 'rgba(226,236,245,0.08)'; ctx.fillRect(0, 0, a.w, a.h);
+      break;
+    case 'warm': {
+      ctx.fillStyle = 'rgba(214,140,60,0.08)'; ctx.fillRect(0, 0, a.w, a.h);
+      if (a.calm) break;
+      ctx.strokeStyle = 'rgba(255,235,200,0.25)'; ctx.lineWidth = 1.2;
+      for (let i = 0; i < 6; i++) {
+        const y = ((hash(i, 74) * a.h - a.t * 0.02) % a.h + a.h) % a.h, x0 = hash(i, 75) * a.w;
+        ctx.beginPath(); ctx.moveTo(x0, y);
+        for (let k = 1; k <= 6; k++) ctx.lineTo(x0 + k * 10, y + Math.sin(a.t / 160 + k + i) * 2);
+        ctx.stroke();
+      }
+      break;
+    }
+    case 'long':
+      ctx.fillStyle = 'rgba(255,214,107,0.07)'; ctx.fillRect(0, 0, a.w, a.h);
+      break;
+    case 'market': {
+      // two swags of pennants: farmhouse eave to the bin's post, and on to the oak
+      const swags: [number, number, number, number][] = [[5 * T - 2, 1.4 * T, 8.6 * T, 2.2 * T], [8.6 * T, 2.2 * T, 11.4 * T, 1.7 * T]];
+      const colors = ['#9c3b2a', '#c08a2e', '#34466b', '#7d8f5a', '#efe3c8'];
+      let k = 0;
+      for (const [x1, y1, x2, y2] of swags) {
+        const sag = 16, mx = (x1 + x2) / 2, my = (y1 + y2) / 2 + sag;
+        ctx.strokeStyle = '#2b2118'; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(x1, y1); ctx.quadraticCurveTo(mx, my, x2, y2); ctx.stroke();
+        for (let i = 1; i < 8; i++, k++) {
+          const u = i / 8;
+          const x = (1 - u) * (1 - u) * x1 + 2 * u * (1 - u) * mx + u * u * x2;
+          const y = (1 - u) * (1 - u) * y1 + 2 * u * (1 - u) * my + u * u * y2;
+          const flap = a.calm ? 0 : wind(x, a.t) * 2.5;
+          ctx.fillStyle = colors[k % colors.length];
+          ctx.beginPath(); ctx.moveTo(x - 4, y); ctx.lineTo(x + 4, y); ctx.lineTo(x + flap, y + 9); ctx.closePath();
+          ctx.fill(); ctx.stroke();
+        }
+      }
+      break;
+    }
+  }
+  ctx.restore();
+}
+
 /** Under the player and crops' overlays: water, smoke and cloud shadow. */
 export function drawWorld(ctx: CanvasRenderingContext2D, a: Ambience) {
   drawPond(ctx, a);
@@ -331,6 +400,7 @@ export function drawAir(ctx: CanvasRenderingContext2D, a: Ambience) {
   drawSmoke(ctx, a);
   drawSteam(ctx, a);
   drawMotes(ctx, a);
+  drawSky(ctx, a);
   drawRain(ctx, a);
   drawWeather(ctx, a);
   drawCrows(ctx, a);

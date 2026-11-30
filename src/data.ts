@@ -1,11 +1,14 @@
-// Static game content. GDD.md describes the earlier roguelike design; these numbers are current.
+// Static game content. GDD.md describes these; if the two disagree, these numbers are current.
 
 export type Family = 'Root' | 'Greens' | 'Fruit' | 'Field';
 export type CropId =
-  | 'radish' | 'parsnip' | 'carrot' | 'potato'
-  | 'kale' | 'cabbage'
-  | 'strawberry' | 'squash'
-  | 'bean' | 'corn';
+  | 'radish' | 'parsnip' | 'carrot' | 'potato' | 'beet' | 'garlic'
+  | 'kale' | 'cabbage' | 'leek'
+  | 'strawberry' | 'squash' | 'tomato' | 'melon' | 'pumpkin'
+  | 'bean' | 'corn' | 'sunflower' | 'rye';
+
+/** 0 Spring, 1 Summer, 2 Fall, 3 Winter. */
+export type SeasonIdx = 0 | 1 | 2 | 3;
 
 export interface CropDef {
   id: CropId;
@@ -17,19 +20,40 @@ export interface CropDef {
   price: number;
   regrow?: number;
   color: string;
+  /** The seasons it grows in. Out of season, a planted crop sleeps and its seed stays in the Pouch. */
+  seasons: readonly SeasonIdx[];
 }
 
 export const CROPS: Record<CropId, CropDef> = {
-  radish:     { id: 'radish',     name: 'Radish',     plural: 'Radishes',     family: 'Root',   days: 1, price: 1, color: '#b8475a' },
-  parsnip:    { id: 'parsnip',    name: 'Parsnip',    plural: 'Parsnips',     family: 'Root',   days: 2, price: 2, color: '#e2cf9a' },
-  carrot:     { id: 'carrot',     name: 'Carrot',     plural: 'Carrots',      family: 'Root',   days: 3, price: 3, color: '#d77a2b' },
-  potato:     { id: 'potato',     name: 'Potato',     plural: 'Potatoes',     family: 'Root',   days: 3, price: 2, color: '#a8865a' },
-  kale:       { id: 'kale',       name: 'Kale',       plural: 'Kale',         family: 'Greens', days: 2, price: 2, color: '#4f6b3a' },
-  cabbage:    { id: 'cabbage',    name: 'Cabbage',    plural: 'Cabbages',     family: 'Greens', days: 4, price: 5, color: '#8fae6a' },
-  strawberry: { id: 'strawberry', name: 'Strawberry', plural: 'Strawberries', family: 'Fruit',  days: 4, price: 3, regrow: 2, color: '#c3302c' },
-  squash:     { id: 'squash',     name: 'Squash',     plural: 'Squashes',     family: 'Fruit',  days: 3, price: 4, color: '#d9a531' },
-  bean:       { id: 'bean',       name: 'Bean',       plural: 'Beans',        family: 'Field',  days: 3, price: 2, regrow: 2, color: '#5d7d3c' },
-  corn:       { id: 'corn',       name: 'Corn',       plural: 'Corn',         family: 'Field',  days: 4, price: 3, regrow: 3, color: '#e8c33f' },
+  radish:     { id: 'radish',     name: 'Radish',     plural: 'Radishes',     family: 'Root',   days: 1, price: 1, color: '#b8475a', seasons: [0, 1] },
+  parsnip:    { id: 'parsnip',    name: 'Parsnip',    plural: 'Parsnips',     family: 'Root',   days: 2, price: 2, color: '#e2cf9a', seasons: [0, 3] },
+  carrot:     { id: 'carrot',     name: 'Carrot',     plural: 'Carrots',      family: 'Root',   days: 3, price: 3, color: '#d77a2b', seasons: [0, 2] },
+  potato:     { id: 'potato',     name: 'Potato',     plural: 'Potatoes',     family: 'Root',   days: 3, price: 2, color: '#a8865a', seasons: [0, 2] },
+  beet:       { id: 'beet',       name: 'Beet',       plural: 'Beets',        family: 'Root',   days: 3, price: 3, color: '#8b2a4a', seasons: [2, 3] },
+  garlic:     { id: 'garlic',     name: 'Garlic',     plural: 'Garlic',       family: 'Root',   days: 4, price: 4, color: '#eee4d0', seasons: [3] },
+  kale:       { id: 'kale',       name: 'Kale',       plural: 'Kale',         family: 'Greens', days: 2, price: 2, color: '#4f6b3a', seasons: [0, 3] },
+  cabbage:    { id: 'cabbage',    name: 'Cabbage',    plural: 'Cabbages',     family: 'Greens', days: 4, price: 5, color: '#8fae6a', seasons: [0, 2] },
+  leek:       { id: 'leek',       name: 'Leek',       plural: 'Leeks',        family: 'Greens', days: 3, price: 3, color: '#a7c47a', seasons: [2, 3] },
+  strawberry: { id: 'strawberry', name: 'Strawberry', plural: 'Strawberries', family: 'Fruit',  days: 4, price: 3, regrow: 2, color: '#c3302c', seasons: [0, 1] },
+  squash:     { id: 'squash',     name: 'Squash',     plural: 'Squashes',     family: 'Fruit',  days: 3, price: 4, color: '#d9a531', seasons: [1, 2] },
+  tomato:     { id: 'tomato',     name: 'Tomato',     plural: 'Tomatoes',     family: 'Fruit',  days: 3, price: 3, regrow: 2, color: '#d2402e', seasons: [1] },
+  melon:      { id: 'melon',      name: 'Melon',      plural: 'Melons',       family: 'Fruit',  days: 5, price: 8, color: '#9fbf5a', seasons: [1] },
+  pumpkin:    { id: 'pumpkin',    name: 'Pumpkin',    plural: 'Pumpkins',     family: 'Fruit',  days: 5, price: 8, color: '#d9772a', seasons: [2] },
+  bean:       { id: 'bean',       name: 'Bean',       plural: 'Beans',        family: 'Field',  days: 3, price: 2, regrow: 2, color: '#5d7d3c', seasons: [1] },
+  corn:       { id: 'corn',       name: 'Corn',       plural: 'Corn',         family: 'Field',  days: 4, price: 3, regrow: 3, color: '#e8c33f', seasons: [1, 2] },
+  sunflower:  { id: 'sunflower',  name: 'Sunflower',  plural: 'Sunflowers',   family: 'Field',  days: 4, price: 4, color: '#f0c030', seasons: [1] },
+  rye:        { id: 'rye',        name: 'Rye',        plural: 'Rye',          family: 'Field',  days: 3, price: 2, regrow: 3, color: '#c9a868', seasons: [3] },
+};
+
+export const SEASON_NAMES = ['Spring', 'Summer', 'Fall', 'Winter'];
+
+export const inSeason = (crop: CropId, s: SeasonIdx) => CROPS[crop].seasons.includes(s);
+/** The crops that grow in a season, in the order they are listed above. */
+export const seasonCrops = (s: SeasonIdx) => (Object.keys(CROPS) as CropId[]).filter(c => inSeason(c, s));
+/** "Spring and Summer", "Winter". */
+export const seasonList = (crop: CropId) => {
+  const names = CROPS[crop].seasons.map(i => SEASON_NAMES[i]);
+  return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0];
 };
 
 export const FAMILIES: Family[] = ['Root', 'Greens', 'Fruit', 'Field'];
@@ -89,15 +113,36 @@ export const FIXTURES: Record<FixtureId, FixtureDef> = {
   scarecrow: { id: 'scarecrow', name: 'Scarecrow', cost: 40, glyph: '♰', text: 'Protects plots within 2 tiles from crows' },
 };
 
-// ---------------------------------------------------------------- economy & tuning
+// ---------------------------------------------------------------- weather
 
-export const SEASON_NAMES = ['Spring', 'Summer', 'Fall', 'Winter'];
+/** Each week has a weather. None of it hurts: it only changes how the week goes. */
+export type WeatherId = 'fair' | 'showers' | 'warm' | 'long' | 'market' | 'snow';
+export interface WeatherDef { id: WeatherId; name: string; text: string; glyph: string }
+export const WEATHER: Record<WeatherId, WeatherDef> = {
+  fair:    { id: 'fair',    name: 'Fair',        glyph: '☀', text: 'Settled weather. Nothing out of the ordinary' },
+  showers: { id: 'showers', name: 'Showers',     glyph: '☂', text: 'Rain waters every tilled plot each morning' },
+  warm:    { id: 'warm',    name: 'Warm spell',  glyph: '☼', text: 'Watered crops grow two days a night' },
+  long:    { id: 'long',    name: 'Long days',   glyph: '◷', text: '+2 hours of daylight every day' },
+  market:  { id: 'market',  name: 'Market week', glyph: '⚑', text: 'Every produce sells for $1 more at the bin' },
+  snow:    { id: 'snow',    name: 'Snow',        glyph: '❅', text: 'Snow keeps every tilled plot damp: no watering needed' },
+};
+/** How often each weather comes, by season. A farm's first week is always fair. */
+export const WEATHER_ODDS: Record<SeasonIdx, Partial<Record<WeatherId, number>>> = {
+  0: { fair: 4, showers: 3, warm: 1, market: 1 },
+  1: { fair: 4, warm: 2, long: 2, showers: 1, market: 1 },
+  2: { fair: 4, showers: 2, market: 3 },
+  3: { fair: 3, snow: 4, market: 1 },
+};
+
+// ---------------------------------------------------------------- economy & tuning
 
 export const TUNING = {
   dayMinutes: 14 * 60,
   stepCost: 5,
   tillCost: 20,
   untillCost: 10,
+  /** Pulling up a sleeping crop is free: a season's turn should not leave a day of chores. */
+  pullCost: 0,
   plantCost: 10,
   waterCost: 10,
   harvestCost: 10,
@@ -116,15 +161,20 @@ export const TUNING = {
   charmSlots: 5,
   forecastSlots: 2,
   startMoney: 10,
+  /** A new season brings a bundle of its seeds: one of each the Pouch lacks, then enough to hold this many. */
+  bundleTarget: 15,
+  bundleMin: 4,
+  longDays: 120,
   packCost: { seed: 20, forecast: 15 },
 };
 
+/** All Spring crops: the others come with their seasons. */
 export const STARTING_POUCH: CropId[] = [
   'radish', 'radish', 'radish',
   'parsnip', 'parsnip', 'parsnip', 'parsnip',
   'kale', 'kale', 'kale',
-  'carrot', 'carrot',
+  'carrot', 'carrot', 'carrot',
   'potato', 'potato',
-  'bean', 'bean',
-  'strawberry', 'squash', 'corn',
+  'strawberry', 'strawberry',
+  'cabbage', 'cabbage',
 ];

@@ -1,25 +1,25 @@
 // Sale prices and the weekly order board. Pure: no DOM, no game state.
 import {
-  CROPS, FAMILIES, QUALITY_NAME, QUALITY_PRICE, TUNING,
-  type CharmId, type CropId, type Family, type Quality,
+  CROPS, FAMILIES, QUALITY_NAME, QUALITY_PRICE, TUNING, inSeason, seasonCrops,
+  type CharmId, type CropId, type Family, type Quality, type SeasonIdx,
 } from './data';
 
 export interface Produce { uid: number; crop: CropId; quality: Quality }
 
 // ---------------------------------------------------------------- selling
 
-/** Coins one produce fetches at the Shipping Bin. */
-export function salePrice(p: Produce, charms: readonly CharmId[]): number {
+/** Coins one produce fetches at the Shipping Bin. `bonus` is added to each, as in a Market week. */
+export function salePrice(p: Produce, charms: readonly CharmId[], bonus = 0): number {
   const c = CROPS[p.crop];
-  let coins = Math.ceil(c.price * QUALITY_PRICE[p.quality]);
+  let coins = Math.ceil(c.price * QUALITY_PRICE[p.quality]) + bonus;
   if (charms.includes('rootCellar') && c.family === 'Root') coins++;
   if (charms.includes('sweetTooth') && c.family === 'Fruit') coins++;
   if (charms.includes('goldenHoe') && p.quality >= 2) coins++;
   return coins;
 }
 
-export const saleTotal = (list: readonly Produce[], charms: readonly CharmId[]) =>
-  list.reduce((sum, p) => sum + salePrice(p, charms), 0);
+export const saleTotal = (list: readonly Produce[], charms: readonly CharmId[], bonus = 0) =>
+  list.reduce((sum, p) => sum + salePrice(p, charms, bonus), 0);
 
 // ---------------------------------------------------------------- orders
 
@@ -80,9 +80,9 @@ export function orderRule(o: Order): string {
 const priceAt = (crop: CropId, q: Quality) => salePrice({ uid: 0, crop, quality: q }, []);
 const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
 
-/** What the order's produce would sell for at the bin, before the order's bonus. */
-function worth(o: Omit<Order, 'reward' | 'filled'>): number {
-  const crops = Object.keys(CROPS) as CropId[];
+/** What the order's produce would sell for at the bin, before the order's bonus. Family and
+ *  variety orders are priced at the average of the season's crops they could be filled with. */
+function worth(o: Omit<Order, 'reward' | 'filled'>, crops: readonly CropId[]): number {
   switch (o.kind) {
     case 'crop': return o.count * priceAt(o.crop!, o.minQuality);
     case 'family': return o.count * mean(crops.filter(c => CROPS[c].family === o.family).map(c => priceAt(c, o.minQuality)));
@@ -95,15 +95,16 @@ function worth(o: Omit<Order, 'reward' | 'filled'>): number {
 const between = (rng: () => number, lo: number, hi: number) => lo + Math.floor(rng() * (hi - lo + 1));
 
 /**
- * This week's board. Every order asks only for crops the Pouch holds enough seeds of, so each one
- * can be grown. Some orders also give a seed: of that crop, of that family, or for a variety
- * order, a crop the Pouch lacks, so the collection grows.
+ * This week's board. Every order asks only for crops in season that the Pouch holds enough seeds
+ * of, so each one can be grown. Some orders also give a seed: of that crop, of that family, or for
+ * a variety order, a crop of the season the Pouch lacks, so the collection grows.
  */
-export function makeOrders(pouch: readonly { crop: CropId }[], rng: () => number, n = TUNING.orders): Order[] {
+export function makeOrders(allSeeds: readonly { crop: CropId }[], season: SeasonIdx, rng: () => number, n = TUNING.orders): Order[] {
+  const pouch = allSeeds.filter(s => inSeason(s.crop, season));
   const copies = new Map<CropId, number>();
   for (const s of pouch) copies.set(s.crop, (copies.get(s.crop) ?? 0) + 1);
   const owned = [...copies.keys()];
-  const all = Object.keys(CROPS) as CropId[];
+  const all = seasonCrops(season);
   const pick = <T>(xs: readonly T[]) => xs[Math.floor(rng() * xs.length)];
 
   type Draft = Omit<Order, 'reward' | 'filled'>;
@@ -129,7 +130,7 @@ export function makeOrders(pouch: readonly { crop: CropId }[], rng: () => number
         : draft.kind === 'sisters' ? pick(SISTERS)
         : pick(lacking.length ? lacking : all);
     }
-    orders.push({ ...draft, reward: Math.ceil(worth(draft) * TUNING.orderBonus), filled: false });
+    orders.push({ ...draft, reward: Math.ceil(worth(draft, all) * TUNING.orderBonus), filled: false });
   }
   return orders;
 }

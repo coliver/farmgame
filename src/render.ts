@@ -1,7 +1,7 @@
 // Canvas renderer: woodcut / almanac look, everything drawn procedurally.
 import { CROPS, type CropId, type Family } from './data';
 import { CHIMNEY, WINDOWS, drawAir, pondPath, drawLights, drawWorld, wind, type Ambience, type Season } from './ambient';
-import { FIELD, H, MAP, W, dayLength, facingTile, plotAt, type Cue, type Dir, type Game, type Growing } from './game';
+import { FIELD, H, MAP, W, dayLength, facingTile, isDormant, plotAt, type Cue, type Dir, type Game, type Growing } from './game';
 import { DEFAULT_LOOK, colorOf, type Look } from './farmer';
 
 export const TILE = 40;
@@ -502,7 +502,8 @@ function drawWell(ctx: CanvasRenderingContext2D, px: number, py: number) {
 
 // ---------------------------------------------------------------- dynamic layer
 
-function drawCrop(ctx: CanvasRenderingContext2D, px: number, py: number, g: Growing, t: number) {
+/** A crop out of season sleeps: drawn faded under a bed of straw, with a moon to say it waits. */
+function drawCrop(ctx: CanvasRenderingContext2D, px: number, py: number, g: Growing, t: number, asleep = false) {
   const def = CROPS[g.seed.crop];
   const prog = g.ripe ? 1 : g.age / g.target;
   const cx = px + TILE / 2, base = py + TILE - 8;
@@ -513,13 +514,25 @@ function drawCrop(ctx: CanvasRenderingContext2D, px: number, py: number, g: Grow
     return;
   }
   const s = 0.45 + 0.55 * prog;
-  const sway = wind(px, t) * (g.ripe ? 0.09 : 0.06) + (g.ripe ? Math.sin(t / 500 + px) * 0.02 : 0);
+  const sway = asleep ? 0 : wind(px, t) * (g.ripe ? 0.09 : 0.06) + (g.ripe ? Math.sin(t / 500 + px) * 0.02 : 0);
   ctx.save();
+  if (asleep) ctx.globalAlpha = 0.5;
   ctx.translate(cx, base);
   ctx.rotate(sway);
   ctx.scale(s, s);
   drawPlant(ctx, def.family, def.id, def.color, g.ripe);
   ctx.restore();
+  if (asleep) {
+    // straw mulch tucked round the stem
+    ctx.save();
+    ctx.strokeStyle = '#d9b45a'; ctx.lineWidth = 1.3; ctx.lineCap = 'round';
+    for (let k = 0; k < 7; k++) {
+      const a = (k / 6 - 0.5) * 2.4, r = 6 + (k % 3) * 2;
+      line(ctx, cx + Math.sin(a) * 2, base - 1, cx + Math.sin(a) * r, base + 1 - Math.cos(a) * 3);
+    }
+    ctx.restore();
+    inkedGlyph(ctx, '☾', px + 8, py + 13, 12, '#dfe6f2', 'center');
+  }
   if (g.seed.edition !== 'none') {
     const col = { gold: C.ochre, twin: C.indigo, iridium: '#7b4f8f', perennial: C.sage }[g.seed.edition];
     ctx.fillStyle = col;
@@ -620,14 +633,32 @@ function drawPlant(ctx: CanvasRenderingContext2D, fam: Family, id: string, color
       leaf(ctx, 0, -6, 16, -Math.PI / 2 - 0.5, green);
       leaf(ctx, 0, -6, 18, -Math.PI / 2, green);
       leaf(ctx, 0, -6, 16, -Math.PI / 2 + 0.5, green);
-      if (ripe) {
+      if (ripe && id === 'garlic') {
+        // a papery bulb drawn to a point, its cloves marked
         ctx.fillStyle = color;
-        ctx.beginPath(); ctx.ellipse(0, -2, id === 'potato' ? 9 : 7, 6, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, -12);
+        ctx.bezierCurveTo(4, -8, 9, -5, 7, 0); ctx.quadraticCurveTo(0, 4, -7, 0); ctx.bezierCurveTo(-9, -5, -4, -8, 0, -12);
+        ctx.fill(); ctx.stroke();
+        ctx.lineWidth = 0.8; line(ctx, -2.5, -7, -3, 0); line(ctx, 2.5, -7, 3, 0); ctx.lineWidth = 1.5;
+      } else if (ripe) {
+        ctx.fillStyle = color;
+        ctx.beginPath(); ctx.ellipse(0, -2, id === 'potato' ? 9 : 7, id === 'beet' ? 7 : 6, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
         hatch(ctx, -2, -6, 8, 8, 3, 'rgba(43,33,24,0.35)');
+        if (id === 'beet') line(ctx, 0, 5, 1, 9); // the tap root
       }
       break;
     }
     case 'Greens': {
+      if (id === 'leek') {
+        // a pale shank, then a fan of flat blue-green leaves
+        ctx.fillStyle = ripe ? '#f0ead2' : '#cfd8a8';
+        ctx.beginPath(); ctx.roundRect(-3, -14, 6, 14, 2); ctx.fill(); ctx.stroke();
+        const blade = ripe ? '#5f8a6a' : green;
+        leaf(ctx, 0, -13, 16, -Math.PI / 2 - 0.45, blade);
+        leaf(ctx, 0, -13, 19, -Math.PI / 2 + 0.05, blade);
+        leaf(ctx, 0, -13, 15, -Math.PI / 2 + 0.55, blade);
+        break;
+      }
       const fill = ripe ? color : green;
       for (let i = 0; i < 5; i++) leaf(ctx, 0, -4, 15, -Math.PI + (i * Math.PI) / 4, fill);
       if (ripe) {
@@ -641,7 +672,17 @@ function drawPlant(ctx: CanvasRenderingContext2D, fam: Family, id: string, color
       line(ctx, 0, 0, 0, -18);
       leaf(ctx, 0, -10, 14, -Math.PI + 0.3, green);
       leaf(ctx, 0, -14, 14, -0.3, green);
-      if (ripe) {
+      if (ripe && (id === 'pumpkin' || id === 'melon')) {
+        // a big fruit lying on the ground: a ribbed pumpkin with its stalk, or a striped melon
+        ctx.fillStyle = color;
+        ctx.beginPath(); ctx.ellipse(0, -6, 12, id === 'pumpkin' ? 8.5 : 9, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.save(); ctx.clip();
+        ctx.lineWidth = 1; ctx.strokeStyle = id === 'pumpkin' ? 'rgba(43,33,24,0.55)' : '#5f7d3f';
+        for (const dx of [-6, 0, 6]) { ctx.beginPath(); ctx.ellipse(dx, -6, 3, 9, 0, 0, Math.PI * 2); ctx.stroke(); }
+        ctx.restore();
+        ctx.strokeStyle = C.ink; ctx.lineWidth = 1.5;
+        if (id === 'pumpkin') { ctx.fillStyle = '#6b5a2e'; ctx.fillRect(-1.5, -18, 3, 5); ctx.strokeRect(-1.5, -18, 3, 5); }
+      } else if (ripe) {
         ctx.fillStyle = color;
         const pts = id === 'squash' ? [[0, -4, 9]] : [[-7, -6, 5], [6, -9, 5], [-1, -18, 4.5]];
         for (const [x, y, r] of pts) { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
@@ -656,7 +697,23 @@ function drawPlant(ctx: CanvasRenderingContext2D, fam: Family, id: string, color
       if (ripe) {
         ctx.fillStyle = color;
         if (id === 'corn') { ctx.beginPath(); ctx.ellipse(5, -20, 4, 9, 0.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
-        else for (const [x, y] of [[-6, -12], [6, -18], [-5, -24]]) {
+        else if (id === 'sunflower') {
+          // a broad head of petals round a dark seed disc, nodding a little
+          for (let k = 0; k < 12; k++) {
+            const a = (k / 12) * Math.PI * 2;
+            ctx.beginPath(); ctx.ellipse(Math.cos(a) * 7, -30 + Math.sin(a) * 7, 4, 2, a, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          }
+          ctx.fillStyle = '#5a3a1e';
+          ctx.beginPath(); ctx.arc(0, -30, 5.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        } else if (id === 'rye') {
+          // three bearded ears at the top
+          for (const [x, a] of [[-4, -0.35], [0, 0], [4, 0.35]]) {
+            ctx.save(); ctx.translate(x, -28); ctx.rotate(a);
+            ctx.beginPath(); ctx.ellipse(0, -5, 2.2, 6, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            ctx.lineWidth = 0.7; line(ctx, 0, -11, 0, -16); ctx.lineWidth = 1.5;
+            ctx.restore();
+          }
+        } else for (const [x, y] of [[-6, -12], [6, -18], [-5, -24]]) {
           ctx.beginPath(); ctx.ellipse(x, y, 2.5, 6, 0.3, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
         }
       }
@@ -1197,6 +1254,7 @@ export function draw(ctx: CanvasRenderingContext2D, g: Game, view: View, t: numb
   const amb: Ambience = {
     t, season: season as Season, day: g.minutes / dayLength(g), calm: !!view.calm,
     w: CW, h: CH, rainAt: view.rainAt, dawnAt: view.dawnAt, crowsAt: view.crowsAt, weather: view.weather,
+    sky: g.phase === 'intro' ? undefined : g.weather,
   };
   drawWorld(ctx, amb);
 
@@ -1219,7 +1277,7 @@ export function draw(ctx: CanvasRenderingContext2D, g: Game, view: View, t: numb
       ctx.restore();
     }
     // A new seed shows once it has dropped from the hand.
-    if (p.crop && !(acting('plant', x, y) && ap! < 0.55)) drawCrop(ctx, px, py, p.crop, t);
+    if (p.crop && !(acting('plant', x, y) && ap! < 0.55)) drawCrop(ctx, px, py, p.crop, t, isDormant(g, p.crop));
   }
   for (const f of g.fixtures) drawFixture(ctx, f.id, f.x * TILE, f.y * TILE);
 

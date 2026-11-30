@@ -3,7 +3,7 @@ import './style.css';
 import { ambience, play, toggleMusic, toggleMuted } from './audio';
 import {
   buy, choosePack, compostProduce, compostSeed, fertilise, fillOrder, fillable, interact,
-  leaveShop, move, newRun, placeFixture, redrawHand, say, selectSeed, sellCharm, sellSelected, skipPack,
+  leaveFair, leaveShop, move, newRun, placeFixture, redrawHand, say, selectSeed, sellCharm, sellSelected, skipPack,
   dayLength, facingTile, plotAt, tileAt, sleep, toggleShip, untill, useForecast, walkable, type Dir, type Game,
 } from './game';
 import { CH, CW, actFor, draw, drawPortrait, type View } from './render';
@@ -35,7 +35,7 @@ function refresh() {
   for (const c of g.cues.splice(0)) {
     if (c === 'rain') view.rainAt = performance.now();
     if (c === 'newDay') view.dawnAt = performance.now();
-    if (c === 'order') celebrate();
+    if (c === 'order' || c === 'fair') celebrate();
     play(c, c === 'step' ? footing() : 1);
   }
   renderAll(g);
@@ -218,12 +218,18 @@ window.addEventListener('keydown', e => {
   }
   if (confirmKey) {
     if (g.phase === 'intro') { begin(); refresh(); }
+    else if (g.phase === 'fair') { leaveFair(g); refresh(); }
     else if (g.phase === 'shop' && !g.pack) { armSell(-1); after(() => leaveShop(g)); }
     else if (g.modal === 'sleep') after(() => sleep(g));
     else if (g.modal === 'ship') { binConfirm(); refresh(); }
     return;
   }
   if (g.phase === 'shop') { cartKey(e); return; }
+  if (g.phase === 'fair') {
+    const digit = /^Digit([1-9])$/.exec(e.code);
+    if (digit && !e.repeat && g.pack) { choosePack(g, Number(digit[1]) - 1); refresh(); }
+    return;
+  }
   if (!farming()) return;
   // Any other key on the farm calls off a Hard Frost waiting for its second press.
   if (e.code !== 'KeyZ' && e.code !== 'KeyX' && !/^(Shift|Control|Alt|Meta)/.test(e.code)) armFrost(null);
@@ -338,6 +344,7 @@ document.addEventListener('click', e => {
     case 'choose': { const err = choosePack(g, i); if (err) flash(err); break; }
     case 'skip': skipPack(g); play('close'); break;
     case 'leave': after(() => leaveShop(g)); return;
+    case 'leaveFair': leaveFair(g); break;
     case 'newRun': startNewRun(); break;
   }
   refresh();

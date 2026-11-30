@@ -54,6 +54,8 @@ export const SOUNDS: Record<Sound, Voice[]> = {
   // days and weeks
   newDay: [...run([392, 523, 659, 784], 0.1, 0.5, 0.14, 0.15, 'sine'), tone('triangle', 1568, 0.6, 0.04, 0.5)],
   cart: run([523, 659, 523, 784], 0.12, 0.25, 0.18),
+  // the harvest fair: a village band's flourish, a drum under it
+  fair: [...run([392, 523, 659, 784, 659, 784, 1047], 0.11, 0.3, 0.17), tone('sine', 98, 0.25, 0.3, 0, 60), tone('sine', 98, 0.25, 0.3, 0.44, 60), tone('triangle', 1568, 0.9, 0.05, 0.77)],
   // the cart and the seed hand
   coin: [tone('square', 988, 0.07, 0.12), tone('square', 1319, 0.22, 0.12, 0.07), tone('sine', 2637, 0.2, 0.05, 0.07)],
   pack: [noise(3000, 0.15, 0.35, 0, 800), ...run([587, 784, 988], 0.06, 0.2, 0.16, 0.1)],

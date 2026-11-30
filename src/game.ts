@@ -1,9 +1,10 @@
 // Run state and all rules that mutate it. No DOM here.
 import {
-  CROPS, CHARMS, FIXTURES, FORECASTS, STARTING_POUCH, TUNING,
-  type CharmId, type CropId, type Edition, type FixtureId, type ForecastId, type Quality,
+  CROPS, CHARMS, FIXTURES, FORECASTS, SEASON_NAMES, STARTING_POUCH, TUNING, WEATHER, WEATHER_ODDS,
+  inSeason, seasonCrops,
+  type CharmId, type CropId, type Edition, type FixtureId, type ForecastId, type Quality, type SeasonIdx, type WeatherId,
 } from './data';
-import { fills, makeOrders, orderTitle, saleTotal, type Order, type Produce } from './orders';
+import { fills, makeOrders, orderTitle, salePrice, saleTotal, type Order, type Produce } from './orders';
 
 // ---------------------------------------------------------------- map
 
@@ -41,7 +42,7 @@ export interface Growing { seed: Seed; age: number; target: number; ripe: boolea
 export interface Plot { tilled: boolean; richness: 0 | 1 | 2; watered: boolean; crop: Growing | null }
 export interface PlacedFixture { id: FixtureId; x: number; y: number }
 
-export type Phase = 'intro' | 'farm' | 'shop';
+export type Phase = 'intro' | 'farm' | 'fair' | 'shop';
 export type Modal = null | 'ship' | 'compost' | 'sleep' | 'help' | 'pouch' | 'restart' | 'farmer';
 export type Dir = 'up' | 'down' | 'left' | 'right';
 
@@ -49,14 +50,24 @@ export interface ShopItem { kind: 'charm' | 'fixture' | 'pack'; id: string; cost
 export type PackKind = 'seed' | 'forecast';
 export interface PackChoice { kind: PackKind; seeds?: Seed[]; forecasts?: ForecastId[] }
 
-/** The week just ended, shown at the Traveling Cart. */
-export interface WeekSummary { earned: number; filled: number; orders: number }
+/** The week just ended, shown at the Traveling Cart. `bundle`: the seeds a new season brings. */
+export interface WeekSummary { earned: number; filled: number; orders: number; bundle?: Seed[] }
+
+/** The year so far, celebrated at the harvest fair. `best` is the finest produce harvested. */
+export interface YearStats {
+  earned: number;
+  ordersFilled: number;
+  harvested: number;
+  kinds: CropId[];
+  best: { crop: CropId; quality: Quality } | null;
+}
+const freshYear = (): YearStats => ({ earned: 0, ordersFilled: 0, harvested: 0, kinds: [], best: null });
 
 /** Something audible that happened. The rules only name it; the entry point plays and clears it. */
 export type Cue =
   | 'step' | 'till' | 'untill' | 'plant' | 'water' | 'refill' | 'harvest' | 'fertilise' | 'place' | 'compost'
   | 'forecast' | 'rain' | 'select' | 'deselect' | 'open' | 'deny' | 'redraw'
-  | 'newDay' | 'cart'
+  | 'newDay' | 'cart' | 'fair'
   | 'coin' | 'pack' | 'choose' | 'sell' | 'order';
 
 export interface Game {
@@ -73,6 +84,7 @@ export interface Game {
   minutes: number;
   extraDaylight: number;
 
+  weather: WeatherId;    // this week's weather
   orders: Order[];       // this week's board
   weekEarned: number;
   redraws: number;       // free hand redraws left today
@@ -101,6 +113,9 @@ export interface Game {
 
   log: { text: string; tone: 'info' | 'good' | 'bad'; at: number }[];
   stats: { earned: number; ordersFilled: number };
+  year: YearStats;
+  /** The year just closed, while the harvest fair is on. */
+  fair: (YearStats & { year: number }) | null;
   cues: Cue[];
 }
 
@@ -126,7 +141,28 @@ function shuffle<T>(g: Game, arr: T[]): T[] {
 // ---------------------------------------------------------------- derived values
 
 const hasCharm = (g: Game, c: CharmId) => g.charms.includes(c);
-export const dayLength = (g: Game) => TUNING.dayMinutes + (hasCharm(g, 'earlyRiser') ? 120 : 0) + g.extraDaylight;
+export const seasonIdx = (g: Game) => ((g.season - 1) % 4) as SeasonIdx;
+export const yearOf = (g: Game) => Math.floor((g.season - 1) / 4) + 1;
+/** The season the next week falls in: the Cart sells for it. */
+const upcoming = (g: Game) => (g.week >= TUNING.weeksPerSeason ? (seasonIdx(g) + 1) % 4 : seasonIdx(g)) as SeasonIdx;
+/** The Pouch's seeds that grow this season: the only ones drawn into the hand. */
+const seasonSeeds = (g: Game) => g.pouch.filter(s => inSeason(s.crop, seasonIdx(g)));
+/** An unripe crop out of its season sleeps: it neither grows nor needs water, and wakes when its season returns. */
+export const isDormant = (g: Game, c: Growing) => !c.ripe && !inSeason(c.seed.crop, seasonIdx(g));
+/** The name of the next season a crop grows in, counting from the one after now. */
+export function wakesIn(g: Game, crop: CropId) {
+  for (let k = 1; k <= 4; k++) {
+    const s = ((seasonIdx(g) + k) % 4) as SeasonIdx;
+    if (inSeason(crop, s)) return SEASON_NAMES[s];
+  }
+  return SEASON_NAMES[seasonIdx(g)];
+}
+/** Coins added to every produce sold this week. */
+export const sellBonus = (g: Game) => (g.weather === 'market' ? 1 : 0);
+/** What one produce fetches at the bin today. */
+export const priceOf = (g: Game, p: Produce) => salePrice(p, g.charms, sellBonus(g));
+export const dayLength = (g: Game) => TUNING.dayMinutes + (hasCharm(g, 'earlyRiser') ? 120 : 0)
+  + (g.weather === 'long' ? TUNING.longDays : 0) + g.extraDaylight;
 export const handSize = (g: Game) => TUNING.handSize + (hasCharm(g, 'bigBasket') ? 1 : 0);
 export const basketSize = (g: Game) => TUNING.basketSize + (hasCharm(g, 'bigBasket') ? 4 : 0);
 /** The produce picked at the bin, in the order it was picked. */
@@ -176,14 +212,14 @@ export function newRun(seed = Date.now() >>> 0): Game {
   const g: Game = {
     seed, rngState: seed, nextUid: 1, phase: 'intro', modal: null,
     season: 1, week: 1, dayInWeek: 1, dayCount: 1, minutes: 0, extraDaylight: 0,
-    orders: [], weekEarned: 0, redraws: 0, compostLeft: 0,
+    weather: 'fair', orders: [], weekEarned: 0, redraws: 0, compostLeft: 0,
     money: TUNING.startMoney, pouch: [], drawPile: [], hand: [], selected: 0,
     basket: [], shipSel: [], charms: [], forecasts: [], fixtureInv: [], fixtures: [],
     fertiliser: 0, can: TUNING.canMax,
     plots: Array.from({ length: W * H }, () => ({ tilled: false, richness: 0 as const, watered: false, crop: null })),
     player: { ...SPAWN, facing: 'down' },
     shop: [], pack: null, summary: null,
-    log: [], stats: { earned: 0, ordersFilled: 0 }, cues: [],
+    log: [], stats: { earned: 0, ordersFilled: 0 }, year: freshYear(), fair: null, cues: [],
   };
   g.pouch = STARTING_POUCH.map(crop => newSeed(g, crop, 'none'));
   g.forecasts = ['rain'];
@@ -195,30 +231,46 @@ function newSeed(g: Game, crop: CropId, edition: Edition): Seed {
 }
 
 function startWeek(g: Game) {
-  g.orders = makeOrders(g.pouch, () => rand(g));
+  g.weather = g.dayCount <= 1 ? 'fair' : rollWeather(g);
+  g.orders = makeOrders(g.pouch, seasonIdx(g), () => rand(g));
   g.weekEarned = 0;
   g.compostLeft = TUNING.compostCharges;
   g.dayInWeek = 1;
-  g.drawPile = shuffle(g, g.pouch);
+  g.drawPile = shuffle(g, seasonSeeds(g));
   g.hand = [];
   morning(g);
+  if (g.weather !== 'fair') say(g, `${WEATHER[g.weather].name} this week. ${WEATHER[g.weather].text}.`);
 }
+
+function rollWeather(g: Game): WeatherId {
+  const odds = Object.entries(WEATHER_ODDS[seasonIdx(g)]) as [WeatherId, number][];
+  let r = rand(g) * odds.reduce((sum, [, w]) => sum + w, 0);
+  for (const [id, w] of odds) if ((r -= w) < 0) return id;
+  return 'fair';
+}
+
+/** Showers and snow water the whole field each morning. */
+const wetWeather = (g: Game) => g.weather === 'showers' || g.weather === 'snow';
 
 function morning(g: Game) {
   g.minutes = 0;
   g.extraDaylight = 0;
   g.redraws = TUNING.redraws;
   g.player = { ...SPAWN, facing: 'down' };
+  if (wetWeather(g)) for (const p of g.plots) if (p.tilled) p.watered = true;
   drawToHand(g);
   if (g.selected < 0 || g.selected >= g.hand.length) g.selected = g.hand.length ? 0 : -1;
 }
 
-/** Fill the hand. An empty pile is reshuffled from the Pouch (less the seeds in hand), so seeds never run out. */
+/**
+ * Fill the hand. An empty pile is reshuffled from the Pouch's seeds for this season (less the seeds
+ * in hand), so seeds never run out.
+ */
 function drawToHand(g: Game) {
   while (g.hand.length < handSize(g)) {
     if (!g.drawPile.length) {
       const inHand = new Set(g.hand.map(s => s.uid));
-      g.drawPile = shuffle(g, g.pouch.filter(s => !inHand.has(s.uid)));
+      g.drawPile = shuffle(g, seasonSeeds(g).filter(s => !inHand.has(s.uid)));
       if (!g.drawPile.length) return;
     }
     g.hand.push(g.drawPile.shift()!);
@@ -307,6 +359,11 @@ export function interact(g: Game) {
     else spend(g, TUNING.harvestCost, () => harvest(g, plot));
     return;
   }
+  if (isDormant(g, plot.crop)) {
+    cue(g, 'select');
+    say(g, `${CROPS[plot.crop.seed.crop].name} sleeps until ${wakesIn(g, plot.crop.seed.crop)}. U pulls it up.`);
+    return;
+  }
   if (!plot.watered) {
     if (g.can <= 0) { deny(g, 'The can is empty. Refill it at the well.'); return; }
     spend(g, TUNING.waterCost, () => { plot.watered = true; g.can--; cue(g, 'water'); });
@@ -353,6 +410,7 @@ export function previewAction(g: Game): ActionPreview | null {
   if (plot.crop.ripe) {
     return g.basket.length >= basketSize(g) ? say('Basket full', 'blocked') : go(`Harvest ${name}`, TUNING.harvestCost);
   }
+  if (isDormant(g, plot.crop)) return say(`${name} sleeps until ${wakesIn(g, plot.crop.seed.crop)}`);
   if (!plot.watered) {
     return g.can <= 0 ? say('Can empty: refill at the well', 'blocked')
       : go(`Water ${name}`, TUNING.waterCost);
@@ -374,6 +432,7 @@ function harvest(g: Game, plot: Plot) {
   const lucky = quality < 3 && hasCharm(g, 'luckyClover') && rand(g) < 0.25;
   if (lucky) quality = (quality + 1) as Quality;
   for (let i = 0; i < count; i++) g.basket.push({ uid: g.nextUid++, crop: def.id, quality });
+  noteHarvest(g, def.id, quality, count);
   let msg = `Harvested ${count > 1 ? count + '× ' : ''}${def.name}.`;
   if (lucky) msg += ' Lucky Clover: a quality higher!';
   if (crop.seed.edition === 'gold') { g.money += 2; msg += ' +$2'; cue(g, 'coin'); }
@@ -385,6 +444,14 @@ function harvest(g: Game, plot: Plot) {
   const regrow = crop.seed.edition === 'perennial' ? 2 : def.regrow;
   if (regrow) { crop.age = 0; crop.target = regrow; crop.ripe = false; }
   else plot.crop = null;
+}
+
+function noteHarvest(g: Game, crop: CropId, quality: Quality, count: number) {
+  const y = g.year;
+  y.harvested += count;
+  if (!y.kinds.includes(crop)) y.kinds.push(crop);
+  const worth = (c: CropId, q: Quality) => salePrice({ uid: 0, crop: c, quality: q }, []);
+  if (!y.best || worth(crop, quality) > worth(y.best.crop, y.best.quality)) y.best = { crop, quality };
 }
 
 export function fertilise(g: Game) {
@@ -401,11 +468,23 @@ export function fertilise(g: Game) {
   });
 }
 
-/** Turn an empty tilled plot back to grass, so a fixture can go there. The soil keeps its richness. */
+/**
+ * Turn an empty tilled plot back to grass, so a fixture can go there. The soil keeps its richness.
+ * A crop sleeping out of season is pulled up first; its seed was never spent, so nothing is lost.
+ */
 export function untill(g: Game) {
   const { x, y } = facingTile(g);
   const plot = plotAt(g, x, y);
   if (!plot || !plot.tilled) { deny(g, 'Face a tilled plot to un-till it.', 'info'); return; }
+  if (plot.crop && isDormant(g, plot.crop)) {
+    const name = CROPS[plot.crop.seed.crop].name;
+    spend(g, TUNING.pullCost, () => {
+      plot.crop = null;
+      cue(g, 'untill');
+      say(g, `${name} pulled up. Its seed is still in your Pouch.`);
+    });
+    return;
+  }
   if (plot.crop) { deny(g, 'Something is growing here. Only empty plots can be un-tilled.'); return; }
   spend(g, TUNING.untillCost, () => {
     plot.tilled = false;
@@ -442,7 +521,7 @@ export function useForecast(g: Game, slot: number) {
       for (let i = 0; i < g.plots.length; i++) if (g.plots[i].tilled) g.plots[i].watered = true;
       return consume();
     case 'heatwave':
-      for (const p of g.plots) if (p.crop && !p.crop.ripe) { p.crop.age++; p.crop.ripe = p.crop.age >= p.crop.target; }
+      for (const p of g.plots) if (p.crop && !p.crop.ripe && !isDormant(g, p.crop)) { p.crop.age++; p.crop.ripe = p.crop.age >= p.crop.target; }
       return consume();
     case 'longDay':
       g.extraDaylight += 180; return consume();
@@ -479,13 +558,14 @@ function earn(g: Game, coins: number) {
   g.money += coins;
   g.weekEarned += coins;
   g.stats.earned += coins;
+  g.year.earned += coins;
 }
 
 /** Sell the picked produce. Returns the coins it fetched, 0 if nothing was picked. */
 export function sellSelected(g: Game): number {
   if (!g.shipSel.length) return 0;
   const sold = takeSelected(g);
-  const coins = saleTotal(sold, g.charms);
+  const coins = saleTotal(sold, g.charms, sellBonus(g));
   earn(g, coins);
   cue(g, 'sell');
   say(g, `Sold ${sold.length} produce for $${coins}.`, 'good');
@@ -500,6 +580,7 @@ export function fillOrder(g: Game, i: number): boolean {
   o.filled = true;
   earn(g, o.reward);
   g.stats.ordersFilled++;
+  g.year.ordersFilled++;
   if (o.seed) g.pouch.push(newSeed(g, o.seed, 'none'));
   cue(g, 'order');
   say(g, `Order filled: ${orderTitle(o)}. +$${o.reward}${o.seed ? `, and a ${CROPS[o.seed].name} seed for your Pouch` : ''}.`, 'good');
@@ -533,10 +614,11 @@ export function compostProduce(g: Game, uid: number) {
 
 export function sleep(g: Game) {
   g.modal = null;
-  // growth
+  // growth: two days a night in a warm spell; sleeping crops wait for their season
+  const grow = g.weather === 'warm' ? 2 : 1;
   for (const p of g.plots) {
-    if (p.crop && !p.crop.ripe && p.watered) {
-      p.crop.age++;
+    if (p.crop && !p.crop.ripe && p.watered && !isDormant(g, p.crop)) {
+      p.crop.age = Math.min(p.crop.target, p.crop.age + grow);
       if (p.crop.age >= p.crop.target) p.crop.ripe = true;
     }
   }
@@ -558,8 +640,43 @@ export function sleep(g: Game) {
 }
 
 function endWeek(g: Game) {
-  g.summary = { earned: g.weekEarned, filled: g.orders.filter(o => o.filled).length, orders: g.orders.length };
+  const seasonEnds = g.week >= TUNING.weeksPerSeason;
+  g.summary = {
+    earned: g.weekEarned, filled: g.orders.filter(o => o.filled).length, orders: g.orders.length,
+    bundle: seasonEnds ? giveBundle(g, upcoming(g)) : undefined,
+  };
   rollShop(g);
+  if (seasonEnds && seasonIdx(g) === 3) {
+    // The year closes with the harvest fair: a look back, a prize, and then the farm carries on.
+    g.fair = { ...g.year, year: yearOf(g) };
+    g.year = freshYear();
+    g.pack = openPack(g, 'seed', true);
+    g.phase = 'fair';
+    cue(g, 'fair');
+    return;
+  }
+  g.phase = 'shop';
+  cue(g, 'cart');
+}
+
+/**
+ * A new season's seeds, so its hand is full and varied: one of each of its crops the Pouch lacks,
+ * then more of them until the Pouch holds `bundleTarget` seeds for the season, and never fewer
+ * than `bundleMin` in all.
+ */
+function giveBundle(g: Game, s: SeasonIdx): Seed[] {
+  const crops = seasonCrops(s);
+  const held = g.pouch.filter(x => inSeason(x.crop, s)).length;
+  const gift = crops.filter(c => !g.pouch.some(x => x.crop === c));
+  while (gift.length < TUNING.bundleMin || held + gift.length < TUNING.bundleTarget) gift.push(pick(g, crops));
+  const seeds = gift.map(c => newSeed(g, c, 'none'));
+  g.pouch.push(...seeds);
+  return seeds;
+}
+
+/** Leave the harvest fair for the Cart. A prize not yet chosen is still waiting there. */
+export function leaveFair(g: Game) {
+  g.fair = null;
   g.phase = 'shop';
   cue(g, 'cart');
 }
@@ -596,11 +713,13 @@ export function buy(g: Game, i: number): string | null {
   return null;
 }
 
-function openPack(g: Game, kind: PackKind): PackChoice {
+/** A Seed Packet holds crops of the season ahead. The fair's prize packet always carries editions. */
+function openPack(g: Game, kind: PackKind, prize = false): PackChoice {
   if (kind === 'seed') {
     const eds: Edition[] = ['gold', 'twin', 'iridium', 'perennial'];
+    const crops = seasonCrops(upcoming(g));
     const seeds = Array.from({ length: 3 }, () =>
-      newSeed(g, pick(g, Object.keys(CROPS) as CropId[]), rand(g) < 0.35 ? pick(g, eds) : 'none'));
+      newSeed(g, pick(g, crops), prize || rand(g) < 0.35 ? pick(g, eds) : 'none'));
     return { kind, seeds };
   }
   return { kind, forecasts: shuffle(g, Object.keys(FORECASTS) as ForecastId[]).slice(0, 2) };
@@ -634,14 +753,18 @@ export function leaveShop(g: Game) {
   g.pack = null;
   g.summary = null;
   g.week++;
+  let turned = false;
   if (g.week > TUNING.weeksPerSeason) {
     g.season++;
     g.week = 1;
-    let withered = 0;
-    for (const p of g.plots) if (p.crop) { p.crop = null; withered++; }
-    if (withered) say(g, `The season turns. ${withered} crop${withered > 1 ? 's' : ''} withered.`, 'bad');
+    turned = true;
   }
   g.phase = 'farm';
   cue(g, 'newDay');
   startWeek(g);
+  if (turned) {
+    const sleeping = g.plots.filter(p => p.crop && isDormant(g, p.crop)).length;
+    say(g, `${SEASON_NAMES[seasonIdx(g)]} arrives.${sleeping
+      ? ` ${sleeping} crop${sleeping > 1 ? 's' : ''} sleep${sleeping > 1 ? '' : 's'} until ${sleeping > 1 ? 'their' : 'its'} season comes round.` : ''}`);
+  }
 }
