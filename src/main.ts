@@ -11,7 +11,7 @@ import { loadGame, saveGame } from './save';
 import { setSortMode, type SortMode } from './sort';
 import { CROPS } from './data';
 import {
-  animating, armFrost, armSell, armedSell, clearAnim, frostArmed, playScore, renderAll, renderToasts, skipScore,
+  animating, armFrost, armSell, armedSell, clearAnim, frostArmed, initTips, playScore, renderAll, renderToasts, skipScore,
 } from './ui';
 import type { ScoreResult } from './scoring';
 import type { Steer } from './touch';
@@ -411,6 +411,7 @@ function frame(now: number) {
   requestAnimationFrame(frame);
 }
 
+initTips();
 refresh();
 document.fonts?.ready.then(() => refresh());
 requestAnimationFrame(frame);
