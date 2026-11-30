@@ -8,7 +8,7 @@ import {
 import { CH, CW, draw, type View } from './render';
 import { loadGame, saveGame } from './save';
 import { setSortMode, type SortMode } from './sort';
-import { animating, armSell, armedSell, clearAnim, playScore, renderAll, renderToasts } from './ui';
+import { animating, armSell, armedSell, clearAnim, playScore, renderAll, renderToasts, skipScore } from './ui';
 import type { ScoreResult } from './scoring';
 
 const canvas = document.getElementById('cv') as HTMLCanvasElement;
@@ -131,9 +131,10 @@ window.addEventListener('keydown', e => {
     else if (g.phase === 'gameover') { startNewRun(); refresh(); }
     else if (g.phase === 'shop' && !g.pack) { armSell(-1); after(() => leaveShop(g)); }
     else if (g.modal === 'sleep') after(() => sleep(g));
-    else if (g.modal === 'ship') doShip();
+    else if (g.modal === 'ship') { if (animating()) skipScore(); else doShip(); }
     return;
   }
+  if (e.code === 'Space' && g.modal === 'ship' && animating()) { skipScore(); return; }
   if (g.phase === 'shop') { cartKey(e); return; }
   if (!farming()) return;
 
@@ -195,7 +196,8 @@ function doShip() {
 
 document.addEventListener('click', e => {
   const el = (e.target as HTMLElement).closest<HTMLElement>('[data-act]');
-  if (!el) return;
+  // A click anywhere on the bin while the score is counting jumps to the total.
+  if (!el) { if (animating() && (e.target as HTMLElement).closest('.modal.ship')) skipScore(); return; }
   const i = Number(el.dataset.i);
   const uid = Number(el.dataset.uid);
   if (el.dataset.act !== 'sell') armSell(-1);
@@ -205,6 +207,7 @@ document.addEventListener('click', e => {
     case 'forecast': if (farming()) after(() => useForecast(g, i)); return;
     case 'pick': if (!animating()) { clearAnim(); g.lastResult = null; toggleShip(g, uid); } break;
     case 'ship': doShip(); return;
+    case 'skipScore': skipScore(); return;
     case 'close': if (!animating()) closePanel(); break;
     case 'sleep': after(() => sleep(g)); return;
     case 'compostSeed': compostSeed(g, i); break;

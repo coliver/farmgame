@@ -22,7 +22,7 @@ npm run dev        # play at http://localhost:5173
 | `npm test` | Run all tests |
 | `npm run coverage` | Run tests with coverage; fails below 90% for branches, statements, functions or lines. HTML report in `coverage/` |
 
-The page loads its fonts (IM Fell English) from Google Fonts and falls back to a system serif offline.
+The page loads its fonts from Google Fonts: IM Fell English for text, and the digits of EB Garamond for numbers (Fell's old-style figures make 150 read like ı5o). Offline it falls back to a system serif.
 
 Every push to `main` runs the tests, builds the game and publishes it to GitHub Pages ([.github/workflows/pages.yml](.github/workflows/pages.yml)). A failing test or build leaves the published version as it was.
 

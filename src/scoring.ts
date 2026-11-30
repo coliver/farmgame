@@ -67,10 +67,12 @@ export interface ScoreLine {
   yield: number;   // running totals after this line
   quality: number;
   uid?: number;    // produce this line belongs to, for highlighting
+  charm?: CharmId; // charm that produced this line, for highlighting
 }
 
 export interface ScoreResult {
   pattern: PatternId;
+  shipped: Produce[];     // everything shipped, in the order picked
   scoringUids: number[];
   lines: ScoreLine[];
   yield: number;
@@ -86,8 +88,8 @@ export function scoreShipment(shipped: Produce[], ctx: ScoreContext): ScoreResul
   let y = base.yield;
   let q = base.quality;
   const lines: ScoreLine[] = [];
-  const push = (source: string, text: string, uid?: number) =>
-    lines.push({ source, text, yield: y, quality: q, uid });
+  const push = (source: string, text: string, uid?: number, charm?: CharmId) =>
+    lines.push({ source, text, yield: y, quality: q, uid, charm });
   const has = (c: CharmId) => ctx.charms.includes(c);
 
   push(PATTERNS[det.pattern].name, `Lv ${level}: ${base.yield} × ${base.quality}`);
@@ -99,17 +101,17 @@ export function scoreShipment(shipped: Produce[], ctx: ScoreContext): ScoreResul
     if (p.quality === 2) { q += 2; push('Gold ★★', '+2 Quality', p.uid); }
     if (p.quality === 3) { q *= 1.5; push('Iridium ★★★', '×1.5 Quality', p.uid); }
     for (const c of ctx.charms) {
-      if (c === 'greenThumb') { y += 4; push(CHARMS[c].name, '+4 Yield', p.uid); }
-      if (c === 'rootCellar' && crop.family === 'Root') { q += 3; push(CHARMS[c].name, '+3 Quality', p.uid); }
-      if (c === 'sweetTooth' && crop.family === 'Fruit') { q *= 1.25; push(CHARMS[c].name, '×1.25 Quality', p.uid); }
-      if (c === 'luckyClover' && !ctx.preview && ctx.rng() < 0.25) { q *= 1.5; push(CHARMS[c].name, 'Lucky! ×1.5 Quality', p.uid); }
+      if (c === 'greenThumb') { y += 4; push(CHARMS[c].name, '+4 Yield', p.uid, c); }
+      if (c === 'rootCellar' && crop.family === 'Root') { q += 3; push(CHARMS[c].name, '+3 Quality', p.uid, c); }
+      if (c === 'sweetTooth' && crop.family === 'Fruit') { q *= 1.25; push(CHARMS[c].name, '×1.25 Quality', p.uid, c); }
+      if (c === 'luckyClover' && !ctx.preview && ctx.rng() < 0.25) { q *= 1.5; push(CHARMS[c].name, 'Lucky! ×1.5 Quality', p.uid, c); }
     }
   };
 
   det.scoring.forEach((p, i) => {
     scoreProduce(p);
     if (i === 0 && has('trellisTwine')) {
-      push(CHARMS.trellisTwine.name, 'Retrigger', p.uid);
+      push(CHARMS.trellisTwine.name, 'Retrigger', p.uid, 'trellisTwine');
       scoreProduce(p);
     }
   });
@@ -118,30 +120,30 @@ export function scoreShipment(shipped: Produce[], ctx: ScoreContext): ScoreResul
   for (const c of ctx.charms) {
     switch (c) {
       case 'monoculture':
-        if (shipped.every(p => p.crop === shipped[0].crop)) { q *= 3; push(CHARMS[c].name, '×3 Quality'); }
+        if (shipped.every(p => p.crop === shipped[0].crop)) { q *= 3; push(CHARMS[c].name, '×3 Quality', undefined, c); }
         break;
       case 'compostHeap':
-        if (ctx.compostedTotal > 0) { q += ctx.compostedTotal; push(CHARMS[c].name, `+${ctx.compostedTotal} Quality`); }
+        if (ctx.compostedTotal > 0) { q += ctx.compostedTotal; push(CHARMS[c].name, `+${ctx.compostedTotal} Quality`, undefined, c); }
         break;
       case 'cropRotation':
-        if (ctx.lastPattern !== det.pattern) { y += 25; push(CHARMS[c].name, '+25 Yield'); }
+        if (ctx.lastPattern !== det.pattern) { y += 25; push(CHARMS[c].name, '+25 Yield', undefined, c); }
         break;
       case 'marketBell':
-        if (ctx.isLastShipment) { q += 10; push(CHARMS[c].name, '+10 Quality'); }
+        if (ctx.isLastShipment) { q += 10; push(CHARMS[c].name, '+10 Quality', undefined, c); }
         break;
       case 'almanacOwl':
-        q += 2 * level; push(CHARMS[c].name, `+${2 * level} Quality`);
+        q += 2 * level; push(CHARMS[c].name, `+${2 * level} Quality`, undefined, c);
         break;
       case 'dewCollector':
-        if (ctx.wateredToday > 0) { y += 2 * ctx.wateredToday; push(CHARMS[c].name, `+${2 * ctx.wateredToday} Yield`); }
+        if (ctx.wateredToday > 0) { y += 2 * ctx.wateredToday; push(CHARMS[c].name, `+${2 * ctx.wateredToday} Yield`, undefined, c); }
         break;
       case 'patchworkQuilt':
-        if (FAMILIES.every(f => shippedFamilies.has(f))) { q *= 2.5; push(CHARMS[c].name, '×2.5 Quality'); }
+        if (FAMILIES.every(f => shippedFamilies.has(f))) { q *= 2.5; push(CHARMS[c].name, '×2.5 Quality', undefined, c); }
         break;
     }
   }
 
   let total = Math.floor(y * q);
   if (ctx.zeroed) { total = 0; push('The Locusts', 'Devoured: scores 0'); }
-  return { pattern: det.pattern, scoringUids: det.scoring.map(p => p.uid), lines, yield: y, quality: q, total };
+  return { pattern: det.pattern, shipped: [...shipped], scoringUids: det.scoring.map(p => p.uid), lines, yield: y, quality: q, total };
 }

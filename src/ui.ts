@@ -19,25 +19,50 @@ const stars = (q: number) => ['', '★', '★★', '★★★'][q];
 
 // ---------------------------------------------------------------- score animation
 
-interface Anim { res: ScoreResult; step: number; timer: number }
+interface Anim {
+  res: ScoreResult; step: number; timer: number;
+  rerender: () => void; onDone?: () => void; onStep?: (step: number) => void;
+}
 let anim: Anim | null = null;
+
+/**
+ * Milliseconds before line `step` is counted. The first lines are slow enough to follow, then the
+ * count speeds up, so a long shipment builds instead of dragging. The total waits a beat.
+ */
+export function stepDelay(step: number, lines: number) {
+  if (step > lines) return 320;
+  return Math.max(80, Math.round(240 * 0.88 ** (step - 1)));
+}
+
 /** `onStep` hears each line as it is counted (1..n), then once more (n + 1) when the total lands. */
 export function playScore(res: ScoreResult, rerender: () => void, onDone?: () => void, onStep?: (step: number) => void) {
-  if (anim) clearInterval(anim.timer);
-  const a: Anim = { res, step: 0, timer: 0 };
-  a.timer = window.setInterval(() => {
+  if (anim) clearTimeout(anim.timer);
+  const a: Anim = { res, step: 0, timer: 0, rerender, onDone, onStep };
+  anim = a;
+  const next = () => {
     a.step++;
     onStep?.(a.step);
-    if (a.step > res.lines.length) {
-      clearInterval(a.timer);
-      if (onDone) setTimeout(onDone, 1400);
-    }
+    if (a.step > res.lines.length) land(a);
+    else a.timer = window.setTimeout(next, stepDelay(a.step + 1, res.lines.length));
     rerender();
-  }, 160);
-  anim = a;
+  };
+  a.timer = window.setTimeout(next, stepDelay(1, res.lines.length));
+}
+function land(a: Anim) {
+  a.step = a.res.lines.length + 1;
+  if (a.onDone) setTimeout(a.onDone, 1400);
+}
+/** Jump to the total. The skipped lines make no sound; the total sounds as usual. */
+export function skipScore() {
+  const a = anim;
+  if (!a || a.step > a.res.lines.length) return;
+  clearTimeout(a.timer);
+  land(a);
+  a.onStep?.(a.step);
+  a.rerender();
 }
 export const animating = () => !!anim && anim.step <= anim.res.lines.length;
-export function clearAnim() { if (anim) clearInterval(anim.timer); anim = null; }
+export function clearAnim() { if (anim) clearTimeout(anim.timer); anim = null; }
 
 // ---------------------------------------------------------------- cards
 
@@ -221,20 +246,47 @@ function patternTable(g: Game, highlight?: string) {
   }).join('')}</table>`;
 }
 
+/** "+9 Yield" → { amount: '+9', kind: 'y' }. Lines that change nothing (a retrigger) give null. */
+function lineDelta(text: string): { amount: string; kind: 'y' | 'q' } | null {
+  const m = /([+×][\d.]+) (Yield|Quality)/.exec(text);
+  return m ? { amount: m[1], kind: m[2] === 'Yield' ? 'y' : 'q' } : null;
+}
+
+/**
+ * The Yield × Quality boxes. While counting (`step` given) they show the running totals, a box
+ * bumps when its number changes, and a caption names the line just counted. Once the total lands
+ * the full breakdown is one click away. Every state has the same height, so nothing jumps.
+ */
 function scoreBox(res: ScoreResult | null, g: Game, step?: number) {
   if (!res) return `<div class="scorebox empty"><div class="pattern">Select produce to see the pattern</div>
-    <div class="yq"><span class="y">0</span><span class="x">×</span><span class="q">0</span></div></div>`;
-  const shown = step === undefined ? res.lines.length : Math.min(step, res.lines.length);
-  const line = res.lines[Math.max(0, shown - 1)];
-  const done = step === undefined || step > res.lines.length;
-  const y = done ? res.yield : line.yield, q = done ? res.quality : line.quality;
-  return `<div class="scorebox ${done ? 'done' : ''}">
+    <div class="yq"><span class="y">0</span><span class="x">×</span><span class="q">0</span></div>
+    <div class="caption">&nbsp;</div><div class="total">&nbsp;</div></div>`;
+  const counting = step !== undefined && step <= res.lines.length;
+  const done = step === undefined || !counting;
+  const line = counting && step > 0 ? res.lines[step - 1] : null;
+  const prev = line ? res.lines[step! - 2] : null;
+  const y = line ? line.yield : done ? res.yield : 0, q = line ? line.quality : done ? res.quality : 0;
+  const bumpY = !!line && (!prev || prev.yield !== line.yield);
+  const bumpQ = !!line && (!prev || prev.quality !== line.quality);
+  const caption = line ? `<b>${line.source}</b> ${line.text}`
+    : '&nbsp;';
+  const breakdown = step !== undefined && done
+    ? `<details class="breakdown"><summary>Breakdown</summary><ol class="lines">${res.lines.map(l => `<li><b>${l.source}</b> ${l.text}</li>`).join('')}</ol></details>`
+    : '';
+  return `<div class="scorebox ${done && step !== undefined ? 'done' : ''}">
     <div class="pattern">${PATTERNS[res.pattern].name} <small>Lv ${g.levels[res.pattern]}</small></div>
-    <div class="yq"><span class="y">${fmt(y)}</span><span class="x">×</span><span class="q">${fmt(q)}</span></div>
-    ${step !== undefined ? `<ol class="lines">${res.lines.slice(0, shown).map((l, i) =>
-      `<li${i === step - 1 ? ' class="new"' : ''}><b>${l.source}</b> ${l.text}</li>`).join('')}</ol>` : ''}
-    <div class="total">${done ? '= ' + fmt(res.total) : '&nbsp;'}</div>
+    <div class="yq"><span class="y ${bumpY ? 'bump' : ''}">${fmt(y)}</span><span class="x">×</span><span class="q ${bumpQ ? 'bump' : ''}">${fmt(q)}</span></div>
+    <div class="caption" aria-live="off">${done && step !== undefined ? breakdown : caption}</div>
+    <div class="total">${done && step !== undefined ? '= ' + fmt(res.total) : step === undefined ? '= ' + fmt(res.total) : '&nbsp;'}</div>
   </div>`;
+}
+
+/** The charms in play, so each one can light up on the lines it adds. */
+function charmStrip(g: Game, lit?: CharmId) {
+  const charms = omenActive(g, 'taxCollector') ? [] : g.charms;
+  if (!charms.length) return '';
+  return `<div class="charm-strip">${charms.map(c =>
+    `<span class="chip ${c === lit ? 'lit' : ''}" title="${CHARMS[c].text}">${CHARMS[c].glyph} ${CHARMS[c].name}</span>`).join('')}</div>`;
 }
 
 function sortBar() {
@@ -245,29 +297,54 @@ function sortBar() {
 }
 
 function shipModal(g: Game) {
-  const ani = anim && g.lastResult === anim.res;
+  const ani = anim && g.lastResult === anim.res ? anim : null;
   const preview = ani ? null : shipPreview(g);
-  const res = ani ? anim!.res : preview;
-  const scoringUids = res?.scoringUids ?? [];
+  const res = ani ? ani.res : preview;
   const busy = animating();
   const cleared = g.weekCleared;
-  return `<div class="modal ship">
+  const line = ani && ani.step >= 1 && ani.step <= ani.res.lines.length ? ani.res.lines[ani.step - 1] : null;
+  // The tally already holds this shipment; while it is being counted, show the week before it.
+  const tally = busy ? g.weekScore - ani!.res.total : g.weekScore;
+
+  let cards: string;
+  if (ani) {
+    // The shipped produce stays on the table while it scores, in the order it was picked.
+    const delta = line ? lineDelta(line.text) : null;
+    const played = ani.res.shipped.map(p => {
+      const now = !!line && line.uid === p.uid;
+      const pop = now ? `<span class="pop ${delta?.kind ?? 'again'}">${delta?.amount ?? 'again'}</span>` : '';
+      return `<div class="played-card">${produceCard(p, {
+        extra: `${ani.res.scoringUids.includes(p.uid) ? 'scored' : 'idle'} ${now ? 'counting' : ''}`,
+      })}${pop}</div>`;
+    }).join('');
+    const rest = sortProduce(g.basket, sortMode()).map(p => produceCard(p, { act: busy || cleared ? undefined : 'pick', dim: true })).join('');
+    cards = `<div class="cards played" aria-label="Shipped">${played}</div>
+      ${rest ? `<div class="cards rest">${rest}</div>` : ''}`;
+  } else {
+    const scoringUids = res?.scoringUids ?? [];
+    cards = `<div class="cards">${g.basket.length ? sortProduce(g.basket, sortMode()).map(p => {
+      const order = g.shipSel.indexOf(p.uid) + 1;
+      return produceCard(p, { order: order || undefined, act: cleared ? undefined : 'pick', scoring: scoringUids.includes(p.uid) });
+    }).join('') : '<span class="muted">Your basket is empty.</span>'}</div>`;
+  }
+
+  return `<div class="modal ship ${busy ? 'busy' : ''}">
     <div class="kicker">The Shipping Bin</div>
     <h2>Choose up to five</h2>
-    <p class="muted">Shipments left <b>${g.shipmentsLeft}</b> · Week tally <b>${fmt(g.weekScore)}</b> / ${fmt(g.quota)}
+    <p class="muted">Shipments left <b>${g.shipmentsLeft}</b> · Week tally <b>${fmt(tally)}</b> / ${fmt(g.quota)}
       ${omenActive(g, 'locusts') && g.shipmentsToday === 0 ? ' · <em class="bad">The Locusts will devour this shipment</em>' : ''}</p>
     <div class="ship-grid">
       <div>
-        ${g.basket.length > 1 ? sortBar() : ''}
-        <div class="cards">${g.basket.length ? sortProduce(g.basket, sortMode()).map(p => {
-          const order = g.shipSel.indexOf(p.uid) + 1;
-          return produceCard(p, { order: order || undefined, act: busy || cleared ? undefined : 'pick', scoring: !ani && scoringUids.includes(p.uid) });
-        }).join('') : '<span class="muted">Your basket is empty.</span>'}</div>
-        ${scoreBox(res, g, ani ? anim!.step : undefined)}
+        ${g.basket.length > 1 && !busy ? sortBar() : '<div class="sorts"></div>'}
+        ${cards}
+        ${charmStrip(g, line?.charm)}
+        ${scoreBox(res, g, ani ? ani.step : undefined)}
         ${cleared && !busy ? '<p class="good">Quota met! Sleep to meet the Traveling Cart.</p>' : ''}
         <div class="actions">
-          <button class="primary" data-act="ship" ${!preview || busy || cleared || g.shipmentsLeft <= 0 ? 'disabled' : ''}>Ship <kbd>Enter</kbd></button>
-          <button data-act="close">Leave <kbd>Esc</kbd></button>
+          ${busy
+            ? '<button data-act="skipScore">Skip to total <kbd>Enter</kbd></button>'
+            : `<button class="primary" data-act="ship" ${!preview || cleared || g.shipmentsLeft <= 0 ? 'disabled' : ''}>Ship <kbd>Enter</kbd></button>`}
+          <button data-act="close" ${busy ? 'disabled' : ''}>Leave <kbd>Esc</kbd></button>
         </div>
       </div>
       <div class="side">${patternTable(g, res?.pattern)}</div>

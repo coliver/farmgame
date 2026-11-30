@@ -180,13 +180,35 @@ describe('main', () => {
     click('ship');
     expect(g.weekScore).toBeGreaterThan(0);
     const left = g.shipmentsLeft;
-    tap('Enter'); click('pick', { uid: '1' }); click('close'); tap('Escape');
+    click('pick', { uid: '1' }); click('close'); tap('Escape');
     expect(g.shipmentsLeft).toBe(left);
     expect(g.modal).toBe('ship');
     vi.advanceTimersByTime(10_000);
     tap('Escape');
     expect(g.modal).toBeNull();
     expect(g.phase).toBe('farm');
+  });
+
+  it('Enter, Space, the skip button or a click on the bin jumps the count to its total', () => {
+    const g = game();
+    const shipOne = (uid: number) => {
+      g.basket = [{ uid, crop: 'kale', quality: 0 }];
+      g.modal = 'ship';
+      click('pick', { uid: String(uid) });
+      click('ship');
+      expect(document.querySelector('.scorebox.done')).toBeNull();
+    };
+    shipOne(11); tap('Enter');
+    expect(document.querySelector('.scorebox.done')).not.toBeNull();
+    expect(g.shipmentsLeft).toBe(3); // skipping did not ship again
+    shipOne(12); tap('Space');
+    expect(document.querySelector('.scorebox.done')).not.toBeNull();
+    shipOne(13); click('skipScore');
+    expect(document.querySelector('.scorebox.done')).not.toBeNull();
+    shipOne(14); document.querySelector<HTMLElement>('.modal.ship .scorebox')!.click();
+    expect(document.querySelector('.scorebox.done')).not.toBeNull();
+    document.querySelector<HTMLElement>('.modal.ship .scorebox')!.click(); // landed: nothing to skip
+    expect(g.shipmentsLeft).toBe(0);
   });
 
   it('sorting reorders the cards but not the basket or the picking order', () => {
