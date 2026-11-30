@@ -65,7 +65,7 @@ function buildBackground(scale: number, season: number): HTMLCanvasElement {
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const t = MAP[y * W + x];
     const px = x * TILE, py = y * TILE;
-    if (t === 'grass' || t === 'tree' || t === 'house' || t === 'door' || t === 'pond') {
+    if (t === 'grass' || t === 'tree' || t === 'house' || t === 'door' || t === 'pond' || t === 'bin' || t === 'compost' || t === 'well') {
       ctx.fillStyle = pal.grass; ctx.fillRect(px, py, TILE, TILE);
       ctx.strokeStyle = pal.ink; ctx.lineWidth = 1;
       for (let k = 0; k < 4; k++) {
@@ -82,7 +82,7 @@ function buildBackground(scale: number, season: number): HTMLCanvasElement {
         }
         ctx.fillStyle = C.ochre; ctx.beginPath(); ctx.arc(fx, fy, 1.1, 0, Math.PI * 2); ctx.fill();
       }
-    } else if (t === 'path' || t === 'bin' || t === 'compost' || t === 'well') {
+    } else if (t === 'path') {
       ctx.fillStyle = C.path; ctx.fillRect(px, py, TILE, TILE);
       ctx.fillStyle = C.inkSoft;
       for (let k = 0; k < 3; k++) {
@@ -369,15 +369,40 @@ function drawBin(ctx: CanvasRenderingContext2D, px: number, py: number) {
   ctx.fillText('SHIP', px + 20, py + 34);
 }
 
+/** A slatted compost bay heaped with dark, steaming tilth, scraps on top and a fork leaning on it. */
 function drawCompost(ctx: CanvasRenderingContext2D, px: number, py: number) {
-  ctx.fillStyle = '#6f5a3a'; ctx.fillRect(px + 5, py + 14, 30, 22);
-  ctx.strokeStyle = C.ink; ctx.lineWidth = 2; ctx.strokeRect(px + 5, py + 14, 30, 22);
-  ctx.lineWidth = 1; for (const dx of [12, 20, 28]) line(ctx, px + dx, py + 14, px + dx, py + 36);
-  ctx.strokeStyle = C.inkSoft;
-  for (const dx of [12, 22]) {
-    ctx.beginPath(); ctx.moveTo(px + dx, py + 12);
-    ctx.quadraticCurveTo(px + dx - 4, py + 7, px + dx, py + 3); ctx.stroke();
+  const L = px + 5, R = px + 35, top = py + 16, bot = py + 36;
+  ctx.fillStyle = 'rgba(52,40,28,0.2)';
+  ctx.beginPath(); ctx.ellipse(px + 23, bot + 1, 18, 4, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = C.ink;
+  // the back boards show above the heap
+  ctx.fillStyle = '#7a5634'; ctx.lineWidth = 1.4;
+  ctx.fillRect(L + 2, top - 6, R - L - 4, 8); ctx.strokeRect(L + 2, top - 6, R - L - 4, 8);
+  // the heap: a dark mound with lumps
+  ctx.fillStyle = '#4a3624';
+  ctx.beginPath(); ctx.moveTo(L, top + 4);
+  ctx.quadraticCurveTo(L + 4, top - 8, px + 14, top - 6); ctx.quadraticCurveTo(px + 20, top - 12, px + 27, top - 6);
+  ctx.quadraticCurveTo(R - 2, top - 7, R, top + 4); ctx.closePath(); ctx.fill(); ctx.stroke();
+  // scraps on the heap: a peel, a leaf, a shell
+  ctx.lineWidth = 0.8;
+  ctx.fillStyle = C.ochre; ctx.beginPath(); ctx.ellipse(px + 13, top - 3, 3, 1.4, 0.4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#6f8350'; ctx.beginPath(); ctx.ellipse(px + 24, top - 6, 3.2, 1.5, -0.6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#efe3c8'; ctx.beginPath(); ctx.arc(px + 30, top - 1, 1.6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#9c3b2a'; ctx.beginPath(); ctx.arc(px + 19, top - 1, 1.5, 0, Math.PI * 2); ctx.fill();
+  // front slats with gaps, corner posts
+  ctx.lineWidth = 1.2;
+  for (let i = 0; i < 3; i++) {
+    const y = top + 1 + i * 7;
+    ctx.fillStyle = i % 2 ? '#8a6a46' : '#9a7246';
+    ctx.fillRect(L, y, R - L, 5); ctx.strokeRect(L, y, R - L, 5);
   }
+  ctx.fillStyle = '#5a3e28';
+  for (const x of [L - 1, R - 3]) { ctx.fillRect(x, top - 2, 4, bot - top + 2); ctx.strokeRect(x, top - 2, 4, bot - top + 2); }
+  // a pitchfork leaning on the right
+  ctx.strokeStyle = '#6b4a2e'; ctx.lineWidth = 2; line(ctx, R + 3, bot, R - 4, top - 14);
+  ctx.strokeStyle = C.ink; ctx.lineWidth = 1;
+  for (const d of [-2, 0, 2]) line(ctx, R - 4 + d, top - 14, R - 5 + d * 1.2, top - 21);
+  line(ctx, R - 7, top - 14, R - 1, top - 14);
 }
 
 /** A stone well under a little shingled roof, with a windlass, rope and a bucket on the rim. */

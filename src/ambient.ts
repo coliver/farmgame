@@ -121,6 +121,21 @@ function drawSmoke(ctx: CanvasRenderingContext2D, a: Ambience) {
   ctx.restore();
 }
 
+/** The compost heap is warm: two thin wisps of steam curl up off it. */
+function drawSteam(ctx: CanvasRenderingContext2D, a: Ambience) {
+  if (a.calm) return;
+  ctx.save();
+  ctx.strokeStyle = 'rgba(239,227,200,0.8)'; ctx.lineWidth = 1.4; ctx.lineCap = 'round';
+  for (let i = 0; i < 2; i++) {
+    const q = (a.t / 2600 + i / 2) % 1;
+    const x = 8 * T + 15 + i * 10, y = 3 * T + 8 - q * 18;
+    ctx.globalAlpha = Math.sin(q * Math.PI) * 0.8;
+    ctx.beginPath(); ctx.moveTo(x, y);
+    ctx.bezierCurveTo(x - 4, y - 4, x + 4, y - 7, x + Math.sin(a.t / 400 + i) * 2, y - 11); ctx.stroke();
+  }
+  ctx.restore();
+}
+
 /** Soft cloud shadows sliding over the farm, so the plate never sits perfectly still. */
 function drawClouds(ctx: CanvasRenderingContext2D, a: Ambience) {
   if (a.calm) return;
@@ -229,6 +244,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, a: Ambience) {
 /** Over everything but the light pass: smoke, seasonal motes and rain. */
 export function drawAir(ctx: CanvasRenderingContext2D, a: Ambience) {
   drawSmoke(ctx, a);
+  drawSteam(ctx, a);
   drawMotes(ctx, a);
   drawRain(ctx, a);
   drawCrows(ctx, a);
