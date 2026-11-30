@@ -3,9 +3,9 @@ import { play, toggleMuted } from './audio';
 import {
   buy, choosePack, compostProduce, compostSeed, continueFromVictory, fertilise, interact,
   leaveShop, move, newRun, placeFixture, reroll, say, selectSeed, sellCharm, ship, skipPack,
-  sleep, toggleShip, untill, useForecast, walkable, type Dir, type Game,
+  facingTile, plotAt, sleep, toggleShip, untill, useForecast, walkable, type Dir, type Game,
 } from './game';
-import { CH, CW, draw, type View } from './render';
+import { CH, CW, actFor, draw, type View } from './render';
 import { loadGame, saveGame } from './save';
 import { setSortMode, type SortMode } from './sort';
 import { CROPS } from './data';
@@ -23,9 +23,10 @@ const ctx = canvas.getContext('2d')!;
 const saved = loadGame();
 let g: Game = saved ?? newRun();
 if (saved?.phase === 'farm') say(g, 'Welcome back. Your farm is as you left it.');
-const view: View = { px: 0, py: 0, fromX: g.player.x, fromY: g.player.y, movedAt: 0 };
+const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+const view: View = { px: 0, py: 0, fromX: g.player.x, fromY: g.player.y, movedAt: 0, strides: 0, act: null, calm };
 // Debug hook for automated playtests.
-(window as unknown as Record<string, unknown>).__yield = { game: () => g, walkable: (x: number, y: number) => walkable(g, x, y) };
+(window as unknown as Record<string, unknown>).__yield = { game: () => g, view: () => view, walkable: (x: number, y: number) => walkable(g, x, y) };
 
 /** Every change to the run passes through here, so this is also where it is saved. */
 function refresh() {
@@ -59,8 +60,17 @@ function mute() {
 
 function after(fn: () => void) {
   const day = g.dayCount;
+  // The tile and crop are noted first: a harvest has lifted the crop by the time it is drawn.
+  const tile = farming() ? facingTile(g) : null;
+  const crop = tile ? plotAt(g, tile.x, tile.y)?.crop?.seed.crop : undefined;
   fn();
-  if (g.dayCount !== day) { view.fromX = g.player.x; view.fromY = g.player.y; }
+  if (g.dayCount !== day) { view.fromX = g.player.x; view.fromY = g.player.y; view.act = null; }
+  else if (tile) {
+    for (const c of g.cues) {
+      const kind = actFor(c);
+      if (kind) view.act = { kind, at: performance.now(), x: tile.x, y: tile.y, crop };
+    }
+  }
   refresh();
 }
 
@@ -77,7 +87,11 @@ const STEP_MS = 135;
 function tryStep(dir: Dir, now: number) {
   const fx = g.player.x, fy = g.player.y, day = g.dayCount;
   const moved = move(g, dir);
-  if (moved && g.dayCount === day) { view.fromX = fx; view.fromY = fy; view.movedAt = now; }
+  if (moved && g.dayCount === day) {
+    view.fromX = fx; view.fromY = fy; view.movedAt = now;
+    view.strides = (view.strides ?? 0) + 1;
+    view.act = null; // walking off ends any pose at once
+  }
   else { view.fromX = g.player.x; view.fromY = g.player.y; }
   lastStep = now;
   refresh();
@@ -256,7 +270,7 @@ document.addEventListener('click', e => {
 
 function startNewRun() {
   g = newRun(); clearAnim(); play('open');
-  view.fromX = g.player.x; view.fromY = g.player.y;
+  view.fromX = g.player.x; view.fromY = g.player.y; view.act = null;
 }
 
 function flash(text: string) {
