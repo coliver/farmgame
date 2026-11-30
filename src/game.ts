@@ -322,6 +322,50 @@ export function interact(g: Game) {
   say(g, `${CROPS[plot.crop.seed.crop].name}: ripe in ${left} day${left === 1 ? '' : 's'}.`);
 }
 
+/** What E would do on the facing tile, before doing it. `minutes` is null when nothing is spent. */
+export interface ActionPreview {
+  label: string;
+  minutes: number | null;
+  /** 'go' does something; 'info' only tells you something; 'blocked' is refused and says why. */
+  kind: 'go' | 'info' | 'blocked';
+  /** The action would use up the last of the daylight, so the day ends with it. */
+  endsDay: boolean;
+}
+
+/** Mirrors `interact` branch for branch, without changing anything. */
+export function previewAction(g: Game): ActionPreview | null {
+  const { x, y } = facingTile(g);
+  const t = tileAt(x, y);
+  const go = (label: string, minutes: number): ActionPreview =>
+    ({ label, minutes, kind: 'go', endsDay: g.minutes + minutes >= dayLength(g) });
+  const say = (label: string, kind: 'info' | 'blocked' = 'info'): ActionPreview =>
+    ({ label, minutes: null, kind, endsDay: false });
+
+  if (t === 'door') return say('Sleep');
+  if (t === 'bin') return g.weekCleared ? say('Quota met: sleep to meet the Cart') : say('Ship produce');
+  if (t === 'compost') return say('Compost');
+  if (t === 'well' || t === 'pond') return g.can >= TUNING.canMax ? say('The can is full') : go('Refill the can', TUNING.refillCost);
+  const plot = plotAt(g, x, y);
+  if (!plot) return null;
+  const fx = fixtureAt(g, x, y);
+  if (fx) return say(FIXTURES[fx.id].name);
+  if (!plot.tilled) return go('Till', hasCharm(g, 'goldenHoe') ? 0 : TUNING.tillCost);
+  if (!plot.crop) {
+    const seed = g.hand[g.selected];
+    return seed ? go(`Plant ${CROPS[seed.crop].name}`, TUNING.plantCost) : say('No seed in hand', 'blocked');
+  }
+  const name = CROPS[plot.crop.seed.crop].name;
+  if (plot.crop.ripe) {
+    return g.basket.length >= basketSize(g) ? say('Basket full', 'blocked') : go(`Harvest ${name}`, TUNING.harvestCost);
+  }
+  if (!plot.watered) {
+    return g.can <= 0 ? say('Can empty: refill at the well', 'blocked')
+      : go(`Water ${name}`, TUNING.waterCost * (omenActive(g, 'drought') ? 2 : 1));
+  }
+  const left = plot.crop.target - plot.crop.age;
+  return say(`${name}: ripe in ${left} day${left === 1 ? '' : 's'}`);
+}
+
 function harvest(g: Game, plot: Plot) {
   const crop = plot.crop!;
   const def = CROPS[crop.seed.crop];

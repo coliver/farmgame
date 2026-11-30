@@ -29,7 +29,7 @@ Every push to `main` runs the tests, builds the game and publishes it to GitHub 
 ## How to play
 
 1. **Seeds are cards.** Each morning you draw up to 6 from your Seed Pouch. Walk to the field, till a plot, plant a seed and water it every day it is growing.
-2. **Daylight is limited.** Walking and farm actions move the clock. At sunset the day ends. You can also sleep early at the farmhouse door.
+2. **Daylight is limited.** Walking and farm actions move the clock. At sunset the day ends. You can also sleep early at the farmhouse door. A tag at the tile you face says what `E` will do there and how many minutes it costs.
 3. **Ship in patterns.** Harvested produce goes into your Basket. At the Shipping Bin choose up to 5: Pair, Trio, Three Sisters, Rainbow, Bumper Crop and so on. Score = **Yield × Quality**. Sort the cards by harvest order, crop, family, quality or yield; scoring still follows the order you pick them.
 4. **Meet the Quota.** Each week gives you 5 days and 4 shipments. Miss the quota by the last night, or spend the last shipment short of it, and the run ends.
 5. **Visit the Traveling Cart.** Between weeks, buy Charms, Fixtures, Seed Packets, Almanac Packs and Forecast Packs.
@@ -53,7 +53,7 @@ The run saves automatically after every action, so you can close or reload the p
 | `R` | Place the next Fixture on the plot you face |
 | `U` | Turn the empty tilled plot you face back to grass |
 | `1`–`9`, `Tab` / `Shift+Tab` | Select a seed (or click it) |
-| `Z` / `X` | Use Forecast slot 1 / 2 (or click it) |
+| `Z` / `X` | Use Forecast slot 1 / 2 (or click it). Hard Frost asks for a second press before it removes a seed |
 | `P` | Seed Pouch and pattern levels |
 | `H` | Help |
 | `M` | Sound on / off (remembered between visits) |

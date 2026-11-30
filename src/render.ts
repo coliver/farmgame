@@ -203,10 +203,20 @@ function drawCrop(ctx: CanvasRenderingContext2D, px: number, py: number, g: Grow
   }
   if (g.ripe) {
     const a = 0.5 + 0.5 * Math.sin(t / 250 + py);
-    ctx.fillStyle = `rgba(192,138,46,${0.35 + a * 0.4})`;
-    ctx.font = '12px serif'; ctx.textAlign = 'center';
-    ctx.fillText('✦', px + 8, py + 12);
+    ctx.save();
+    ctx.globalAlpha = 0.7 + a * 0.3;
+    inkedGlyph(ctx, '✦', px + 8, py + 13, 13, '#ffd36b', 'center');
+    ctx.restore();
   }
+}
+
+/** A small glyph with an ink outline, legible over any soil, grass or crop. */
+function inkedGlyph(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, size: number, fill: string, align: CanvasTextAlign) {
+  ctx.font = `${size}px serif`; ctx.textAlign = align;
+  ctx.lineJoin = 'round'; ctx.lineWidth = 3; ctx.strokeStyle = C.ink;
+  ctx.strokeText(text, x, y);
+  ctx.fillStyle = fill;
+  ctx.fillText(text, x, y);
 }
 
 function leaf(ctx: CanvasRenderingContext2D, x: number, y: number, len: number, ang: number, fill: string) {
@@ -350,11 +360,8 @@ export function draw(ctx: CanvasRenderingContext2D, g: Game, view: View, t: numb
       ctx.strokeStyle = p.watered ? 'rgba(20,14,8,0.6)' : 'rgba(43,33,24,0.55)'; ctx.lineWidth = 1;
       for (let k = 0; k < 4; k++) line(ctx, px + 5, py + 9 + k * 8, px + TILE - 5, py + 9 + k * 8);
       ctx.strokeStyle = C.ink; ctx.lineWidth = 1.2; ctx.strokeRect(px + 2, py + 2, TILE - 4, TILE - 4);
-      if (p.richness > 0) {
-        ctx.fillStyle = p.richness === 2 ? C.ochre : '#c9c9c9';
-        ctx.font = '9px serif'; ctx.textAlign = 'left';
-        ctx.fillText(p.richness === 2 ? '★★' : '★', px + 4, py + TILE - 5);
-      }
+      // Soil richness lasts the whole run, so its mark must read on dry and wet soil alike.
+      if (p.richness > 0) inkedGlyph(ctx, p.richness === 2 ? '★★' : '★', px + 4, py + TILE - 4, 11, p.richness === 2 ? '#ffd36b' : '#f2f2f2', 'left');
     }
     if (p.crop) drawCrop(ctx, px, py, p.crop, t);
   }

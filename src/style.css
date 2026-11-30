@@ -7,6 +7,11 @@
   --ink-soft: rgba(43, 33, 24, 0.55);
   --ochre: #c08a2e;
   --sage: #7d8f5a;
+  /* Text versions of the accent colours, dark enough to read at 4.5:1 or better on parchment. */
+  --sage-ink: #56663a;
+  --star-silver: #5a5a5a;
+  --star-gold: #7a520f;
+  --star-iridium: #6a3f7e;
   --madder: #9c3b2a;
   --indigo: #34466b;
   --iridium: #7b4f8f;
@@ -40,7 +45,7 @@ kbd {
 }
 small { font-size: 0.8em; color: var(--ink-2); }
 .muted { color: var(--ink-2); font-style: italic; }
-.good { color: var(--sage); font-weight: bold; }
+.good { color: var(--sage-ink); font-weight: bold; }
 .bad { color: var(--madder); }
 .y { color: var(--yield); font-weight: bold; }
 .q { color: var(--quality); font-weight: bold; }
@@ -88,7 +93,22 @@ small { font-size: 0.8em; color: var(--ink-2); }
 }
 #stage canvas { display: block; width: 100%; height: auto; }
 #tray { width: var(--stage-w); height: var(--tray-h); flex: none; }
-#toasts { position: absolute; left: 0; right: 0; bottom: 10px; display: flex; flex-direction: column; align-items: center; gap: 4px; pointer-events: none; }
+/* Toasts sit over the tree line at the top, clear of the plots you are working. */
+#toasts { position: absolute; left: 0; right: 0; top: 8px; display: flex; flex-direction: column; align-items: center; gap: 4px; pointer-events: none; z-index: 4; }
+
+/* What E will do on the facing tile, and its cost in daylight. */
+#action-tag {
+  position: absolute; z-index: 3; transform: translate(-50%, calc(-100% - 3px)); pointer-events: none; white-space: nowrap;
+  background: var(--parch); border: 1px solid var(--ink); border-radius: 2px; padding: 1px 8px 1px 4px;
+  font-size: 13px; line-height: 1.4; box-shadow: 2px 2px 0 rgba(43,33,24,0.35);
+}
+#action-tag.below { transform: translate(-50%, 3px); }
+#action-tag kbd { margin: 0 3px 0 0; }
+#action-tag .min { color: var(--ink-2); font-style: italic; }
+#action-tag.info { color: var(--ink-2); }
+#action-tag.blocked { border-color: var(--madder); color: var(--madder); box-shadow: 2px 2px 0 var(--madder); }
+#action-tag.late { border-color: var(--madder); }
+#action-tag.late em { color: var(--madder); }
 .toast {
   background: var(--parch); border: 1px solid var(--ink); padding: 4px 12px; border-radius: 2px;
   box-shadow: 2px 2px 0 rgba(43,33,24,0.4); font-size: 14px;
@@ -112,7 +132,7 @@ small { font-size: 0.8em; color: var(--ink-2); }
 .quota .bar { height: 10px; border: 1px solid var(--ink); margin: 8px 0 6px; background: var(--parch-2); }
 .quota .bar i { display: block; height: 100%; background: repeating-linear-gradient(45deg, var(--sage) 0 6px, #6c7d4c 6px 9px); transition: width .4s; }
 .quota.cleared { background: #e6e7c4; }
-.quota .shipped em { color: var(--sage); font-weight: bold; }
+.quota .shipped em { color: var(--sage-ink); font-weight: bold; }
 .tallies { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; }
 .tallies div { display: flex; flex-direction: column; }
 .tallies span { font-family: var(--sc); font-size: 12px; color: var(--ink-2); }
@@ -180,6 +200,8 @@ button.card .meta, .card .meta { display: flex; }
 .row.charm.disabled { filter: grayscale(1); opacity: 0.55; }
 .row.forecast { background: linear-gradient(180deg, #eef0f3, #d4dbe5); padding-left: 24px; }
 .row.forecast .glyph { color: var(--indigo); }
+.row.forecast.armed { border-color: var(--madder); box-shadow: 0 0 0 1px var(--madder); background: #f3dcd3; }
+.row.forecast.armed small { color: var(--madder); -webkit-line-clamp: unset; }
 .row.forecast[data-act] { cursor: pointer; }
 .row.forecast[data-act]:hover { transform: translateX(-2px); box-shadow: 2px 2px 0 rgba(43,33,24,0.3); }
 .row .key {
@@ -203,10 +225,10 @@ button.card .meta, .card .meta { display: flex; }
 .tally .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--c); border: 1px solid var(--ink); }
 .tally .nm { font-family: var(--sc); font-size: 14px; }
 .tally b { font-family: var(--sc); font-size: 16px; font-weight: normal; }
-.tally .stars { grid-column: 3; grid-row: 1; font-size: 11px; line-height: 1; color: var(--ochre); white-space: nowrap; overflow: hidden; }
+.tally .stars { grid-column: 3; grid-row: 1; font-size: 11px; line-height: 1; color: var(--star-gold); white-space: nowrap; overflow: hidden; }
 .tally b { grid-column: 4; }
-.tally .stars .q1 { color: #6f6f6f; }
-.tally .stars .q3 { color: var(--iridium); }
+.tally .stars .q1 { color: var(--star-silver); }
+.tally .stars .q3 { color: var(--star-iridium); }
 
 /* the seed hand, under the field */
 #tray { padding: 6px 12px 8px; overflow: hidden; }
@@ -270,9 +292,9 @@ button.card .meta, .card .meta { display: flex; }
 
 .card.produce { width: 80px; min-height: 112px; }
 .card.produce .name { font-size: 13px; }
-.card.produce .stars { color: var(--ochre); font-size: 12px; height: 14px; }
-.card.produce.q1 .stars { color: #8d8d8d; }
-.card.produce.q3 .stars { color: var(--iridium); }
+.card.produce .stars { color: var(--star-gold); font-size: 12px; height: 14px; }
+.card.produce.q1 .stars { color: var(--star-silver); }
+.card.produce.q3 .stars { color: var(--star-iridium); }
 .card.produce.scoring { box-shadow: 0 0 0 2px var(--sage), 0 3px 0 rgba(43,33,24,0.35); }
 .card.produce.sel.scoring { box-shadow: 0 0 0 2px var(--sage), 0 0 0 4px var(--madder), 0 8px 0 rgba(43,33,24,0.3); }
 
@@ -422,4 +444,17 @@ table.keys td { padding: 4px 6px; border-bottom: 1px dotted var(--ink-soft); }
   #tray { height: auto; }
   #tray .cards { flex-wrap: wrap; }
   .ship-grid, .modal .cols { grid-template-columns: 1fr; }
+}
+
+/* Phones and narrow windows: the game needs a keyboard and room, so say so up front. */
+#small-screen { display: none; }
+@media (max-width: 899px) {
+  #app { grid-template-rows: auto; }
+  #small-screen {
+    display: block; margin: 0; padding: 10px 14px; text-align: center; font-size: 16px;
+    background: var(--parch); color: var(--ink); border: 2px solid var(--madder); box-shadow: 0 3px 0 rgba(0,0,0,0.35);
+    position: fixed; top: 0; left: 0; right: 0; z-index: 11; /* above any panel's backdrop */
+  }
+  #app { padding-top: 96px; }
+  #overlay { padding-top: 96px; }
 }

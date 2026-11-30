@@ -8,7 +8,10 @@ import {
 import { CH, CW, draw, type View } from './render';
 import { loadGame, saveGame } from './save';
 import { setSortMode, type SortMode } from './sort';
-import { animating, armSell, armedSell, clearAnim, playScore, renderAll, renderToasts, skipScore } from './ui';
+import { CROPS } from './data';
+import {
+  animating, armFrost, armSell, armedSell, clearAnim, frostArmed, playScore, renderAll, renderToasts, skipScore,
+} from './ui';
 import type { ScoreResult } from './scoring';
 
 const canvas = document.getElementById('cv') as HTMLCanvasElement;
@@ -83,6 +86,25 @@ function tryStep(dir: Dir, now: number) {
 const farming = () => g.phase === 'farm' && !g.modal;
 const panelOpen = () => g.phase !== 'farm' || !!g.modal;
 
+/**
+ * Use a forecast. Hard Frost removes the selected seed for good, so its first press only names
+ * the seed it would take; a second press of the same slot, on the same seed, uses it.
+ */
+function tryForecast(slot: number) {
+  const seed = g.hand[g.selected];
+  if (g.forecasts[slot] === 'hardFrost' && seed) {
+    const armed = frostArmed();
+    if (armed?.slot !== slot || armed.uid !== seed.uid) {
+      armFrost({ slot, uid: seed.uid });
+      say(g, `Hard Frost will remove ${CROPS[seed.crop].name} from your Pouch for good. Press ${slot ? 'X' : 'Z'} again to confirm.`);
+      play('select');
+      return;
+    }
+  }
+  armFrost(null);
+  useForecast(g, slot);
+}
+
 /** A charm sells on its second press, so one stray click or key cannot throw it away. */
 function trySell(i: number) {
   if (!g.charms[i]) return;
@@ -137,6 +159,8 @@ window.addEventListener('keydown', e => {
   if (e.code === 'Space' && g.modal === 'ship' && animating()) { skipScore(); return; }
   if (g.phase === 'shop') { cartKey(e); return; }
   if (!farming()) return;
+  // Any other key on the farm calls off a Hard Frost waiting for its second press.
+  if (e.code !== 'KeyZ' && e.code !== 'KeyX' && !/^(Shift|Control|Alt|Meta)/.test(e.code)) armFrost(null);
 
   if (dir) {
     if (!e.repeat && !held.includes(dir)) {
@@ -154,8 +178,8 @@ window.addEventListener('keydown', e => {
     case 'KeyF': after(() => fertilise(g)); break;
     case 'KeyR': after(() => placeFixture(g)); break;
     case 'KeyU': after(() => untill(g)); break;
-    case 'KeyZ': after(() => useForecast(g, 0)); break;
-    case 'KeyX': after(() => useForecast(g, 1)); break;
+    case 'KeyZ': after(() => tryForecast(0)); break;
+    case 'KeyX': after(() => tryForecast(1)); break;
     case 'KeyH': openPanel('help'); refresh(); break;
     case 'KeyP': openPanel('pouch'); refresh(); break;
     case 'Tab': if (g.hand.length) { selectSeed(g, (g.selected + (e.shiftKey ? -1 : 1) + g.hand.length) % g.hand.length); refresh(); } break;
@@ -201,10 +225,11 @@ document.addEventListener('click', e => {
   const i = Number(el.dataset.i);
   const uid = Number(el.dataset.uid);
   if (el.dataset.act !== 'sell') armSell(-1);
+  if (el.dataset.act !== 'forecast') armFrost(null);
   switch (el.dataset.act) {
     case 'begin': begin(); break;
     case 'seed': selectSeed(g, i); break;
-    case 'forecast': if (farming()) after(() => useForecast(g, i)); return;
+    case 'forecast': if (farming()) after(() => tryForecast(i)); return;
     case 'pick': if (!animating()) { clearAnim(); g.lastResult = null; toggleShip(g, uid); } break;
     case 'ship': doShip(); return;
     case 'skipScore': skipScore(); return;

@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CHARMS, FORECASTS, OMENS, type CharmId, type ForecastId, type OmenId } from '../src/data';
 import { FIELD, newRun, plotAt, say, ship, sleep, toggleShip, type Game, type Modal } from '../src/game';
-import { animating, clearAnim, playScore, renderAll, renderToasts, skipScore, stepDelay } from '../src/ui';
+import { animating, armFrost, clearAnim, playScore, renderAll, renderToasts, skipScore, stepDelay } from '../src/ui';
 import { mountPage } from './dom';
 
 const $ = (sel: string) => document.querySelector<HTMLElement>(sel);
@@ -272,6 +272,54 @@ describe('panels', () => {
     say(g, 'second'); say(g, 'third');
     renderToasts(g);
     expect(text('#announce')).toBe('second third');
+  });
+
+  it('tags the facing tile with what E does and its cost, above or below it', () => {
+    const g = farm();
+    g.player = { x: 5, y: 5, facing: 'down' };
+    renderAll(g);
+    const tag = $('#action-tag')!;
+    expect(tag.hidden).toBe(false);
+    expect(text('#action-tag')).toBe('E Till 20 min');
+    expect(tag.className).toContain('below');
+    expect(tag.className).toContain('go');
+    g.player = { x: 5, y: 7, facing: 'up' };
+    plotAt(g, 5, 6)!.tilled = true;
+    g.hand = [];
+    renderAll(g);
+    expect(text('#action-tag')).toBe('E No seed in hand');
+    expect(tag.className).toContain('above');
+    expect(tag.className).toContain('blocked');
+    g.minutes = 14 * 60 - 5;
+    g.player = { x: 6, y: 5, facing: 'down' };
+    renderAll(g);
+    expect(text('#action-tag')).toContain('ends the day');
+    g.player = { x: 2, y: 4, facing: 'down' }; // grass: nothing to do
+    renderAll(g);
+    expect(tag.hidden).toBe(true);
+    g.player = { x: 5, y: 5, facing: 'down' };
+    open(g, 'help');
+    expect(tag.hidden).toBe(true);
+  });
+
+  it('spells out what an armed Hard Frost will take', () => {
+    const g = farm();
+    g.forecasts = ['rain', 'hardFrost'];
+    g.hand = [{ uid: 77, crop: 'cabbage', edition: 'none' }];
+    armFrost({ slot: 1, uid: 77 });
+    renderAll(g);
+    expect($('#right .row.forecast.armed')!.dataset.i).toBe('1');
+    expect(text('#right .row.forecast.armed')).toContain('Press X again to remove Cabbage for good');
+    armFrost(null);
+    renderAll(g);
+    expect($('#right .row.forecast.armed')).toBeNull();
+  });
+
+  it('shows at most the three newest toasts', () => {
+    const g = farm();
+    for (const t of ['one', 'two', 'three', 'four']) say(g, t);
+    renderToasts(g);
+    expect($$('#toasts .toast').map(e => e.textContent)).toEqual(['two', 'three', 'four']);
   });
 
   it('shows fresh toasts and drops old ones', () => {
