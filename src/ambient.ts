@@ -27,7 +27,7 @@ export type Season = 0 | 1 | 2 | 3; // spring, summer, autumn, winter
 
 export interface Ambience {
   t: number; season: Season; /** 0 = dawn, 1 = nightfall */ day: number;
-  calm: boolean; w: number; h: number; rainAt?: number; dawnAt?: number;
+  calm: boolean; w: number; h: number; rainAt?: number; dawnAt?: number; crowsAt?: number;
 }
 
 function ripple(ctx: CanvasRenderingContext2D, x: number, y: number, len: number, phase: number) {
@@ -92,8 +92,8 @@ function drawSmoke(ctx: CanvasRenderingContext2D, a: Ambience) {
     const q = ((a.t / 3200 + i / 6) % 1);
     const w = wind(sx, a.t - q * 2000);
     const x = sx + q * 26 + w * 10 * q + Math.sin(q * 6 + i) * 3;
-    const y = sy - q * 46;
-    ctx.globalAlpha = 0.38 * Math.sin(q * Math.PI) * (q < 0.15 ? q / 0.15 : 1);
+    const y = sy - q * 30;
+    ctx.globalAlpha = 0.6 * Math.sin(q * Math.PI) * (q < 0.15 ? q / 0.15 : 1);
     ctx.fillStyle = '#efe3c8';
     ctx.strokeStyle = 'rgba(43,33,24,0.5)'; ctx.lineWidth = 1;
     ctx.beginPath(); ctx.arc(x, y, 3 + q * 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
@@ -177,6 +177,29 @@ function drawRain(ctx: CanvasRenderingContext2D, a: Ambience) {
   ctx.restore();
 }
 
+/** After a night of crows, the culprits flap off the field as the day breaks. */
+function drawCrows(ctx: CanvasRenderingContext2D, a: Ambience) {
+  if (a.crowsAt === undefined || a.calm) return;
+  const e = a.t - a.crowsAt - 250;
+  if (e < 0 || e > 2200) return;
+  const q = e / 2200;
+  ctx.save();
+  ctx.strokeStyle = '#2b2118'; ctx.fillStyle = '#2b2118'; ctx.lineWidth = 2; ctx.lineCap = 'round';
+  for (let i = 0; i < 4; i++) {
+    const sx = 6 * T + hash(i, 51) * 8 * T, sy = 7 * T + hash(i, 52) * 4 * T;
+    const k = Math.min(1, q * (1 + hash(i, 53) * 0.5));
+    const x = sx + k * (a.w - sx + 60), y = sy - k * k * (sy + 60) + Math.sin(k * 9 + i) * 6;
+    const flap = Math.sin(a.t / 70 + i * 2) * 5;
+    const s = 1 + k * 0.4;
+    ctx.beginPath();
+    ctx.moveTo(x - 9 * s, y - flap * s); ctx.quadraticCurveTo(x - 4 * s, y - 2 * s, x, y);
+    ctx.quadraticCurveTo(x + 4 * s, y - 2 * s, x + 9 * s, y - flap * s);
+    ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(x, y + 1, 3 * s, 2 * s, 0, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+}
+
 /** Under the player and crops' overlays: water, smoke and cloud shadow. */
 export function drawWorld(ctx: CanvasRenderingContext2D, a: Ambience) {
   drawPond(ctx, a);
@@ -188,6 +211,7 @@ export function drawAir(ctx: CanvasRenderingContext2D, a: Ambience) {
   drawSmoke(ctx, a);
   drawMotes(ctx, a);
   drawRain(ctx, a);
+  drawCrows(ctx, a);
 }
 
 /** After the dusk tint: lights that should glow through it, and the dawn fade after sleep. */

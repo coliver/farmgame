@@ -36,6 +36,7 @@ function refresh() {
   for (const c of g.cues.splice(0)) {
     if (c === 'rain') view.rainAt = performance.now();
     if (c === 'newDay') view.dawnAt = performance.now();
+    if (c === 'crows') view.crowsAt = performance.now();
     play(c);
   }
   renderAll(g);

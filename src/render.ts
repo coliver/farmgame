@@ -629,6 +629,7 @@ export interface View {
   /** When the last rain forecast fell, and when the current day dawned, for their transitions. */
   rainAt?: number;
   dawnAt?: number;
+  crowsAt?: number;
 }
 
 /**
@@ -643,7 +644,7 @@ export function draw(ctx: CanvasRenderingContext2D, g: Game, view: View, t: numb
   ctx.drawImage(bg.canvas, 0, 0, CW, CH);
   const amb: Ambience = {
     t, season: season as Season, day: g.minutes / dayLength(g), calm: !!view.calm,
-    w: CW, h: CH, rainAt: view.rainAt, dawnAt: view.dawnAt,
+    w: CW, h: CH, rainAt: view.rainAt, dawnAt: view.dawnAt, crowsAt: view.crowsAt,
   };
   drawWorld(ctx, amb);
 
