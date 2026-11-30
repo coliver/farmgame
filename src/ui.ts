@@ -6,8 +6,8 @@ import {
 import { isMuted } from './audio';
 import { SORTS, sortMode, sortProduce, type SortMode } from './sort';
 import {
-  basketSize, clockText, dayLength, interestCap, isOmenWeek, omenActive,
-  shipPreview, weekDays, type Game, type Seed,
+  H, W, basketSize, clockText, dayLength, facingTile, interestCap, isOmenWeek, omenActive,
+  previewAction, shipPreview, weekDays, type Game, type Seed,
 } from './game';
 import { patternBase, type Produce, type ScoreResult } from './scoring';
 
@@ -183,10 +183,18 @@ function charmRow(id: CharmId, disabled: boolean) {
   return `<div class="row charm ${disabled ? 'disabled' : ''}" title="${c.name}: ${c.text}">
     <span class="glyph">${c.glyph}</span><span class="body"><b>${c.name}</b><small>${c.text}</small></span></div>`;
 }
-function forecastRow(id: ForecastId, i: number) {
+// Hard Frost destroys a seed for good, so it waits for a second press on the same seed.
+let frost: { slot: number; uid: number } | null = null;
+export const frostArmed = () => frost;
+export function armFrost(a: { slot: number; uid: number } | null) { frost = a; }
+
+function forecastRow(id: ForecastId, i: number, g: Game) {
   const f = FORECASTS[id];
-  return `<button type="button" class="row forecast" data-act="forecast" data-i="${i}" title="${f.name}: ${f.text}">
-    <span class="key">${i ? 'X' : 'Z'}</span><span class="glyph">${f.glyph}</span><span class="body"><b>${f.name}</b><small>${f.text}</small></span></button>`;
+  const key = i ? 'X' : 'Z';
+  const target = frost?.slot === i ? g.hand.find(s => s.uid === frost!.uid) : undefined;
+  const text = target ? `Press ${key} again to remove ${CROPS[target.crop].name} for good` : f.text;
+  return `<button type="button" class="row forecast ${target ? 'armed' : ''}" data-act="forecast" data-i="${i}" title="${f.name}: ${f.text}">
+    <span class="key">${key}</span><span class="glyph">${f.glyph}</span><span class="body"><b>${f.name}</b><small>${text}</small></span></button>`;
 }
 const emptyRow = (label: string) => `<div class="row empty">${label}</div>`;
 
@@ -213,7 +221,7 @@ function renderRight(g: Game) {
   const charms = Array.from({ length: TUNING.charmSlots }, (_, i) =>
     g.charms[i] ? charmRow(g.charms[i], taxed) : emptyRow(roman(i + 1)));
   const fc = Array.from({ length: TUNING.forecastSlots }, (_, i) =>
-    g.forecasts[i] ? forecastRow(g.forecasts[i], i) : emptyRow('Forecast'));
+    g.forecasts[i] ? forecastRow(g.forecasts[i], i, g) : emptyRow('Forecast'));
   $('right').innerHTML = `
     <section class="plate">
       <h4>Charms ${taxed ? '<em>disabled by the Tax Collector</em>' : ''}</h4>
@@ -226,6 +234,23 @@ function renderRight(g: Game) {
         : '<span class="muted">None. Buy at the Cart.</span>'}</div>
     </section>
     <section class="plate basket">${basketTally(g)}</section>`;
+}
+
+/**
+ * A tag at the facing tile saying what E will do and what it costs, so daylight is spent on
+ * purpose. It sits above the tile, or below it when the player faces down and stands above it.
+ */
+function renderActionTag(g: Game) {
+  const el = $('action-tag');
+  const a = g.phase === 'farm' && !g.modal ? previewAction(g) : null;
+  el.hidden = !a;
+  if (!a) return;
+  const { x, y } = facingTile(g);
+  const below = g.player.facing === 'down' || y <= 0;
+  el.className = `${a.kind} ${below ? 'below' : 'above'} ${a.endsDay ? 'late' : ''}`;
+  el.style.left = `${Math.min(88, Math.max(12, ((x + 0.5) / W) * 100))}%`;
+  el.style.top = `${((below ? y + 1 : y) / H) * 100}%`;
+  el.innerHTML = `<kbd>E</kbd> ${a.label}${a.minutes ? ` <span class="min">${a.minutes} min</span>` : ''}${a.endsDay ? ' <em>ends the day</em>' : ''}`;
 }
 
 function renderTray(g: Game) {
@@ -616,7 +641,7 @@ function announce(g: Game) {
 export function renderToasts(g: Game) {
   announce(g);
   const now = performance.now();
-  $('toasts').innerHTML = g.log.filter(l => now - l.at < 4200)
+  $('toasts').innerHTML = g.log.filter(l => now - l.at < 4200).slice(-3)
     .map(l => `<div class="toast ${l.tone}" style="opacity:${Math.min(1, (4200 - (now - l.at)) / 600)}">${l.text}</div>`).join('');
 }
 
@@ -625,6 +650,7 @@ export function renderAll(g: Game) {
   renderLeft(g);
   renderRight(g);
   renderTray(g);
+  renderActionTag(g);
   renderOverlay(g);
   renderToasts(g);
 }

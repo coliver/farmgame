@@ -4,7 +4,7 @@ import {
   FIELD, SPAWN, basketSize, buy, choosePack, clockText, compostProduce, compostSeed,
   continueFromVictory, dayLength, facingTile, fertilise, fixtureAt, handSize, interact,
   interestCap, leaveShop, move, newRun, placeFixture, plotAt, reroll, selectSeed, sellCharm,
-  ship, shipPreview, skipPack, sleep, tileAt, toggleShip, untill, useForecast, type Game,
+  previewAction, ship, shipPreview, skipPack, sleep, tileAt, toggleShip, untill, useForecast, type Game,
 } from '../src/game';
 import { TUNING, type CropId, type Edition } from '../src/data';
 
@@ -622,5 +622,62 @@ describe('the traveling cart', () => {
     sellCharm(g, 0);
     expect(g.charms).toHaveLength(0);
     expect(g.money).toBe(3);
+  });
+});
+
+describe('previewAction', () => {
+  /** Each case sets up the facing tile; the preview must match what E then does. */
+  const cases: [string, (g: Game) => void, string | null][] = [
+    ['grass beside the path', g => { g.player = { x: 2, y: 4, facing: 'down' }; }, null],
+    ['the door', g => { g.player = { ...SPAWN, facing: 'up' }; }, 'Sleep'],
+    ['the bin', g => { g.player = { x: 6, y: 4, facing: 'up' }; }, 'Ship produce'],
+    ['the bin, quota met', g => { g.player = { x: 6, y: 4, facing: 'up' }; g.weekCleared = true; }, 'Quota met: sleep to meet the Cart'],
+    ['the compost heap', g => { g.player = { x: 8, y: 4, facing: 'up' }; }, 'Compost'],
+    ['the well, can full', g => { g.player = { x: 16, y: 4, facing: 'up' }; }, 'The can is full'],
+    ['the well, can low', g => { g.player = { x: 16, y: 4, facing: 'up' }; g.can = 2; }, 'Refill the can'],
+    ['untilled ground', g => faceField(g), 'Till'],
+    ['untilled ground, Golden Hoe', g => { faceField(g); g.charms = ['goldenHoe']; }, 'Till'],
+    ['a fixture', g => { faceField(g); g.fixtures.push({ id: 'scarecrow', x: fx, y: fy }); }, 'Scarecrow'],
+    ['an empty plot', g => { faceField(g); plotAt(g, fx, fy)!.tilled = true; }, 'Plant '],
+    ['an empty plot, no seeds', g => { faceField(g); plotAt(g, fx, fy)!.tilled = true; g.hand = []; }, 'No seed in hand'],
+    ['a dry crop', g => { faceField(g); planted(g, 'kale'); }, 'Water Kale'],
+    ['a dry crop in the Drought', g => { faceField(g); planted(g, 'kale'); g.week = 3; g.omen = 'drought'; }, 'Water Kale'],
+    ['a dry crop, can empty', g => { faceField(g); planted(g, 'kale'); g.can = 0; }, 'Can empty: refill at the well'],
+    ['a watered crop', g => { faceField(g); planted(g, 'kale').watered = true; }, 'Kale: ripe in 2 days'],
+    ['a watered crop, one day left', g => { faceField(g); const p = planted(g, 'kale'); p.watered = true; p.crop!.age = 1; }, 'Kale: ripe in 1 day'],
+    ['a ripe crop', g => { faceField(g); planted(g, 'corn').crop!.ripe = true; }, 'Harvest Corn'],
+    ['a ripe crop, basket full', g => { faceField(g); planted(g, 'corn').crop!.ripe = true; produce(g, 'kale', basketSize(g)); }, 'Basket full'],
+  ];
+
+  for (const [name, setup, label] of cases) {
+    it(`${name}: says what E does and charges what it says`, () => {
+      const g = farm();
+      setup(g);
+      const p = previewAction(g);
+      if (label === null) { expect(p).toBeNull(); return; }
+      expect(p!.label.startsWith(label)).toBe(true);
+      const before = g.minutes;
+      interact(g);
+      expect(g.minutes - before).toBe(p!.minutes ?? 0);
+      if (p!.kind === 'blocked') expect(g.cues).toContain('deny');
+    });
+  }
+
+  it('names the seed it would plant', () => {
+    const g = farm();
+    faceField(g);
+    plotAt(g, fx, fy)!.tilled = true;
+    g.hand = [{ uid: 1, crop: 'cabbage', edition: 'none' }];
+    g.selected = 0;
+    expect(previewAction(g)).toMatchObject({ label: 'Plant Cabbage', minutes: TUNING.plantCost, kind: 'go' });
+  });
+
+  it('warns when the action would use up the day', () => {
+    const g = farm();
+    faceField(g);
+    g.minutes = dayLength(g) - TUNING.tillCost;
+    expect(previewAction(g)!.endsDay).toBe(true);
+    g.minutes -= 1;
+    expect(previewAction(g)!.endsDay).toBe(false);
   });
 });

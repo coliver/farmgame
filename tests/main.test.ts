@@ -375,6 +375,40 @@ describe('main', () => {
     expect(panelTab.defaultPrevented).toBe(false);
   });
 
+  it('Hard Frost asks first: it acts only on a second press, on the same seed', () => {
+    const g = game();
+    g.forecasts = ['hardFrost', 'rain'];
+    const pouch = g.pouch.length;
+    tap('Digit1');
+    tap('KeyZ');
+    expect(g.pouch).toHaveLength(pouch);
+    expect(g.log[g.log.length - 1].text).toMatch(/Press Z again to confirm/);
+    tap('Digit2'); // a different seed: the first press no longer counts
+    tap('KeyZ');
+    expect(g.pouch).toHaveLength(pouch);
+    keyUp('ShiftLeft'); key('ShiftLeft'); // modifiers do not call it off
+    const doomed = g.hand[g.selected].uid;
+    tap('KeyZ');
+    expect(g.pouch).toHaveLength(pouch - 1);
+    expect(g.pouch.some(s => s.uid === doomed)).toBe(false);
+
+    g.forecasts = ['hardFrost'];
+    click('forecast', { i: '0' });
+    tap('KeyH'); tap('Escape'); // another key calls it off
+    click('forecast', { i: '0' });
+    expect(g.forecasts).toHaveLength(1);
+    click('seed', { i: '0' }); // so does another click
+    click('forecast', { i: '0' });
+    expect(g.forecasts).toHaveLength(1);
+    click('forecast', { i: '0' });
+    expect(g.forecasts).toHaveLength(0);
+
+    g.forecasts = ['hardFrost'];
+    g.hand = [];
+    tap('KeyZ'); // no seed selected: Hard Frost explains itself and is not armed
+    expect(g.forecasts).toHaveLength(1);
+  });
+
   it('M and the button toggle sound; modified or repeated presses do not', () => {
     expect(audio.isMuted()).toBe(false);
     tap('KeyM');

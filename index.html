@@ -13,12 +13,14 @@
 </head>
 <body>
   <div id="app">
+    <p id="small-screen" role="note">Yield is played with a keyboard, on a screen at least 900 pixels wide. You can look around here, but you can't play yet.</p>
     <header id="hud"></header>
     <div id="main">
       <aside id="left"></aside>
       <main id="center">
         <div id="stage">
           <canvas id="cv" role="img" aria-label="The farm seen from above: the house, shipping bin, compost heap, well, pond and field"></canvas>
+          <div id="action-tag" aria-hidden="true" hidden></div>
           <div id="toasts" aria-hidden="true"></div>
         </div>
         <section id="tray"></section>
