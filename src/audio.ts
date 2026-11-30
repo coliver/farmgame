@@ -40,10 +40,10 @@ export const SOUNDS: Record<Sound, Voice[]> = {
   forecast: run([659, 880, 1175, 1319], 0.05, 0.2, 0.15, 0, 'sine'),
   rain: [noise(3000, 1.8, 0.45, 0, 1800, 0.5), noise(700, 1.6, 0.18, 0.1, 500, 0.6), ...[0.2, 0.45, 0.6, 0.9, 1.1, 1.35].map((at, i) => tone('sine', 1500 - i * 90, 0.04, 0.06, at, 700))],
   // each forecast's weather, layered over the forecast chime
-  heatwave: [{ ...tone('sawtooth', 55, 1.4, 0.05, 0.05, 70), attack: 0.5 }, { ...noise(300, 1.4, 0.2, 0.05, 500, 0.7), attack: 0.5 }],
+  heatwave: [{ ...tone('sawtooth', 55, 1.4, 0.05, 0.05, 70), attack: 0.5 }, { ...noise(300, 1.4, 0.35, 0.05, 500, 0.7), attack: 0.5 }],
   lightning: [noise(2500, 0.12, 0.6, 0, 600), noise(120, 1.6, 0.9, 0.18, 50, 0.8), tone('sine', 48, 1.2, 0.3, 0.2, 35)],
   twinMoon: [261.6, 392, 523.3, 784].map((f, i) => ({ ...tone('sine', f, 1.5, 0.06, i * 0.12), attack: 0.3 })),
-  hardFrost: [2637, 3136, 2349, 3520, 2794].map((f, i) => tone('sine', f, 0.3, 0.05, 0.08 + i * 0.09)),
+  hardFrost: [2637, 3136, 2349, 3520, 2794].map((f, i) => tone('sine', f, 0.35, 0.1, 0.08 + i * 0.09)),
   longDay: [...run([392, 494, 587, 784, 988], 0.09, 0.6, 0.1, 0.05, 'sine'), { ...tone('triangle', 196, 1.3, 0.06), attack: 0.4 }],
   // interface
   select: [tone('triangle', 660, 0.05, 0.18)],
