@@ -642,25 +642,55 @@ function drawPlant(ctx: CanvasRenderingContext2D, fam: Family, id: string, color
 
 function drawFixture(ctx: CanvasRenderingContext2D, id: string, px: number, py: number) {
   const cx = px + TILE / 2, cy = py + TILE / 2;
-  ctx.strokeStyle = C.ink; ctx.lineWidth = 2;
+  ctx.strokeStyle = C.ink; ctx.lineWidth = 1.5;
   if (id === 'sprinkler') {
-    ctx.fillStyle = '#8b8f94';
-    ctx.beginPath(); ctx.arc(cx, cy + 4, 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    ctx.lineWidth = 1.5;
-    for (let i = 0; i < 4; i++) {
-      const a = (i * Math.PI) / 2;
-      line(ctx, cx + Math.cos(a) * 9, cy + 4 + Math.sin(a) * 9, cx + Math.cos(a) * 15, cy + 4 + Math.sin(a) * 15);
+    // a brass rotor on a stubby standpipe, four nozzles and a puddle of wet around it
+    ctx.fillStyle = 'rgba(52,70,107,0.25)';
+    ctx.beginPath(); ctx.ellipse(cx, cy + 12, 15, 5, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#6d7277'; ctx.fillRect(cx - 2.5, cy, 5, 12); ctx.strokeRect(cx - 2.5, cy, 5, 12);
+    ctx.fillStyle = '#c9a24a';
+    for (const [dx, dy] of [[-11, 0], [11, 0], [0, -6], [0, 5]]) {
+      ctx.lineWidth = 3.2; ctx.strokeStyle = C.ink; line(ctx, cx, cy - 1, cx + dx, cy - 1 + dy);
+      ctx.lineWidth = 1.6; ctx.strokeStyle = '#c9a24a'; line(ctx, cx, cy - 1, cx + dx, cy - 1 + dy);
+      ctx.strokeStyle = C.ink; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.arc(cx + dx, cy - 1 + dy, 1.8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     }
-    ctx.fillStyle = C.indigo; ctx.beginPath(); ctx.arc(cx, cy + 4, 2.5, 0, Math.PI * 2); ctx.fill();
-  } else {
-    line(ctx, cx, cy - 12, cx, cy + 16);
-    line(ctx, cx - 13, cy - 2, cx + 13, cy - 2);
-    ctx.fillStyle = '#d9c08a'; ctx.beginPath(); ctx.arc(cx, cy - 13, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = C.ochre;
-    ctx.beginPath(); ctx.moveTo(cx - 10, cy - 16); ctx.lineTo(cx + 10, cy - 16); ctx.lineTo(cx, cy - 26); ctx.closePath();
-    ctx.fill(); ctx.stroke();
-    ctx.fillStyle = C.madder; ctx.fillRect(cx - 6, cy - 2, 12, 12); ctx.strokeRect(cx - 6, cy - 2, 12, 12);
+    ctx.beginPath(); ctx.ellipse(cx, cy - 2, 5, 4, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,248,210,0.7)'; ctx.fillRect(cx - 3, cy - 4, 2, 1.5);
+    return;
   }
+  // scarecrow: a pole and crossbar, a patched coat with straw at the cuffs, a sack head and a slouch hat
+  ctx.fillStyle = 'rgba(52,40,28,0.2)';
+  ctx.beginPath(); ctx.ellipse(cx + 2, cy + 17, 10, 3, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.lineWidth = 2.5; ctx.strokeStyle = '#6b4a2e'; line(ctx, cx, cy - 8, cx, cy + 17);
+  ctx.lineWidth = 2.5; line(ctx, cx - 15, cy - 3, cx + 15, cy - 3);
+  ctx.strokeStyle = C.ink; ctx.lineWidth = 1.4;
+  // straw sprouting from the sleeves
+  ctx.strokeStyle = '#d9b45a'; ctx.lineWidth = 1.2;
+  for (const s of [-1, 1]) for (let k = 0; k < 3; k++) line(ctx, cx + s * 13, cy - 3, cx + s * (17 + k), cy - 6 + k * 3);
+  ctx.strokeStyle = C.ink; ctx.lineWidth = 1.4;
+  // coat with a patch
+  ctx.fillStyle = '#5d7393';
+  ctx.beginPath(); ctx.moveTo(cx - 13, cy - 5); ctx.lineTo(cx + 13, cy - 5); ctx.lineTo(cx + 13, cy - 1);
+  ctx.lineTo(cx + 7, cy); ctx.lineTo(cx + 8, cy + 10); ctx.lineTo(cx + 3, cy + 8); ctx.lineTo(cx, cy + 11); ctx.lineTo(cx - 4, cy + 8);
+  ctx.lineTo(cx - 8, cy + 10); ctx.lineTo(cx - 7, cy); ctx.lineTo(cx - 13, cy - 1); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = C.ochre; ctx.fillRect(cx + 1, cy + 1, 5, 4); ctx.lineWidth = 0.8; ctx.strokeRect(cx + 1, cy + 1, 5, 4);
+  ctx.setLineDash([1.5, 1.5]); ctx.strokeRect(cx + 1.8, cy + 1.8, 3.4, 2.4); ctx.setLineDash([]);
+  // sack head with a stitched grin and button eyes
+  ctx.fillStyle = '#d9c08a'; ctx.lineWidth = 1.4;
+  ctx.beginPath(); ctx.ellipse(cx, cy - 11, 6.5, 6, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = C.ink;
+  ctx.beginPath(); ctx.arc(cx - 2.5, cy - 12, 1.2, 0, Math.PI * 2); ctx.arc(cx + 2.5, cy - 12, 1.2, 0, Math.PI * 2); ctx.fill();
+  ctx.lineWidth = 0.8;
+  ctx.beginPath(); ctx.arc(cx, cy - 10, 3, 0.3, Math.PI - 0.3); ctx.stroke();
+  for (const d of [-2, 0, 2]) line(ctx, cx + d, cy - 8.2, cx + d, cy - 6.6);
+  ctx.strokeStyle = '#8a6a46'; ctx.lineWidth = 1.5; line(ctx, cx - 4, cy - 5.5, cx + 4, cy - 5.5); // the tie at the neck
+  // slouch hat, tipped
+  ctx.strokeStyle = C.ink; ctx.lineWidth = 1.4; ctx.fillStyle = '#6b4a2e';
+  ctx.save(); ctx.translate(cx, cy - 16); ctx.rotate(-0.15);
+  ctx.beginPath(); ctx.ellipse(0, 0, 11, 3, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(-5, -1); ctx.quadraticCurveTo(-5, -9, 1, -8); ctx.quadraticCurveTo(6, -8, 5, -1); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.restore();
 }
 
 // ---------------------------------------------------------------- motion
