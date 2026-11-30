@@ -250,7 +250,7 @@ function spend(g: Game, minutes: number, effect: () => void) {
   effect();
   if (g.minutes >= dayLength(g)) {
     g.minutes = dayLength(g);
-    say(g, 'The sun sets. You stagger home, exhausted.', 'bad');
+    say(g, 'The sun sets, and you walk home to bed.');
     sleep(g);
   }
 }

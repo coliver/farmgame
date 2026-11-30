@@ -6,7 +6,7 @@ A cozy, walkable farming game where your seeds are a deck of cards. Plant, tend 
 
 ![The farm in week two of spring: a field of strawberries, corn, carrots, kale and squash, some ripe, with the farmer among the rows and a sprinkler; the week's three orders (one ticked off), the clock and the charms around it, and a hand of seed cards below.](docs/screenshot.webp)
 
-This repository holds the playable prototype. [GDD.md](GDD.md) still describes the earlier roguelike design; it will be rewritten for the cozy direction.
+Design, roadmap and the reasons Yield moved from a roguelike to a cozy game: [GDD.md](GDD.md). This repository holds the playable prototype.
 
 ## Quick start
 
