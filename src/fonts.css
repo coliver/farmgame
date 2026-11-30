@@ -1,0 +1,33 @@
+/*
+ * The two typefaces, bundled with the game instead of fetched from Google Fonts, so it plays offline
+ * and builds to a single file. Latin glyphs only, woff2 only: every browser that runs the game reads it.
+ * EB Garamond carries all running text and every number; IM Fell English SC is kept for titles.
+ */
+@font-face {
+  font-family: 'EB Garamond'; font-style: normal; font-weight: 400; font-display: swap;
+  src: url('@fontsource/eb-garamond/files/eb-garamond-latin-400-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'EB Garamond'; font-style: normal; font-weight: 500; font-display: swap;
+  src: url('@fontsource/eb-garamond/files/eb-garamond-latin-500-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'EB Garamond'; font-style: normal; font-weight: 600; font-display: swap;
+  src: url('@fontsource/eb-garamond/files/eb-garamond-latin-600-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'EB Garamond'; font-style: normal; font-weight: 700; font-display: swap;
+  src: url('@fontsource/eb-garamond/files/eb-garamond-latin-700-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'EB Garamond'; font-style: italic; font-weight: 400; font-display: swap;
+  src: url('@fontsource/eb-garamond/files/eb-garamond-latin-400-italic.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'EB Garamond'; font-style: italic; font-weight: 500; font-display: swap;
+  src: url('@fontsource/eb-garamond/files/eb-garamond-latin-500-italic.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'IM Fell English SC'; font-style: normal; font-weight: 400; font-display: swap;
+  src: url('@fontsource/im-fell-english-sc/files/im-fell-english-sc-latin-400-normal.woff2') format('woff2');
+}

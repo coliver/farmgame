@@ -19,10 +19,11 @@ npm run dev        # play at http://localhost:5173
 |---|---|
 | `npm run dev` | Dev server with hot reload |
 | `npm run build` | Typecheck, then production build into `dist/` |
+| `npm run build:single` | Typecheck, then build the whole game into one file, `dist-single/yield.html`, that opens from disk with a double-click and plays offline |
 | `npm test` | Run all tests |
 | `npm run coverage` | Run tests with coverage; fails below 90% for branches, statements, functions or lines. HTML report in `coverage/` |
 
-The page loads its fonts from Google Fonts: IM Fell English for text, and the digits of EB Garamond for numbers (Fell's old-style figures make 150 read like ı5o). Offline it falls back to a system serif.
+The fonts ship with the game (from the `@fontsource` packages), so it needs no network: EB Garamond for all text and numbers, and IM Fell English SC for titles.
 
 Every push to `main` runs the tests, builds the game and publishes it to GitHub Pages ([.github/workflows/pages.yml](.github/workflows/pages.yml)). A failing test or build leaves the published version as it was.
 

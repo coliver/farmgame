@@ -1,3 +1,4 @@
+import './fonts.css';
 import './style.css';
 import { ambience, play, toggleMusic, toggleMuted } from './audio';
 import {
