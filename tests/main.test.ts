@@ -3,10 +3,12 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as audio from '../src/audio';
 import type { Game } from '../src/game';
+import type { View } from '../src/render';
 import { mountPage, stubCanvas } from './dom';
 
 let frames: FrameRequestCallback[] = [];
 let game: () => Game;
+let view: () => View;
 
 beforeAll(async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval', 'clearTimeout', 'clearInterval', 'performance'] });
@@ -15,7 +17,7 @@ beforeAll(async () => {
   vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => { frames.push(cb); return 1; });
   Object.defineProperty(document, 'fonts', { configurable: true, value: { ready: Promise.resolve() } });
   await import('../src/main');
-  game = (window as unknown as { __yield: { game: () => Game } }).__yield.game;
+  ({ game, view } = (window as unknown as { __yield: { game: () => Game; view: () => View } }).__yield);
 });
 afterAll(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
@@ -109,6 +111,29 @@ describe('main', () => {
     tap('KeyD');
     expect(g.dayInWeek).toBe(2);
     frame();
+  });
+
+  it('plays a pose for each farming action, and a step ends it', () => {
+    const g = game();
+    g.player = { x: 5, y: 5, facing: 'down' };
+    tap('KeyE');
+    expect(view().act).toMatchObject({ kind: 'till', x: 5, y: 6 });
+    frame(100); // mid-swing
+    tap('KeyE');
+    expect(view().act?.kind).toBe('plant');
+    const p = g.plots[6 * 20 + 5];
+    p.crop!.ripe = true;
+    const crop = p.crop!.seed.crop;
+    tap('KeyE');
+    expect(view().act).toMatchObject({ kind: 'harvest', crop }); // noted before the crop was lifted
+    frame(100);
+    const strides = view().strides!;
+    g.player.facing = 'right';
+    tap('KeyD');
+    expect(view().act).toBeNull();
+    expect(view().strides).toBe(strides + 1);
+    tap('KeyP'); // a panel opens without a pose
+    expect(view().act).toBeNull();
   });
 
   it('farm keys: select, till, plant, fertilise, place, forecast', () => {

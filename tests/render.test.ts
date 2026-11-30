@@ -2,7 +2,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { CROPS, type CropId, type Edition } from '../src/data';
 import { FIELD, dayLength, newRun, plotAt, type Dir } from '../src/game';
-import { CH, CW, TILE, draw, type View } from '../src/render';
+import { ACT_MS, CH, CW, TILE, actFor, draw, type ActKind, type View } from '../src/render';
 import { stubCanvas } from './dom';
 
 let calls: string[];
@@ -61,6 +61,57 @@ describe('draw', () => {
     g.modal = 'ship';
     draw(ctx(), g, view(), 0);
     expect(dashes() - start).toBe(3);
+  });
+});
+
+describe('motion', () => {
+  it('maps farming cues to poses and leaves the rest alone', () => {
+    expect(actFor('water')).toBe('water');
+    expect(actFor('harvest')).toBe('harvest');
+    expect(actFor('select')).toBeNull();
+    expect(actFor('ship')).toBeNull();
+  });
+
+  it('draws every pose through its whole length, in every facing', () => {
+    const g = newRun(5);
+    g.phase = 'farm';
+    const x = FIELD.x0, y = FIELD.y0;
+    const p = plotAt(g, x, y)!;
+    p.tilled = true; p.watered = true;
+    p.crop = { seed: { uid: 1, crop: 'carrot', edition: 'none' }, age: 0, target: 2, ripe: false };
+    for (const kind of Object.keys(ACT_MS) as ActKind[]) {
+      for (const facing of ['up', 'down', 'left', 'right'] as Dir[]) {
+        g.player.facing = facing;
+        for (const f of [0, 0.1, 0.3, 0.5, 0.6, 0.7, 0.9, 0.99]) {
+          const v: View = { ...view(), act: { kind, at: 1000, x, y, crop: 'carrot' } };
+          draw(ctx(), g, v, 1000 + f * ACT_MS[kind]);
+        }
+      }
+    }
+    // A harvest with no crop noted, and a finished pose, draw nothing extra and do not throw.
+    draw(ctx(), g, { ...view(), act: { kind: 'harvest', at: 0, x, y } }, 100);
+    draw(ctx(), g, { ...view(), act: { kind: 'water', at: 0, x, y } }, 10_000);
+    expect(calls).toContain('rotate');
+  });
+
+  it('leads with alternate legs and leaves no dust or particles when calm', () => {
+    const g = newRun(6);
+    g.phase = 'farm';
+    g.player.facing = 'left';
+    draw(ctx(), g, { ...view(1000), strides: 1 }, 1050);
+    const arcs = () => calls.filter(c => c === 'arc').length;
+    const busy = arcs();
+    draw(ctx(), g, { ...view(1000), strides: 0 }, 1050);
+    const loud = arcs() - busy;
+    const before = arcs();
+    draw(ctx(), g, { ...view(1000), strides: 0, calm: true }, 1050);
+    expect(arcs() - before).toBeLessThan(loud);
+    const before2 = arcs();
+    draw(ctx(), g, { ...view(), calm: true, act: { kind: 'till', at: 0, x: FIELD.x0, y: FIELD.y0 } }, 300);
+    const calmTill = arcs() - before2;
+    const before3 = arcs();
+    draw(ctx(), g, { ...view(), act: { kind: 'till', at: 0, x: FIELD.x0, y: FIELD.y0 } }, 300);
+    expect(arcs() - before3).toBeGreaterThan(calmTill);
   });
 });
 

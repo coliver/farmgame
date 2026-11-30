@@ -1,6 +1,6 @@
 // Canvas renderer: woodcut / almanac look, everything drawn procedurally.
-import { CROPS, type Family } from './data';
-import { FIELD, H, MAP, W, dayLength, facingTile, plotAt, type Game, type Growing } from './game';
+import { CROPS, type CropId, type Family } from './data';
+import { FIELD, H, MAP, W, dayLength, facingTile, plotAt, type Cue, type Dir, type Game, type Growing } from './game';
 
 export const TILE = 40;
 export const CW = W * TILE;
@@ -305,23 +305,149 @@ function drawFixture(ctx: CanvasRenderingContext2D, id: string, px: number, py: 
   }
 }
 
-function drawPlayer(ctx: CanvasRenderingContext2D, px: number, py: number, facing: string, walking: number) {
+// ---------------------------------------------------------------- motion
+
+/** The farming actions that play a pose, keyed to the sound cue each one already sends. */
+export type ActKind = 'till' | 'untill' | 'water' | 'plant' | 'harvest' | 'fertilise' | 'refill' | 'place';
+
+/** How long each pose plays, in ms. Input never waits for one: a step ends it at once. */
+export const ACT_MS: Record<ActKind, number> = {
+  till: 340, untill: 340, water: 480, plant: 340, harvest: 460, fertilise: 400, refill: 440, place: 280,
+};
+
+/** An action pose: what was done, when, and to which tile. Harvest keeps the crop it lifted. */
+export interface Act { kind: ActKind; at: number; x: number; y: number; crop?: CropId }
+
+/** The pose a sound cue starts, if it starts one. */
+export function actFor(c: Cue): ActKind | null {
+  return c in ACT_MS ? (c as ActKind) : null;
+}
+
+const DUST_MS = 280;
+const CROUCH: ReadonlySet<ActKind> = new Set(['plant', 'harvest', 'fertilise', 'refill', 'place']);
+
+const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
+const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
+const ease = (k: number) => k * k * (3 - 2 * k);
+
+/** How far through its pose the current action is, 0 to 1, or null when none is playing. */
+function actProgress(view: View, t: number): number | null {
+  const act = view.act;
+  if (!act) return null;
+  const p = (t - act.at) / ACT_MS[act.kind];
+  return p >= 0 && p < 1 ? p : null;
+}
+
+/** The hoe's angle from the hand: 0 points forward, positive points down. Lift, strike, settle. */
+function hoeAngle(p: number) {
+  if (p < 0.45) return lerp(0.4, -1.5, ease(p / 0.45));
+  if (p < 0.6) return lerp(-1.5, 0.9, (p - 0.45) / 0.15);
+  return lerp(0.9, 0.4, ease((p - 0.6) / 0.4));
+}
+
+/** The watering can's tilt: tip it, pour, set it level. Refilling dips it instead. */
+function canTilt(kind: ActKind, p: number) {
+  if (kind === 'refill') return -0.25 * Math.sin(p * Math.PI);
+  if (p < 0.2) return lerp(0, 0.75, ease(p / 0.2));
+  if (p < 0.8) return 0.75;
+  return lerp(0.75, 0, ease((p - 0.8) / 0.2));
+}
+
+interface Pose { kind: ActKind; p: number }
+/** Where the farmer's working hand, and the can's spout, ended up this frame. */
+interface Reach { hx: number; hy: number; tipX: number; tipY: number; headX: number; headY: number }
+
+function arm(ctx: CanvasRenderingContext2D, x1: number, y1: number, x2: number, y2: number) {
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = C.ink; ctx.lineWidth = 4.5; line(ctx, x1, y1, x2, y2);
+  ctx.strokeStyle = C.madder; ctx.lineWidth = 2.5; line(ctx, x1, y1, x2, y2);
+  ctx.lineCap = 'butt';
+  ctx.fillStyle = '#e8c9a0'; ctx.strokeStyle = C.ink; ctx.lineWidth = 1.2;
+  ctx.beginPath(); ctx.arc(x2, y2, 2.3, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+}
+
+/** The hoe or watering can in the working hand, mirrored to the side the farmer faces. */
+function drawTool(ctx: CanvasRenderingContext2D, pose: Pose, hx: number, hy: number, side: number) {
+  ctx.save();
+  ctx.translate(hx, hy); ctx.scale(side, 1);
+  ctx.strokeStyle = C.ink;
+  if (pose.kind === 'till' || pose.kind === 'untill') {
+    ctx.rotate(hoeAngle(pose.p));
+    ctx.lineWidth = 2.5; ctx.strokeStyle = '#6b4a2a'; line(ctx, -4, 0, 20, 0);
+    ctx.strokeStyle = C.ink; ctx.lineWidth = 1;
+    ctx.fillStyle = '#8b8f94';
+    ctx.beginPath(); ctx.moveTo(18, -1); ctx.lineTo(23, -1); ctx.lineTo(24, 7); ctx.lineTo(19, 6); ctx.closePath();
+    ctx.fill(); ctx.stroke();
+  } else {
+    ctx.rotate(canTilt(pose.kind, pose.p));
+    ctx.lineWidth = 1.4; ctx.fillStyle = '#8b8f94';
+    ctx.fillRect(0, -3, 10, 8); ctx.strokeRect(0, -3, 10, 8);
+    ctx.lineWidth = 2; line(ctx, 10, 2, 16, -3);
+    ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(5, -3, 4, Math.PI, Math.PI * 2); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/**
+ * The farmer. `walk` is 0 at rest or the step's progress (0–1); `lead` alternates the leg that
+ * swings forward each step. `pose` is the action being played, if any.
+ */
+function drawPlayer(
+  ctx: CanvasRenderingContext2D, px: number, py: number, facing: Dir, walk: number, lead: number,
+  pose: Pose | null, t: number, calm: boolean,
+): Reach {
   const cx = px + TILE / 2, by = py + TILE - 4;
-  const bob = Math.abs(Math.sin(walking * Math.PI)) * 2;
+  const swing = walk ? Math.sin(walk * Math.PI) * lead : 0;
+  const bob = Math.abs(swing) * 2;
+  const p = pose?.p ?? 0;
+  const arc = Math.sin(p * Math.PI);
+  const crouch = pose && CROUCH.has(pose.kind) ? arc * 0.14 : 0;
+  const breathe = !walk && !pose && !calm ? Math.sin(t / 700) * 0.015 : 0;
+  const sideways = facing === 'left' || facing === 'right';
+  const side = facing === 'left' ? -1 : 1;
+
   ctx.fillStyle = 'rgba(43,33,24,0.25)';
   ctx.beginPath(); ctx.ellipse(cx, by, 10, 3.5, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.save(); ctx.translate(0, -bob);
+  ctx.save();
+  ctx.translate(cx, by - bob); ctx.scale(1 + crouch * 0.4, 1 - crouch + breathe); ctx.translate(-cx, -by);
   ctx.strokeStyle = C.ink; ctx.lineWidth = 1.8;
-  // legs
+
+  // Legs scissor when seen from the side, and lift in turn when seen from the front or back.
   ctx.fillStyle = C.indigo;
-  ctx.fillRect(cx - 6, by - 10, 5, 9); ctx.strokeRect(cx - 6, by - 10, 5, 9);
-  ctx.fillRect(cx + 1, by - 10, 5, 9); ctx.strokeRect(cx + 1, by - 10, 5, 9);
+  for (const [i, x0] of [[-1, cx - 6], [1, cx + 1]]) {
+    const dx = sideways ? swing * 3 * i : 0;
+    const lift = sideways ? 0 : Math.max(0, swing * i) * 2.5;
+    ctx.fillRect(x0 + dx, by - 10, 5, 9 - lift); ctx.strokeRect(x0 + dx, by - 10, 5, 9 - lift);
+  }
+
+  // The working hand: on the facing side, swinging opposite to the legs, or reaching for the job.
+  const sx = cx + side * 7, sy = by - 21;
+  let hx = cx + side * 9 - (sideways ? swing * 3 : 0), hy = by - 13 + (sideways ? 0 : swing * 2);
+  if (pose) {
+    if (pose.kind === 'till' || pose.kind === 'untill') { hx = cx + side * 9; hy = by - 16; }
+    else if (pose.kind === 'water' || pose.kind === 'refill') { hx = cx + side * 10; hy = by - 15 + (pose.kind === 'refill' ? arc * 4 : 0); }
+    else {
+      hx = cx + side * (9 + 5 * arc); hy = by - 13 + 5 * arc;
+      if (pose.kind === 'fertilise') hx += Math.sin(t / 30) * 1.5;
+    }
+  }
+  const tooled = pose && (pose.kind === 'till' || pose.kind === 'untill' || pose.kind === 'water' || pose.kind === 'refill');
+  const tool = () => { if (tooled) drawTool(ctx, pose, hx, hy, side); arm(ctx, sx, sy, hx, hy); };
+
+  if (facing === 'up') tool(); // seen from behind, the body hides the tool
   // smock
+  ctx.strokeStyle = C.ink; ctx.lineWidth = 1.8;
   ctx.fillStyle = C.madder;
   ctx.beginPath(); ctx.moveTo(cx - 9, by - 9); ctx.lineTo(cx - 7, by - 24); ctx.lineTo(cx + 7, by - 24); ctx.lineTo(cx + 9, by - 9); ctx.closePath();
   ctx.fill(); ctx.stroke();
   hatch(ctx, cx - 8, by - 22, 16, 12, 4, 'rgba(43,33,24,0.3)');
+  // the other arm, only visible from the front or back
+  if (!sideways) {
+    const ox = cx - side * 9, oy = by - 13 - swing * 2;
+    arm(ctx, cx - side * 7, sy, ox, oy);
+  }
   // head
+  ctx.strokeStyle = C.ink; ctx.lineWidth = 1.8;
   ctx.fillStyle = '#e8c9a0';
   ctx.beginPath(); ctx.arc(cx, by - 29, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
   // eyes by facing
@@ -333,12 +459,137 @@ function drawPlayer(ctx: CanvasRenderingContext2D, px: number, py: number, facin
   ctx.fillStyle = C.ochre;
   ctx.beginPath(); ctx.ellipse(cx, by - 33, 11, 3.5, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
   ctx.beginPath(); ctx.ellipse(cx, by - 36, 5.5, 4, 0, Math.PI, Math.PI * 2); ctx.fill(); ctx.stroke();
+  if (facing !== 'up') tool();
   ctx.restore();
+
+  // The spout tip in map coordinates, for the water to pour from. The body's squash is small
+  // enough to leave out.
+  const tilt = pose ? canTilt(pose.kind, p) : 0;
+  const tipX = hx + side * (16 * Math.cos(tilt) + 3 * Math.sin(tilt));
+  const tipY = hy - bob + 16 * Math.sin(tilt) - 3 * Math.cos(tilt);
+  return { hx, hy: hy - bob, tipX, tipY, headX: cx, headY: by - 40 };
+}
+
+/** A small puff of dust, `q` from 0 (just raised) to 1 (gone). */
+function dust(ctx: CanvasRenderingContext2D, x: number, y: number, q: number, color = C.parchDark) {
+  ctx.save();
+  ctx.globalAlpha = 0.8 * (1 - q);
+  ctx.fillStyle = color; ctx.strokeStyle = C.inkSoft; ctx.lineWidth = 1;
+  for (let i = -1; i <= 1; i++) {
+    ctx.beginPath(); ctx.arc(x + i * (4 + 6 * q), y - 2 * q - (i === 0 ? 2 : 0), 1.5 + 3 * q, 0, Math.PI * 2);
+    ctx.fill(); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/** A round speck: a clod, a droplet, a seed, a pinch of fertiliser. */
+function speck(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, fill: string, alpha = 1) {
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = fill; ctx.strokeStyle = C.ink; ctx.lineWidth = 0.8;
+  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.restore();
+}
+
+/** What flies off the tile being worked: clods, water, seed, a lifted crop, ripples. */
+function drawEffects(ctx: CanvasRenderingContext2D, act: Act, p: number, reach: Reach) {
+  const tx = act.x * TILE + TILE / 2, ty = act.y * TILE + TILE / 2;
+  const seed = act.at;
+  switch (act.kind) {
+    case 'till': case 'untill': {
+      if (p < 0.58) break;
+      const q = (p - 0.58) / 0.42;
+      for (let i = 0; i < 6; i++) {
+        const a = -Math.PI / 2 + (hash(i, seed) - 0.5) * 2.4;
+        const v = 12 + hash(i, seed, 1) * 10;
+        speck(ctx, tx + Math.cos(a) * v * q, ty + 6 + Math.sin(a) * v * q + 26 * q * q, 2.6 - q,
+          act.kind === 'till' ? C.soil : C.grassInk, 1 - q);
+      }
+      break;
+    }
+    case 'water': {
+      for (let i = 0; i < 10; i++) {
+        const q = (p - 0.15 - i * 0.055) / 0.22;
+        if (q < 0 || q >= 1) continue;
+        const ex = tx + (hash(i, seed) - 0.5) * 16, ey = ty + (hash(i, seed, 1) - 0.5) * 12;
+        speck(ctx, lerp(reach.tipX, ex, q), lerp(reach.tipY, ey, q * q), 1.6, C.pond);
+      }
+      if (p > 0.35) {
+        const q = (p - 0.35) / 0.65;
+        ctx.save();
+        ctx.globalAlpha = 0.6 * (1 - q); ctx.strokeStyle = C.pond; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.ellipse(tx, ty + 2, 4 + 12 * q, 2 + 5 * q, 0, 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+      }
+      break;
+    }
+    case 'plant': {
+      const q = clamp01((p - 0.2) / 0.35);
+      if (q < 1) speck(ctx, lerp(reach.hx, tx, q), lerp(reach.hy, ty + 10, q * q), 2.4, '#4a3624');
+      else dust(ctx, tx, ty + 12, (p - 0.55) / 0.45, C.soil);
+      break;
+    }
+    case 'harvest': {
+      if (!act.crop) break;
+      const def = CROPS[act.crop];
+      const q = ease(p);
+      ctx.save();
+      ctx.globalAlpha = p < 0.8 ? 1 : (1 - p) / 0.2;
+      ctx.translate(lerp(tx, reach.headX, q), lerp(ty + 12, reach.headY, q) - 22 * Math.sin(q * Math.PI));
+      ctx.scale(1 - 0.45 * q, 1 - 0.45 * q);
+      drawPlant(ctx, def.family, def.id, def.color, true);
+      ctx.restore();
+      ctx.save();
+      ctx.globalAlpha = 1 - p;
+      for (let i = 0; i < 3; i++) {
+        const a = -Math.PI / 2 + (i - 1) * 0.9;
+        inkedGlyph(ctx, '✦', tx + Math.cos(a) * (6 + 16 * p), ty + Math.sin(a) * (6 + 16 * p), 10, '#ffd36b', 'center');
+      }
+      ctx.restore();
+      break;
+    }
+    case 'fertilise': {
+      for (let i = 0; i < 10; i++) {
+        const q = (p - i * 0.05) / 0.45;
+        if (q < 0 || q >= 1) continue;
+        const ex = tx + (hash(i, seed) - 0.5) * 22, ey = ty + (hash(i, seed, 1) - 0.5) * 16;
+        speck(ctx, lerp(reach.hx, ex, q), lerp(reach.hy, ey, q * q), 1.4, i % 2 ? C.ochre : C.sage, 1 - q * 0.5);
+      }
+      break;
+    }
+    case 'refill': {
+      ctx.save();
+      ctx.strokeStyle = C.pond; ctx.lineWidth = 1.5;
+      for (const off of [0, 0.3]) {
+        const q = clamp01((p - off) / 0.7);
+        if (q <= 0 || q >= 1) continue;
+        ctx.globalAlpha = 0.7 * (1 - q);
+        ctx.beginPath(); ctx.ellipse(tx, ty, 4 + 14 * q, 2 + 6 * q, 0, 0, Math.PI * 2); ctx.stroke();
+      }
+      ctx.restore();
+      for (let i = 0; i < 4; i++) {
+        const a = -Math.PI / 2 + (i - 1.5) * 0.5;
+        speck(ctx, tx + Math.cos(a) * 14 * p, ty + Math.sin(a) * 20 * Math.sin(p * Math.PI), 1.5, C.pond, 1 - p);
+      }
+      break;
+    }
+    case 'place':
+      dust(ctx, tx, ty + 12, p);
+      break;
+  }
 }
 
 // ---------------------------------------------------------------- frame
 
-export interface View { px: number; py: number; fromX: number; fromY: number; movedAt: number }
+export interface View {
+  px: number; py: number; fromX: number; fromY: number; movedAt: number;
+  /** Steps taken, so alternate steps lead with alternate legs. */
+  strides?: number;
+  /** The action pose playing now, if any. */
+  act?: Act | null;
+  /** Reduced motion: poses still play, but no particles, dust or idle breathing. */
+  calm?: boolean;
+}
 
 /**
  * Paint one frame in map coordinates (CW × CH). `scale` is the backing-store multiple of the
@@ -350,20 +601,35 @@ export function draw(ctx: CanvasRenderingContext2D, g: Game, view: View, t: numb
   ctx.setTransform(scale, 0, 0, scale, 0, 0);
   ctx.drawImage(bg.canvas, 0, 0, CW, CH);
 
+  const ap = actProgress(view, t);
+  const act = ap === null ? null : view.act!;
+  const acting = (kind: ActKind, x: number, y: number) => !!act && act.kind === kind && act.x === x && act.y === y;
+
   // field plots
   for (let y = FIELD.y0; y <= FIELD.y1; y++) for (let x = FIELD.x0; x <= FIELD.x1; x++) {
     const p = plotAt(g, x, y)!;
     const px = x * TILE, py = y * TILE;
     if (p.tilled) {
-      ctx.fillStyle = p.watered ? C.soilWet : C.soil;
+      ctx.save();
+      // Fresh soil turns over when the hoe lands; watered soil darkens as the water soaks in.
+      if (acting('till', x, y)) ctx.globalAlpha = clamp01((ap! - 0.55) / 0.15);
+      const wet = !p.watered ? 0 : acting('water', x, y) ? clamp01((ap! - 0.3) / 0.5) : 1;
+      ctx.fillStyle = C.soil;
       ctx.fillRect(px + 2, py + 2, TILE - 4, TILE - 4);
-      ctx.strokeStyle = p.watered ? 'rgba(20,14,8,0.6)' : 'rgba(43,33,24,0.55)'; ctx.lineWidth = 1;
+      if (wet > 0) {
+        ctx.save(); ctx.globalAlpha *= wet;
+        ctx.fillStyle = C.soilWet; ctx.fillRect(px + 2, py + 2, TILE - 4, TILE - 4);
+        ctx.restore();
+      }
+      ctx.strokeStyle = wet > 0.5 ? 'rgba(20,14,8,0.6)' : 'rgba(43,33,24,0.55)'; ctx.lineWidth = 1;
       for (let k = 0; k < 4; k++) line(ctx, px + 5, py + 9 + k * 8, px + TILE - 5, py + 9 + k * 8);
       ctx.strokeStyle = C.ink; ctx.lineWidth = 1.2; ctx.strokeRect(px + 2, py + 2, TILE - 4, TILE - 4);
       // Soil richness lasts the whole run, so its mark must read on dry and wet soil alike.
       if (p.richness > 0) inkedGlyph(ctx, p.richness === 2 ? '★★' : '★', px + 4, py + TILE - 4, 11, p.richness === 2 ? '#ffd36b' : '#f2f2f2', 'left');
+      ctx.restore();
     }
-    if (p.crop) drawCrop(ctx, px, py, p.crop, t);
+    // A new seed shows once it has dropped from the hand.
+    if (p.crop && !(acting('plant', x, y) && ap! < 0.55)) drawCrop(ctx, px, py, p.crop, t);
   }
   for (const f of g.fixtures) drawFixture(ctx, f.id, f.x * TILE, f.y * TILE);
 
@@ -377,11 +643,18 @@ export function draw(ctx: CanvasRenderingContext2D, g: Game, view: View, t: numb
     ctx.restore();
   }
 
-  // player tween
+  // player: an eased slide between tiles, a puff of dust left behind, then any action pose
   const k = Math.min(1, (t - view.movedAt) / 110);
-  const px = (view.fromX + (g.player.x - view.fromX) * k) * TILE;
-  const py = (view.fromY + (g.player.y - view.fromY) * k) * TILE;
-  drawPlayer(ctx, px, py, g.player.facing, k < 1 ? k : 0);
+  const px = (view.fromX + (g.player.x - view.fromX) * ease(k)) * TILE;
+  const py = (view.fromY + (g.player.y - view.fromY) * ease(k)) * TILE;
+  const since = t - view.movedAt;
+  if (!view.calm && since >= 0 && since < DUST_MS) {
+    dust(ctx, view.fromX * TILE + TILE / 2, view.fromY * TILE + TILE - 4, since / DUST_MS);
+  }
+  const lead = (view.strides ?? 0) % 2 ? -1 : 1;
+  const pose = act ? { kind: act.kind, p: ap! } : null;
+  const reach = drawPlayer(ctx, px, py, g.player.facing, k < 1 ? k : 0, lead, pose, t, !!view.calm);
+  if (act && !view.calm) drawEffects(ctx, act, ap!, reach);
 
   // daylight tint: warm late afternoon, indigo dusk
   const f = g.minutes / dayLength(g);
