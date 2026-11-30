@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CHARMS, FORECASTS, OMENS, type CharmId, type ForecastId, type OmenId } from '../src/data';
 import { FIELD, newRun, plotAt, say, ship, sleep, toggleShip, type Game, type Modal } from '../src/game';
-import { animating, armFrost, clearAnim, playScore, renderAll, renderToasts, skipScore, stepDelay } from '../src/ui';
+import { animating, armFrost, clearAnim, initTips, playScore, renderAll, renderToasts, skipScore, stepDelay } from '../src/ui';
 import { mountPage } from './dom';
 
 const $ = (sel: string) => document.querySelector<HTMLElement>(sel);
@@ -193,13 +193,28 @@ describe('panels', () => {
   it('shows quota, tallies, hand, empty basket and empty slots', () => {
     const g = farm();
     renderAll(g);
-    expect(text('#left')).toContain('Week I');
-    expect(text('#left')).toContain('Strikes in the Omen Week');
+    expect(text('#hud .quota')).toContain('Week I');
+    expect(text('#right .omen-badge')).toContain('Strikes in 2 weeks');
     expect($$('#tray .hand .card.mini')).toHaveLength(6);
+    expect(text('#tray .deck').trim()).toBe(String(g.drawPile.length));
     expect(text('#right .basket')).toContain('Empty');
-    expect($$('#right .row.empty')).toHaveLength(6);
-    expect(text('#right')).toContain('None. Buy at the Cart.');
+    expect($$('#right .tile.empty')).toHaveLength(6);
+    expect($('#right .tiles.fixtures')).toBeNull(); // nothing to show, so no heading either
     expect($('#overlay')!.className).toBe('');
+    g.week = 2;
+    renderAll(g);
+    expect(text('#right .omen-badge')).toContain('Strikes next week');
+  });
+
+  it('teaches the controls on the first day only', () => {
+    const g = farm();
+    renderAll(g);
+    expect($('#tray .hint')).not.toBeNull();
+    expect(text('#right .basket')).toContain('ship them at the bin');
+    g.dayCount = 2;
+    renderAll(g);
+    expect($('#tray .hint')).toBeNull();
+    expect(text('#right .basket')).not.toContain('ship them at the bin');
   });
 
   it('shows owned charms, forecasts, fixtures, produce and editions', () => {
@@ -213,11 +228,13 @@ describe('panels', () => {
     stock(g, 4);
     renderAll(g);
     expect(text('#right')).toContain('Green Thumb');
-    expect($$('#right .row.forecast .key').map(e => e.textContent)).toEqual(['Z', 'X']);
-    expect($$('#right .chip em')).toHaveLength(1);
+    expect($$('#right .tile.forecast .key').map(e => e.textContent)).toEqual(['Z', 'X']);
+    expect($$('#right .tile.fixture')).toHaveLength(2);
+    expect($$('#right .tile.fixture.next')).toHaveLength(1);
     expect($('#tray .card.ed-gold .ed')!.textContent).toBe('gold');
     expect(text('#right .basket')).toContain('4/10');
-    expect($('#left .quota.cleared')).not.toBeNull();
+    expect($('#hud .quota.cleared')).not.toBeNull();
+    expect(text('#hud .quota')).toContain('met');
   });
 
   it('groups the basket by crop, most plentiful first, with quality stars', () => {
@@ -239,9 +256,11 @@ describe('panels', () => {
     g.week = 3; g.omen = 'taxCollector'; g.charms = ['greenThumb'];
     g.season = 14; // beyond the roman numeral table
     renderAll(g);
-    expect(text('#left')).toContain('Omen Week');
-    expect(text('#left')).toContain('Season 14');
-    expect($('#right .row.charm.disabled')).not.toBeNull();
+    expect(text('#hud .quota')).toContain('Omen Week');
+    expect($('#hud .quota')!.dataset.tipTitle).toContain('Season 14');
+    expect($('#right .omen-badge.active')).not.toBeNull();
+    expect(text('#right .omen-badge')).toContain('All Charms are disabled');
+    expect($('#right .tile.charm.disabled')).not.toBeNull();
   });
 
   it('explains an empty hand differently when seeds remain', () => {
@@ -258,7 +277,7 @@ describe('panels', () => {
     const g = farm();
     for (const id of Object.keys(CHARMS) as CharmId[]) { g.charms = [id]; renderAll(g); expect(text('#right')).toContain(CHARMS[id].name); }
     for (const id of Object.keys(FORECASTS) as ForecastId[]) { g.forecasts = [id]; renderAll(g); expect(text('#right')).toContain(FORECASTS[id].name); }
-    for (const id of Object.keys(OMENS) as OmenId[]) { g.omen = id; renderAll(g); expect(text('#left')).toContain(OMENS[id].name); }
+    for (const id of Object.keys(OMENS) as OmenId[]) { g.omen = id; renderAll(g); expect(text('#right')).toContain(OMENS[id].name); }
   });
 
   it('announces each message once to screen readers', () => {
@@ -331,11 +350,35 @@ describe('panels', () => {
     g.hand = [{ uid: 77, crop: 'cabbage', edition: 'none' }];
     armFrost({ slot: 1, uid: 77 });
     renderAll(g);
-    expect($('#right .row.forecast.armed')!.dataset.i).toBe('1');
-    expect(text('#right .row.forecast.armed')).toContain('Press X again to remove Cabbage for good');
+    expect($('#right .tile.forecast.armed')!.dataset.i).toBe('1');
+    expect(text('#right .armed-note')).toContain('Press X again to remove Cabbage for good');
     armFrost(null);
     renderAll(g);
-    expect($('#right .row.forecast.armed')).toBeNull();
+    expect($('#right .tile.forecast.armed')).toBeNull();
+    expect($('#right .armed-note')).toBeNull();
+  });
+
+  it("keeps each tile's words in a hover card, and drops it when the tile goes", () => {
+    initTips();
+    const g = farm();
+    g.charms = ['greenThumb'];
+    renderAll(g);
+    const card = $('#tip')!;
+    const over = (sel: string) => $(sel)!.dispatchEvent(new MouseEvent('pointerover', { bubbles: true }));
+    expect(card.hidden).toBe(true);
+    over('#right .tile.charm');
+    expect(card.hidden).toBe(false);
+    expect(text('#tip')).toContain('Green Thumb');
+    expect(text('#tip')).toContain(CHARMS.greenThumb.text);
+    over('#tray .deck');
+    expect(text('#tip')).toContain('Seed pile');
+    expect(text('#tip kbd')).toBe('P');
+    over('#right');
+    expect(card.hidden).toBe(true);
+    over('#right .tile.charm');
+    g.charms = [];
+    renderAll(g); // the hovered tile is gone
+    expect(card.hidden).toBe(true);
   });
 
   it('shows at most the three newest toasts', () => {
@@ -464,7 +507,7 @@ describe('screens', () => {
     g.phase = 'farm';
     renderAll(g);
     expect($('#overlay')!.dataset.screen).toBe('farmer');
-    expect($('#left [data-act=farmer]')).not.toBeNull();
+    expect($('#hud [data-act=farmer]')).not.toBeNull();
   });
 
   it('the cart: payout, stock, sold items and owned charms', () => {

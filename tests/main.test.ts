@@ -526,7 +526,8 @@ describe('main', () => {
     expect(audio.isMuted()).toBe(false);
     tap('KeyM');
     expect(audio.isMuted()).toBe(true);
-    expect(document.querySelector('#left [data-act="mute"]')!.textContent).toContain('off');
+    expect(document.querySelector('#right .menu [data-act="mute"]')!.textContent).toContain('off');
+    expect(document.querySelector('#hud [data-act="mute"]')!.getAttribute('aria-pressed')).toBe('false');
     key('KeyM', { repeat: true });
     key('KeyM', { ctrlKey: true });
     expect(audio.isMuted()).toBe(true);
