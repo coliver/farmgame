@@ -41,6 +41,17 @@ function drawPond(ctx: CanvasRenderingContext2D, a: Ambience) {
   const { t } = a;
   ctx.save();
   ctx.beginPath(); ctx.rect(POND.x + 1, POND.y + 1, POND.w - 2, POND.h - 2); ctx.clip();
+  if (a.season === 3) {
+    // winter: the pond skins over with ice, scored with a few cracks
+    ctx.fillStyle = 'rgba(226,236,245,0.72)'; ctx.fillRect(POND.x, POND.y, POND.w, POND.h);
+    ctx.strokeStyle = 'rgba(52,70,107,0.5)'; ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(POND.x + 30, POND.y + 10); ctx.lineTo(POND.x + 52, POND.y + 34); ctx.lineTo(POND.x + 44, POND.y + 60);
+    ctx.moveTo(POND.x + 52, POND.y + 34); ctx.lineTo(POND.x + 90, POND.y + 42); ctx.lineTo(POND.x + 120, POND.y + 30);
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
   // drifting wave marks
   ctx.strokeStyle = 'rgba(239,227,200,0.65)'; ctx.lineWidth = 1.2;
   for (let i = 0; i < 7; i++) {

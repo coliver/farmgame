@@ -31,8 +31,16 @@ function hash(x: number, y: number, n = 0) {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
-/** The background is static, so it is painted once per render scale and reused every frame. */
-let bg: { canvas: HTMLCanvasElement; scale: number } | null = null;
+/** Each season repaints the plate: grass, foliage and the wildflowers in it. */
+const SEASON_PAL = [
+  { grass: '#d9d3a4', ink: '#7d8f5a', leaves: ['#6f8350', '#5f7446'], flowers: ['#e9a6a0', '#fbf6ea'] },
+  { grass: '#d3d394', ink: '#6c8547', leaves: ['#5d7a3e', '#4f6a36'], flowers: ['#f1c84b', '#d36b4a'] },
+  { grass: '#dcc896', ink: '#9a7f4a', leaves: ['#c0702e', '#a4542a', '#b88a35'], flowers: ['#c08a2e'] },
+  { grass: '#e9e5da', ink: '#a8ab9a', leaves: ['#7f8c7c', '#6d7a6c'], flowers: [] as string[] },
+];
+
+/** The background is static, so it is painted once per render scale and season and reused. */
+let bg: { canvas: HTMLCanvasElement; scale: number; season: number } | null = null;
 
 function line(ctx: CanvasRenderingContext2D, x1: number, y1: number, x2: number, y2: number) {
   ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
@@ -46,7 +54,8 @@ function hatch(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h
   ctx.restore();
 }
 
-function buildBackground(scale: number): HTMLCanvasElement {
+function buildBackground(scale: number, season: number): HTMLCanvasElement {
+  const pal = SEASON_PAL[season];
   const c = document.createElement('canvas');
   c.width = CW * scale; c.height = CH * scale;
   const ctx = c.getContext('2d')!;
@@ -57,11 +66,21 @@ function buildBackground(scale: number): HTMLCanvasElement {
     const t = MAP[y * W + x];
     const px = x * TILE, py = y * TILE;
     if (t === 'grass' || t === 'tree' || t === 'house' || t === 'door') {
-      ctx.fillStyle = C.grass; ctx.fillRect(px, py, TILE, TILE);
-      ctx.strokeStyle = C.grassInk; ctx.lineWidth = 1;
+      ctx.fillStyle = pal.grass; ctx.fillRect(px, py, TILE, TILE);
+      ctx.strokeStyle = pal.ink; ctx.lineWidth = 1;
       for (let k = 0; k < 4; k++) {
         const gx = px + 4 + hash(x, y, k) * 30, gy = py + 8 + hash(x, y, k + 9) * 28;
         line(ctx, gx, gy, gx - 2, gy - 5); line(ctx, gx, gy, gx + 2, gy - 6);
+      }
+      // a few wildflowers, never on the tiles the trees stand on
+      if (t === 'grass' && pal.flowers.length && hash(x, y, 40) < 0.22) {
+        const fx = px + 8 + hash(x, y, 41) * 24, fy = py + 8 + hash(x, y, 42) * 24;
+        ctx.fillStyle = pal.flowers[Math.floor(hash(x, y, 43) * pal.flowers.length)];
+        for (let k = 0; k < 5; k++) {
+          const a = (k / 5) * Math.PI * 2;
+          ctx.beginPath(); ctx.arc(fx + Math.cos(a) * 2, fy + Math.sin(a) * 2, 1.6, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.fillStyle = C.ochre; ctx.beginPath(); ctx.arc(fx, fy, 1.1, 0, Math.PI * 2); ctx.fill();
       }
     } else if (t === 'path' || t === 'bin' || t === 'compost' || t === 'well') {
       ctx.fillStyle = C.path; ctx.fillRect(px, py, TILE, TILE);
@@ -75,6 +94,14 @@ function buildBackground(scale: number): HTMLCanvasElement {
       ctx.fillStyle = C.fieldGround; ctx.fillRect(px, py, TILE, TILE);
       ctx.fillStyle = C.inkSoft;
       for (let k = 0; k < 5; k++) ctx.fillRect(px + hash(x, y, k) * 38, py + hash(x, y, k + 7) * 38, 1.5, 1.5);
+      // faint old furrows and the odd pebble
+      ctx.strokeStyle = 'rgba(110,84,52,0.18)'; ctx.lineWidth = 1;
+      for (let k = 0; k < 3; k++) line(ctx, px + 2, py + 8 + k * 13 + hash(x, y, k + 20) * 3, px + TILE - 2, py + 8 + k * 13 + hash(x, y, k + 21) * 3);
+      if (hash(x, y, 30) < 0.3) {
+        ctx.fillStyle = '#b9a67c'; ctx.strokeStyle = 'rgba(43,33,24,0.5)';
+        ctx.beginPath(); ctx.ellipse(px + 6 + hash(x, y, 31) * 28, py + 6 + hash(x, y, 32) * 28, 2.6, 1.8, 0, 0, Math.PI * 2);
+        ctx.fill(); ctx.stroke();
+      }
     } else if (t === 'pond') {
       ctx.fillStyle = C.pond; ctx.fillRect(px, py, TILE, TILE);
     }
@@ -96,7 +123,7 @@ function buildBackground(scale: number): HTMLCanvasElement {
   drawHouse(ctx);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const t = MAP[y * W + x];
-    if (t === 'tree') drawTree(ctx, x * TILE, y * TILE, hash(x, y, 3));
+    if (t === 'tree') drawTree(ctx, x * TILE, y * TILE, hash(x, y, 3), pal.leaves, season === 3);
     if (t === 'bin') drawBin(ctx, x * TILE, y * TILE);
     if (t === 'compost') drawCompost(ctx, x * TILE, y * TILE);
     if (t === 'well') drawWell(ctx, x * TILE, y * TILE);
@@ -104,10 +131,12 @@ function buildBackground(scale: number): HTMLCanvasElement {
   return c;
 }
 
-function drawTree(ctx: CanvasRenderingContext2D, px: number, py: number, r: number) {
+function drawTree(ctx: CanvasRenderingContext2D, px: number, py: number, r: number, leaves: string[], snow: boolean) {
   const cx = px + TILE / 2, cy = py + TILE / 2 - 2;
+  ctx.fillStyle = 'rgba(52,40,28,0.18)';
+  ctx.beginPath(); ctx.ellipse(cx + 3, cy + 17, 14, 4, 0, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = C.ink; ctx.fillRect(cx - 2, cy + 6, 4, 12);
-  ctx.fillStyle = r > 0.5 ? '#6f8350' : '#5f7446';
+  ctx.fillStyle = leaves[Math.floor(r * leaves.length)];
   ctx.beginPath();
   ctx.arc(cx - 6, cy + 2, 10, 0, Math.PI * 2);
   ctx.arc(cx + 6, cy + 1, 11, 0, Math.PI * 2);
@@ -115,6 +144,11 @@ function drawTree(ctx: CanvasRenderingContext2D, px: number, py: number, r: numb
   ctx.fill();
   ctx.strokeStyle = C.ink; ctx.lineWidth = 1.5; ctx.stroke();
   hatch(ctx, cx - 4, cy - 2, 18, 14, 4, 'rgba(43,33,24,0.45)');
+  if (snow) {
+    ctx.fillStyle = '#fbf6ea'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.ellipse(cx, cy - 14, 8, 3.5, 0, Math.PI, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(cx + 8, cy - 7, 5, 2.5, 0, Math.PI, Math.PI * 2); ctx.fill(); ctx.stroke();
+  }
 }
 
 function drawHouse(ctx: CanvasRenderingContext2D) {
@@ -603,11 +637,12 @@ export interface View {
  * high-density screen.
  */
 export function draw(ctx: CanvasRenderingContext2D, g: Game, view: View, t: number, scale = 1) {
-  if (!bg || bg.scale !== scale) bg = { canvas: buildBackground(scale), scale };
+  const season = (g.season - 1) % 4;
+  if (!bg || bg.scale !== scale || bg.season !== season) bg = { canvas: buildBackground(scale, season), scale, season };
   ctx.setTransform(scale, 0, 0, scale, 0, 0);
   ctx.drawImage(bg.canvas, 0, 0, CW, CH);
   const amb: Ambience = {
-    t, season: ((g.season - 1) % 4) as Season, day: g.minutes / dayLength(g), calm: !!view.calm,
+    t, season: season as Season, day: g.minutes / dayLength(g), calm: !!view.calm,
     w: CW, h: CH, rainAt: view.rainAt, dawnAt: view.dawnAt,
   };
   drawWorld(ctx, amb);
