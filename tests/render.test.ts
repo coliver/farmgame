@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { CROPS, type CropId, type Edition } from '../src/data';
 import { FIELD, dayLength, newRun, plotAt, type Dir } from '../src/game';
-import { ACT_MS, CH, CW, TILE, actFor, draw, type ActKind, type View } from '../src/render';
+import { DEFAULT_LOOK, PARTS, PART_ORDER, type Look } from '../src/farmer';
+import { ACT_MS, CH, CW, PORTRAIT_H, PORTRAIT_W, TILE, actFor, draw, drawPortrait, type ActKind, type View } from '../src/render';
 import { stubCanvas } from './dom';
 
 let calls: string[];
@@ -112,6 +113,41 @@ describe('motion', () => {
     const before3 = arcs();
     draw(ctx(), g, { ...view(), act: { kind: 'till', at: 0, x: FIELD.x0, y: FIELD.y0 } }, 300);
     expect(arcs() - before3).toBeGreaterThan(calmTill);
+  });
+});
+
+describe("the farmer's looks", () => {
+  it('draws every option of every part, in every facing, walking and working', () => {
+    const g = newRun(7);
+    g.phase = 'farm';
+    const x = FIELD.x0, y = FIELD.y0;
+    for (const part of PART_ORDER) for (const o of PARTS[part].options) {
+      const look: Look = { ...DEFAULT_LOOK, [part]: o.id };
+      // each hair style under every hat, so a bare head shows it whole
+      const hats = part === 'hairStyle' ? PARTS.hat.options.map(h => h.id) : [look.hat];
+      for (const hat of hats) for (const facing of ['up', 'down', 'left', 'right'] as Dir[]) {
+        g.player.facing = facing;
+        draw(ctx(), g, { ...view(1000), look: { ...look, hat } }, 1050);
+        draw(ctx(), g, { ...view(), look: { ...look, hat }, act: { kind: 'water', at: 0, x, y } }, 200);
+      }
+    }
+    expect(calls).toContain('roundRect');
+  });
+
+  it('paints the portrait at any multiple of its size, standing still when calm', () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = PORTRAIT_W * 4; canvas.height = PORTRAIT_H * 4;
+    const before = calls.length;
+    drawPortrait(canvas, { ...DEFAULT_LOOK, hairStyle: 'braid', hat: 'kerchief' }, 1234, false);
+    drawPortrait(canvas, DEFAULT_LOOK, 1234, true);
+    expect(calls.length - before).toBeGreaterThan(100);
+    expect(calls).toContain('clearRect');
+  });
+
+  it('skips the portrait without a canvas context', () => {
+    const canvas = document.createElement('canvas');
+    vi.spyOn(canvas, 'getContext').mockReturnValue(null);
+    expect(() => drawPortrait(canvas, DEFAULT_LOOK, 0, false)).not.toThrow();
   });
 });
 

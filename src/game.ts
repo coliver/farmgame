@@ -43,7 +43,7 @@ export interface Plot { tilled: boolean; richness: 0 | 1 | 2; watered: boolean; 
 export interface PlacedFixture { id: FixtureId; x: number; y: number }
 
 export type Phase = 'intro' | 'farm' | 'shop' | 'victory' | 'gameover';
-export type Modal = null | 'ship' | 'compost' | 'sleep' | 'help' | 'pouch' | 'restart';
+export type Modal = null | 'ship' | 'compost' | 'sleep' | 'help' | 'pouch' | 'restart' | 'farmer';
 export type Dir = 'up' | 'down' | 'left' | 'right';
 
 export interface ShopItem { kind: 'charm' | 'fixture' | 'pack'; id: string; cost: number; sold: boolean }

@@ -1,11 +1,12 @@
 import './style.css';
-import { play, toggleMuted } from './audio';
+import { ambience, play, toggleMusic, toggleMuted } from './audio';
 import {
   buy, choosePack, compostProduce, compostSeed, continueFromVictory, fertilise, interact,
   leaveShop, move, newRun, placeFixture, reroll, say, selectSeed, sellCharm, ship, skipPack,
-  facingTile, plotAt, sleep, toggleShip, untill, useForecast, walkable, type Dir, type Game,
+  dayLength, facingTile, plotAt, tileAt, sleep, toggleShip, untill, useForecast, walkable, type Dir, type Game,
 } from './game';
-import { CH, CW, actFor, draw, type View } from './render';
+import { CH, CW, actFor, draw, drawPortrait, type View } from './render';
+import { look, randomLook, replaceLook, setLook, type Part } from './farmer';
 import { loadGame, saveGame } from './save';
 import { setSortMode, type SortMode } from './sort';
 import { CROPS } from './data';
@@ -33,9 +34,23 @@ const view: View = { px: 0, py: 0, fromX: g.player.x, fromY: g.player.y, movedAt
 
 /** Every change to the run passes through here, so this is also where it is saved. */
 function refresh() {
-  for (const c of g.cues.splice(0)) play(c);
+  for (const c of g.cues.splice(0)) {
+    if (c === 'rain') view.rainAt = performance.now();
+    if (c === 'newDay') view.dawnAt = performance.now();
+    if (c === 'crows') view.crowsAt = performance.now();
+    if (c === 'victory') celebrate();
+    play(c, c === 'step' ? footing() : 1);
+  }
   renderAll(g);
   saveGame(g);
+}
+
+/** Footsteps crunch higher on the gravel path, and fall dull on turned soil. */
+function footing() {
+  const t = tileAt(g.player.x, g.player.y);
+  if (t === 'path') return 1.35;
+  if (t === 'field') return plotAt(g, g.player.x, g.player.y)?.tilled ? 0.75 : 0.9;
+  return 1;
 }
 
 function begin() {
@@ -44,10 +59,15 @@ function begin() {
   play('open');
 }
 
-function openPanel(modal: 'help' | 'pouch' | 'restart') {
+function openPanel(modal: 'help' | 'pouch' | 'restart' | 'farmer') {
   g.modal = modal;
   setDrawer(false);
   play('open');
+}
+
+/** The farmer panel opens from the title page or the farm, never over the Cart or an end screen. */
+function openFarmer() {
+  if (g.phase === 'intro' ? !g.modal : farming()) openPanel('farmer');
 }
 
 function closePanel() {
@@ -60,6 +80,11 @@ function mute() {
   const off = toggleMuted();
   say(g, off ? 'Sound off.' : 'Sound on.');
   play('select'); // silent when muting
+}
+
+function music() {
+  say(g, toggleMusic() ? 'Music on.' : 'Music off.');
+  play('select');
 }
 
 function after(fn: () => void) {
@@ -134,7 +159,12 @@ function tryForecast(slot: number) {
     }
   }
   armFrost(null);
+  const id = g.forecasts[slot], before = g.forecasts.length;
   useForecast(g, slot);
+  if (id && id !== 'rain' && g.forecasts.length < before) {
+    view.weather = { id, at: performance.now() };
+    play(id);
+  }
 }
 
 /** A charm sells on its second press, so one stray click or key cannot throw it away. */
@@ -175,8 +205,20 @@ window.addEventListener('keydown', e => {
     else if (g.phase === 'shop' && armedSell() >= 0) { armSell(-1); refresh(); }
     return;
   }
+  if (e.code === 'KeyN') {
+    if (!e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) { music(); refresh(); }
+    return;
+  }
   if (e.code === 'KeyM') {
     if (!e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) { mute(); refresh(); }
+    return;
+  }
+  if (g.modal === 'farmer') {
+    if (confirmKey) { closePanel(); refresh(); }
+    return;
+  }
+  if (e.code === 'KeyC' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && (g.phase === 'intro' || farming())) {
+    openFarmer(); refresh();
     return;
   }
   if (confirmKey) {
@@ -262,7 +304,7 @@ coarse?.addEventListener?.('change', useTouch);
 function scoreSound(run: Game, res: ScoreResult, step: number) {
   if (step > res.lines.length) {
     play(res.total > 0 ? 'total' : 'deny');
-    if (run.weekCleared) play('quotaMet');
+    if (run.weekCleared) { play('quotaMet'); celebrate(); }
     return;
   }
   const line = res.lines[step - 1], prev = res.lines[step - 2];
@@ -308,8 +350,12 @@ document.addEventListener('click', e => {
     case 'help': openPanel('help'); break;
     case 'pouch': openPanel('pouch'); break;
     case 'mute': mute(); break;
+    case 'music': music(); break;
     case 'sort': setSortMode(el.dataset.sort as SortMode); play('select'); break;
     case 'restart': openPanel('restart'); break;
+    case 'farmer': openFarmer(); break;
+    case 'look': if (setLook(el.dataset.part as Part, el.dataset.v ?? '')) play('select'); break;
+    case 'randomLook': replaceLook(randomLook()); play('reroll'); break;
     case 'buy': { const err = buy(g, i); if (err) flash(err); break; }
     case 'choose': { const err = choosePack(g, i); if (err) flash(err); break; }
     case 'skip': skipPack(g); play('close'); break;
@@ -327,6 +373,22 @@ function startNewRun() {
   view.fromX = g.player.x; view.fromY = g.player.y; view.act = null;
 }
 
+/** The week's quota is met: a shower of leaves and petals falls across the screen. */
+function celebrate() {
+  if (calm) return;
+  const box = document.createElement('div');
+  box.className = 'confetti';
+  const colors = ['#c08a2e', '#9c3b2a', '#7d8f5a', '#e9a6a0', '#ffd36b', '#34466b'];
+  for (let i = 0; i < 36; i++) {
+    const leaf = document.createElement('i');
+    leaf.style.cssText = `left:${Math.random() * 100}%;background:${colors[i % colors.length]};` +
+      `animation-delay:${Math.random() * 0.6}s;animation-duration:${1.6 + Math.random() * 1.2}s;--sway:${(Math.random() - 0.5) * 160}px;--spin:${(Math.random() - 0.5) * 1080}deg`;
+    box.appendChild(leaf);
+  }
+  document.body.appendChild(box);
+  setTimeout(() => box.remove(), 3200);
+}
+
 function flash(text: string) {
   const el = document.createElement('div');
   el.className = 'flash';
@@ -340,7 +402,11 @@ function flash(text: string) {
 let lastToast = 0;
 function frame(now: number) {
   if (farming() && held.length && now - lastStep >= STEP_MS) tryStep(held[0], now);
+  view.look = look();
   draw(ctx, g, view, now, SCALE);
+  const portrait = g.modal === 'farmer' ? document.getElementById('farmer-preview') as HTMLCanvasElement | null : null;
+  if (portrait) drawPortrait(portrait, view.look, now, calm);
+  ambience({ active: farming(), day: g.minutes / dayLength(g), season: (g.season - 1) % 4 });
   if (now - lastToast > 200) { renderToasts(g); lastToast = now; }
   requestAnimationFrame(frame);
 }

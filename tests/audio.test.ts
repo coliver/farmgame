@@ -10,8 +10,9 @@ function fakeAudio() {
     setValueAtTime: (v: number) => onSet?.(v),
     linearRampToValueAtTime: () => {},
     exponentialRampToValueAtTime: () => {},
+    setTargetAtTime: () => {},
   });
-  const node = () => ({ connect: () => {} });
+  const node = () => ({ connect: (n: unknown) => n });
   const source = () => ({ ...node(), start: (t: number) => log.starts.push(t), stop: () => {} });
   class Ctx {
     state = 'suspended';
@@ -23,7 +24,9 @@ function fakeAudio() {
     createGain() { const g = { ...node(), gain: param() }; log.gains.push(g.gain); return g; }
     createOscillator() { return { ...source(), type: 'sine', frequency: param(v => log.freqs.push(v)) }; }
     createBufferSource() { return { ...source(), buffer: null }; }
-    createBiquadFilter() { return { ...node(), type: '', frequency: param(v => log.freqs.push(v)) }; }
+    createBiquadFilter() { return { ...node(), type: '', Q: param(), frequency: param(v => log.freqs.push(v)) }; }
+    createDynamicsCompressor() { return { ...node(), threshold: param(), ratio: param() }; }
+    createConvolver() { return { ...node(), buffer: null }; }
     createBuffer(_: number, length: number, sampleRate: number) {
       const data = new Float32Array(length);
       return { sampleRate, getChannelData: () => data };
@@ -120,5 +123,35 @@ describe('cues', () => {
     g.money = 0;
     g.shop = [{ kind: 'fixture', id: 'sprinkler', cost: 5, sold: false }];
     expect(heard(g, () => buy(g, 0))).toEqual(['deny']);
+  });
+});
+
+describe('ambience', () => {
+  it('waits for a sound to open the context, then calls by day and falls quiet off the farm', async () => {
+    const log = fakeAudio();
+    const { ambience, play } = await import('../src/audio');
+    ambience({ active: true, day: 0.2, season: 0 });
+    expect(log.contexts).toBe(0);
+    play('select');
+    const before = log.starts.length;
+    ambience({ active: true, day: 0.2, season: 0 });
+    expect(log.starts.length).toBeGreaterThan(before + 6); // the bed, its swell, a bar of the tune and a bird
+    const after = log.starts.length;
+    ambience({ active: false, day: 0.2, season: 0 });
+    expect(log.starts.length).toBe(after);
+  });
+});
+
+describe('music', () => {
+  it('can be switched off on its own, and remembers', async () => {
+    const log = fakeAudio();
+    const audio = await import('../src/audio');
+    audio.play('select');
+    expect(audio.toggleMusic()).toBe(false);
+    const before = log.starts.length;
+    audio.ambience({ active: true, day: 0.5, season: 3 }); // winter: no birds, so only music could sound
+    expect(log.starts.length - before).toBeLessThanOrEqual(2); // just the wind bed and its swell
+    vi.resetModules();
+    expect((await import('../src/audio')).isMusicOn()).toBe(false);
   });
 });

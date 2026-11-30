@@ -2,7 +2,7 @@
 import type { Cue } from './game';
 
 /** Cues raised by the rules, plus sounds that belong to the interface and the score count. */
-export type Sound = Cue | 'close' | 'chip' | 'mult' | 'total' | 'quotaMet';
+export type Sound = Cue | 'close' | 'chip' | 'mult' | 'total' | 'quotaMet' | 'heatwave' | 'lightning' | 'twinMoon' | 'hardFrost' | 'longDay';
 
 export interface Voice {
   wave: OscillatorType | 'noise';
@@ -11,29 +11,40 @@ export interface Voice {
   at: number;        // start delay, seconds
   dur: number;
   gain: number;
+  q?: number;        // noise only: band-pass sharpness (default 1)
+  attack?: number;   // seconds to full gain (default 8 ms)
 }
 
 const tone = (wave: OscillatorType, freq: number, dur: number, gain: number, at = 0, to?: number): Voice =>
   ({ wave, freq, to, at, dur, gain });
-const noise = (freq: number, dur: number, gain: number, at = 0, to?: number): Voice =>
-  ({ wave: 'noise', freq, to, at, dur, gain });
+const noise = (freq: number, dur: number, gain: number, at = 0, to?: number, q?: number): Voice =>
+  ({ wave: 'noise', freq, to, at, dur, gain, q });
+/** Little bubbles rising through water: quick upward sine blips. */
+const bubbles = (n: number, at: number, span: number, gain: number) =>
+  Array.from({ length: n }, (_, i) => tone('sine', 520 + ((i * 337) % 400), 0.045, gain, at + (span * ((i * 0.618) % 1)), 1300 + ((i * 211) % 500)));
 const run = (freqs: number[], gap: number, dur: number, gain: number, at = 0, wave: OscillatorType = 'triangle') =>
   freqs.map((f, i) => tone(wave, f, dur, gain, at + i * gap));
 
 export const SOUNDS: Record<Sound, Voice[]> = {
   // farm
-  step: [noise(380, 0.06, 0.5)],
-  till: [noise(600, 0.14, 0.6, 0, 200), tone('sine', 110, 0.12, 0.3, 0, 60)],
+  step: [noise(420, 0.05, 0.4, 0, 260, 0.8), tone('sine', 95, 0.05, 0.18, 0, 70)],
+  till: [noise(700, 0.05, 0.35, 0, 400, 2), noise(500, 0.16, 0.6, 0.03, 180), tone('sine', 120, 0.12, 0.35, 0.02, 55)],
   untill: [noise(250, 0.18, 0.55, 0, 700), tone('sine', 70, 0.14, 0.25, 0, 120)],
-  plant: [tone('sine', 330, 0.1, 0.3, 0, 220), noise(900, 0.05, 0.15)],
-  water: [noise(1800, 0.28, 0.3, 0, 700), tone('sine', 900, 0.07, 0.12, 0.05, 500), tone('sine', 1100, 0.07, 0.1, 0.14, 650)],
-  refill: [tone('sine', 300, 0.35, 0.2, 0, 700), noise(600, 0.35, 0.25, 0, 1400)],
-  harvest: [noise(1400, 0.05, 0.25), ...run([523, 784], 0.06, 0.14, 0.28)],
+  plant: [noise(700, 0.06, 0.25, 0, 300), tone('sine', 300, 0.09, 0.3, 0.04, 180), tone('triangle', 880, 0.05, 0.06, 0.09)],
+  water: [noise(1400, 0.4, 0.4, 0.04, 900, 0.7), ...bubbles(6, 0.08, 0.32, 0.11)],
+  refill: [tone('sine', 260, 0.4, 0.16, 0, 760), noise(500, 0.4, 0.22, 0, 1500, 1.5), ...bubbles(4, 0.15, 0.25, 0.05)],
+  harvest: [noise(900, 0.04, 0.3, 0, 300), tone('sine', 280, 0.06, 0.3, 0, 720), ...run([659, 988], 0.06, 0.22, 0.2, 0.05), tone('sine', 1976, 0.25, 0.05, 0.11)],
   fertilise: [noise(300, 0.2, 0.4, 0, 900), tone('triangle', 220, 0.2, 0.18, 0, 330)],
   place: [tone('square', 160, 0.1, 0.18, 0, 90), noise(1200, 0.04, 0.3)],
   compost: [noise(250, 0.25, 0.55, 0, 120), tone('sine', 90, 0.2, 0.3, 0, 60)],
   forecast: run([659, 880, 1175, 1319], 0.05, 0.2, 0.15, 0, 'sine'),
-  rain: [noise(2500, 0.8, 0.3, 0, 1500), tone('sine', 1300, 0.06, 0.08, 0.15, 800), tone('sine', 1000, 0.06, 0.08, 0.4, 600)],
+  rain: [noise(3000, 1.8, 0.45, 0, 1800, 0.5), noise(700, 1.6, 0.18, 0.1, 500, 0.6), ...[0.2, 0.45, 0.6, 0.9, 1.1, 1.35].map((at, i) => tone('sine', 1500 - i * 90, 0.04, 0.06, at, 700))],
+  // each forecast's weather, layered over the forecast chime
+  heatwave: [{ ...tone('sawtooth', 55, 1.4, 0.05, 0.05, 70), attack: 0.5 }, { ...noise(300, 1.4, 0.35, 0.05, 500, 0.7), attack: 0.5 }],
+  lightning: [noise(2500, 0.12, 0.6, 0, 600), noise(120, 1.6, 0.9, 0.18, 50, 0.8), tone('sine', 48, 1.2, 0.3, 0.2, 35)],
+  twinMoon: [261.6, 392, 523.3, 784].map((f, i) => ({ ...tone('sine', f, 1.5, 0.06, i * 0.12), attack: 0.3 })),
+  hardFrost: [2637, 3136, 2349, 3520, 2794].map((f, i) => tone('sine', f, 0.35, 0.1, 0.08 + i * 0.09)),
+  longDay: [...run([392, 494, 587, 784, 988], 0.09, 0.6, 0.1, 0.05, 'sine'), { ...tone('triangle', 196, 1.3, 0.06), attack: 0.4 }],
   // interface
   select: [tone('triangle', 660, 0.05, 0.18)],
   deselect: [tone('triangle', 440, 0.05, 0.15)],
@@ -41,13 +52,13 @@ export const SOUNDS: Record<Sound, Voice[]> = {
   close: run([523, 392], 0.05, 0.08, 0.14),
   deny: [tone('square', 170, 0.09, 0.14), tone('square', 130, 0.14, 0.14, 0.09)],
   // days and weeks
-  newDay: run([392, 523, 659, 784], 0.1, 0.35, 0.18, 0.15),
-  crows: [tone('sawtooth', 700, 0.16, 0.12, 0.7, 420), tone('sawtooth', 660, 0.2, 0.12, 0.92, 380)],
+  newDay: [...run([392, 523, 659, 784], 0.1, 0.5, 0.14, 0.15, 'sine'), tone('triangle', 1568, 0.6, 0.04, 0.5)],
+  crows: [0.7, 0.95, 1.4].flatMap((at, i) => [noise(1300 - i * 80, 0.18, 0.9, at, 700, 4), tone('sawtooth', 560 - i * 30, 0.18, 0.1, at, 380)]),
   cart: run([523, 659, 523, 784], 0.12, 0.25, 0.18),
   victory: run([392, 523, 659, 784, 659, 1047], 0.15, 0.5, 0.22),
   gameOver: run([392, 330, 262, 196], 0.22, 0.5, 0.25, 0, 'sine'),
   // the cart
-  coin: [tone('square', 988, 0.07, 0.1), tone('square', 1319, 0.18, 0.1, 0.07)],
+  coin: [tone('square', 988, 0.07, 0.12), tone('square', 1319, 0.22, 0.12, 0.07), tone('sine', 2637, 0.2, 0.05, 0.07)],
   pack: [noise(3000, 0.15, 0.35, 0, 800), ...run([587, 784, 988], 0.06, 0.2, 0.16, 0.1)],
   choose: run([523, 784, 1047], 0.06, 0.22, 0.2),
   reroll: [0, 0.07, 0.14].map(at => noise(2200, 0.05, 0.35, at, 1200)),
@@ -74,6 +85,16 @@ export function toggleMuted() {
   return muted;
 }
 
+const MUSIC_KEY = 'yield.music';
+let musicOn = (() => { try { return localStorage.getItem(MUSIC_KEY) !== '0'; } catch { return true; } })();
+export const isMusicOn = () => musicOn;
+/** The tune can be switched off on its own; the farm's birds and wind carry on. */
+export function toggleMusic() {
+  musicOn = !musicOn;
+  try { localStorage.setItem(MUSIC_KEY, musicOn ? '1' : '0'); } catch { /* lasts until reload */ }
+  return musicOn;
+}
+
 // ---------------------------------------------------------------- synthesis
 
 const VOLUME = 0.6;
@@ -95,7 +116,7 @@ export function schedule(ctx: BaseAudioContext, out: AudioNode, v: Voice, t0: nu
   const start = t0 + v.at, end = start + v.dur;
   const env = ctx.createGain();
   env.gain.setValueAtTime(0.0001, start);
-  env.gain.linearRampToValueAtTime(v.gain, start + 0.008);
+  env.gain.linearRampToValueAtTime(v.gain, start + (v.attack ?? 0.008));
   env.gain.exponentialRampToValueAtTime(0.0001, end);
   env.connect(out);
 
@@ -104,8 +125,10 @@ export function schedule(ctx: BaseAudioContext, out: AudioNode, v: Voice, t0: nu
   if (v.wave === 'noise') {
     const src = ctx.createBufferSource();
     src.buffer = noiseBuffer(ctx);
+    src.loop = true; // long noise voices outlast the one-second buffer
     const band = ctx.createBiquadFilter();
     band.type = 'bandpass';
+    if (v.q) band.Q.value = v.q;
     src.connect(band);
     band.connect(env);
     source = src; freq = band.frequency;
@@ -126,13 +149,131 @@ export function schedule(ctx: BaseAudioContext, out: AudioNode, v: Voice, t0: nu
  * browsers require. Does nothing when muted or where Web Audio is unavailable.
  */
 export function play(sound: Sound, pitch = 1) {
-  if (muted || typeof AudioContext === 'undefined') return;
+  const ctx = context();
+  if (!ctx) return;
+  // Repeated handwork never sounds exactly the same twice.
+  if (VARY.has(sound)) pitch *= 1 + (Math.random() - 0.5) * 0.09;
+  for (const v of SOUNDS[sound]) schedule(ctx, master!, v, ctx.currentTime, pitch);
+}
+
+const VARY: ReadonlySet<Sound> = new Set(['step', 'till', 'untill', 'plant', 'water', 'harvest', 'compost', 'fertilise', 'place', 'refill']);
+
+/** A small room: a decaying noise impulse, so the synth sits somewhere rather than in a void. */
+function room(ctx: AudioContext) {
+  const len = Math.floor(ctx.sampleRate * 1.1);
+  const ir = ctx.createBuffer(2, len, ctx.sampleRate);
+  for (let ch = 0; ch < 2; ch++) {
+    const d = ir.getChannelData(ch);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 3;
+  }
+  const verb = ctx.createConvolver();
+  verb.buffer = ir;
+  return verb;
+}
+
+/** The shared context, made on first use: master → soft low-pass → glue compressor, with a reverb send. */
+function context(): AudioContext | null {
+  if (muted || typeof AudioContext === 'undefined') return null;
   if (!ac) {
     ac = new AudioContext();
     master = ac.createGain();
     master.gain.value = VOLUME;
-    master.connect(ac.destination);
+    const tone = ac.createBiquadFilter();
+    tone.type = 'lowpass'; tone.frequency.value = 7000;
+    const glue = ac.createDynamicsCompressor();
+    glue.threshold.value = -16; glue.ratio.value = 3;
+    const wet = ac.createGain();
+    wet.gain.value = 0.16;
+    master.connect(tone); tone.connect(glue); glue.connect(ac.destination);
+    tone.connect(wet); wet.connect(room(ac)).connect(glue);
   }
   if (ac.state === 'suspended') void ac.resume();
-  for (const v of SOUNDS[sound]) schedule(ac, master!, v, ac.currentTime, pitch);
+  return ac;
+}
+
+// ---------------------------------------------------------------- the farm's own sound
+
+/** What the ambience needs to know each frame: whether the farm is on screen, the hour, the season. */
+export interface Scene { active: boolean; day: number; season: number }
+
+let bed: { gain: GainNode; level: number } | null = null;
+let nextCall = 0;
+
+// A slow folk tune that makes itself up as it goes: a chord each bar, a bass note, and a few plucked
+// notes walking the D-dorian scale. Sparse by day, sparser at dusk, silent off the farm.
+const BAR = 2.6;
+const SCALE = [146.8, 164.8, 174.6, 196, 220, 246.9, 261.6, 293.7, 329.6, 349.2, 392, 440];
+const CHORDS = [[0, 2, 4], [3, 5, 7], [4, 6, 8], [1, 3, 5]]; // Dm, G, Am, Em as scale steps
+let nextBar = 0, bar = 0, step = 7;
+
+function musicBar(at: number, dusk: boolean): Voice[] {
+  const chord = CHORDS[[0, 1, 0, 2, 0, 1, 3, 2][bar++ % 8]];
+  const out: Voice[] = [
+    { ...tone('sine', SCALE[chord[0]] / 2, BAR * 0.95, 0.07, at), attack: 0.08 },
+    { ...tone('triangle', SCALE[chord[1]], BAR * 0.9, 0.018, at + 0.05), attack: 0.6 },
+    { ...tone('triangle', SCALE[chord[2]], BAR * 0.9, 0.015, at + 0.1), attack: 0.6 },
+  ];
+  const notes = dusk ? 1 + Math.floor(Math.random() * 2) : 2 + Math.floor(Math.random() * 3);
+  for (let i = 0; i < notes; i++) {
+    // walk toward a chord tone more often than not, so the tune sits on its harmony
+    step = Math.max(4, Math.min(SCALE.length - 1, step + Math.round((Math.random() - 0.5) * 4)));
+    if (Math.random() < 0.5) { const c = chord[Math.floor(Math.random() * 3)] + 7; if (c < SCALE.length) step = c; }
+    const t = at + (i * BAR) / notes + (i ? (Math.random() - 0.5) * 0.12 : 0);
+    out.push(tone('triangle', SCALE[step], 0.7, 0.04, t), tone('sine', SCALE[step] * 2, 0.35, 0.012, t));
+  }
+  return out;
+}
+
+/** A bird: a few quick whistled sweeps, each one different. */
+function birdCall(): Voice[] {
+  const base = 2400 + Math.random() * 1400, n = 2 + Math.floor(Math.random() * 4);
+  const out: Voice[] = [];
+  let at = 0;
+  for (let i = 0; i < n; i++) {
+    const up = Math.random() < 0.5, d = 0.04 + Math.random() * 0.06;
+    const f = base * (0.9 + Math.random() * 0.25);
+    out.push(tone('sine', f, d, 0.03 + Math.random() * 0.02, at, f * (up ? 1.35 : 0.72)));
+    at += d + 0.02 + Math.random() * 0.06;
+  }
+  return out;
+}
+
+/** A cricket: three trains of tiny pulses. */
+const cricket = (): Voice[] =>
+  [0, 0.28, 0.56].flatMap(k => [0, 0.03, 0.06, 0.09].map(j => tone('sine', 4300 + Math.random() * 300, 0.02, 0.018, k + j)));
+
+/**
+ * Called every frame. Once a sound has opened the audio context, a low wind bed breathes under the
+ * farm, birds call by day and crickets at dusk (none in winter). It all falls away off the farm.
+ */
+export function ambience(s: Scene) {
+  if (!ac || muted) return;
+  const now = ac.currentTime;
+  if (!bed) {
+    const src = ac.createBufferSource();
+    src.buffer = noiseBuffer(ac); src.loop = true;
+    const lp = ac.createBiquadFilter();
+    lp.type = 'lowpass'; lp.frequency.value = 420;
+    const gain = ac.createGain();
+    gain.gain.value = 0;
+    // a slow swell, so the wind gusts rather than hisses
+    const lfo = ac.createOscillator(), depth = ac.createGain();
+    lfo.frequency.value = 0.09; depth.gain.value = 0.02;
+    lfo.connect(depth); depth.connect(gain.gain);
+    src.connect(lp); lp.connect(gain); gain.connect(master!);
+    src.start(); lfo.start();
+    bed = { gain, level: -1 };
+  }
+  const level = !s.active ? 0 : s.season === 3 ? 0.07 : 0.04;
+  if (level !== bed.level) { bed.gain.gain.setTargetAtTime(level, now, 0.6); bed.level = level; }
+  if (s.active && musicOn && now + 0.15 >= nextBar) {
+    const at = Math.max(now + 0.05, nextBar);
+    for (const v of musicBar(at, s.day > 0.78)) schedule(ac, master!, v, 0);
+    nextBar = at + BAR;
+  } else if (!s.active || !musicOn) nextBar = 0;
+  if (!s.active || s.season === 3 || now < nextCall) return;
+  const dusk = s.day > 0.78;
+  const voices = dusk ? cricket() : birdCall();
+  for (const v of voices) schedule(ac, master!, v, now);
+  nextCall = now + (dusk ? 0.9 + Math.random() * 1.4 : 2 + Math.random() * 6);
 }

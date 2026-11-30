@@ -1,6 +1,8 @@
 // Canvas renderer: woodcut / almanac look, everything drawn procedurally.
 import { CROPS, type CropId, type Family } from './data';
+import { CHIMNEY, WINDOWS, drawAir, pondPath, drawLights, drawWorld, wind, type Ambience, type Season } from './ambient';
 import { FIELD, H, MAP, W, dayLength, facingTile, plotAt, type Cue, type Dir, type Game, type Growing } from './game';
+import { DEFAULT_LOOK, colorOf, type Look } from './farmer';
 
 export const TILE = 40;
 export const CW = W * TILE;
@@ -30,8 +32,16 @@ function hash(x: number, y: number, n = 0) {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
-/** The background is static, so it is painted once per render scale and reused every frame. */
-let bg: { canvas: HTMLCanvasElement; scale: number } | null = null;
+/** Each season repaints the plate: grass, foliage and the wildflowers in it. */
+const SEASON_PAL = [
+  { grass: '#d9d3a4', ink: '#7d8f5a', leaves: ['#6f8350', '#5f7446'], flowers: ['#e9a6a0', '#fbf6ea'] },
+  { grass: '#d3d394', ink: '#6c8547', leaves: ['#5d7a3e', '#4f6a36'], flowers: ['#f1c84b', '#d36b4a'] },
+  { grass: '#dcc896', ink: '#9a7f4a', leaves: ['#c0702e', '#a4542a', '#b88a35'], flowers: ['#c08a2e'] },
+  { grass: '#e9e5da', ink: '#a8ab9a', leaves: ['#7f8c7c', '#6d7a6c'], flowers: [] as string[] },
+];
+
+/** The background is static, so it is painted once per render scale and season and reused. */
+let bg: { canvas: HTMLCanvasElement; scale: number; season: number } | null = null;
 
 function line(ctx: CanvasRenderingContext2D, x1: number, y1: number, x2: number, y2: number) {
   ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
@@ -45,7 +55,8 @@ function hatch(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h
   ctx.restore();
 }
 
-function buildBackground(scale: number): HTMLCanvasElement {
+function buildBackground(scale: number, season: number): HTMLCanvasElement {
+  const pal = SEASON_PAL[season];
   const c = document.createElement('canvas');
   c.width = CW * scale; c.height = CH * scale;
   const ctx = c.getContext('2d')!;
@@ -55,14 +66,24 @@ function buildBackground(scale: number): HTMLCanvasElement {
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const t = MAP[y * W + x];
     const px = x * TILE, py = y * TILE;
-    if (t === 'grass' || t === 'tree' || t === 'house' || t === 'door') {
-      ctx.fillStyle = C.grass; ctx.fillRect(px, py, TILE, TILE);
-      ctx.strokeStyle = C.grassInk; ctx.lineWidth = 1;
+    if (t === 'grass' || t === 'tree' || t === 'house' || t === 'door' || t === 'pond' || t === 'bin' || t === 'compost' || t === 'well') {
+      ctx.fillStyle = pal.grass; ctx.fillRect(px, py, TILE, TILE);
+      ctx.strokeStyle = pal.ink; ctx.lineWidth = 1;
       for (let k = 0; k < 4; k++) {
         const gx = px + 4 + hash(x, y, k) * 30, gy = py + 8 + hash(x, y, k + 9) * 28;
         line(ctx, gx, gy, gx - 2, gy - 5); line(ctx, gx, gy, gx + 2, gy - 6);
       }
-    } else if (t === 'path' || t === 'bin' || t === 'compost' || t === 'well') {
+      // a few wildflowers, never on the tiles the trees stand on
+      if (t === 'grass' && pal.flowers.length && hash(x, y, 40) < 0.22) {
+        const fx = px + 8 + hash(x, y, 41) * 24, fy = py + 8 + hash(x, y, 42) * 24;
+        ctx.fillStyle = pal.flowers[Math.floor(hash(x, y, 43) * pal.flowers.length)];
+        for (let k = 0; k < 5; k++) {
+          const a = (k / 5) * Math.PI * 2;
+          ctx.beginPath(); ctx.arc(fx + Math.cos(a) * 2, fy + Math.sin(a) * 2, 1.6, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.fillStyle = C.ochre; ctx.beginPath(); ctx.arc(fx, fy, 1.1, 0, Math.PI * 2); ctx.fill();
+      }
+    } else if (t === 'path') {
       ctx.fillStyle = C.path; ctx.fillRect(px, py, TILE, TILE);
       ctx.fillStyle = C.inkSoft;
       for (let k = 0; k < 3; k++) {
@@ -74,8 +95,33 @@ function buildBackground(scale: number): HTMLCanvasElement {
       ctx.fillStyle = C.fieldGround; ctx.fillRect(px, py, TILE, TILE);
       ctx.fillStyle = C.inkSoft;
       for (let k = 0; k < 5; k++) ctx.fillRect(px + hash(x, y, k) * 38, py + hash(x, y, k + 7) * 38, 1.5, 1.5);
-    } else if (t === 'pond') {
-      ctx.fillStyle = C.pond; ctx.fillRect(px, py, TILE, TILE);
+      // faint old furrows and the odd pebble
+      ctx.strokeStyle = 'rgba(110,84,52,0.18)'; ctx.lineWidth = 1;
+      for (let k = 0; k < 3; k++) line(ctx, px + 2, py + 8 + k * 13 + hash(x, y, k + 20) * 3, px + TILE - 2, py + 8 + k * 13 + hash(x, y, k + 21) * 3);
+      if (hash(x, y, 30) < 0.3) {
+        ctx.fillStyle = '#b9a67c'; ctx.strokeStyle = 'rgba(43,33,24,0.5)';
+        ctx.beginPath(); ctx.ellipse(px + 6 + hash(x, y, 31) * 28, py + 6 + hash(x, y, 32) * 28, 2.6, 1.8, 0, 0, Math.PI * 2);
+        ctx.fill(); ctx.stroke();
+      }
+    }
+  }
+
+  // the lane: worn wheel ruts, and grass nibbling at its edges so it reads as trodden, not ruled
+  const ly0 = 4 * TILE, ly1 = 5 * TILE;
+  ctx.strokeStyle = 'rgba(140,110,70,0.3)'; ctx.lineWidth = 2;
+  for (const ry of [ly0 + 14, ly0 + 27]) {
+    ctx.beginPath(); ctx.moveTo(TILE, ry);
+    for (let x = TILE; x <= (W - 1) * TILE; x += 20) ctx.lineTo(x, ry + (hash(x, ry, 70) - 0.5) * 2);
+    ctx.stroke();
+  }
+  ctx.fillStyle = pal.grass; ctx.strokeStyle = pal.ink; ctx.lineWidth = 1;
+  for (const [edge, dir] of [[ly0, 1], [ly1, -1]] as const) {
+    ctx.beginPath(); ctx.moveTo(TILE, edge);
+    for (let x = TILE; x <= (W - 1) * TILE; x += 8) ctx.lineTo(x, edge + dir * (1 + hash(x, edge, 71) * 4));
+    ctx.lineTo((W - 1) * TILE, edge); ctx.closePath(); ctx.fill();
+    for (let x = TILE + 6; x < (W - 1) * TILE; x += 11 + hash(x, edge, 72) * 14) {
+      const gy = edge + dir * 3;
+      line(ctx, x, gy, x - 2, gy - dir * 4); line(ctx, x, gy, x + 2, gy - dir * 5);
     }
   }
 
@@ -85,20 +131,11 @@ function buildBackground(scale: number): HTMLCanvasElement {
   ctx.strokeStyle = C.ink; ctx.lineWidth = 2; ctx.strokeRect(fx - 3, fy - 3, fw + 6, fh + 6);
   ctx.lineWidth = 1; ctx.strokeRect(fx - 7, fy - 7, fw + 14, fh + 14);
 
-  // pond waves
-  ctx.strokeStyle = 'rgba(239,227,200,0.7)'; ctx.lineWidth = 1.2;
-  for (let i = 0; i < 6; i++) {
-    const wx = 14 * TILE + 10 + (i % 3) * 52, wy = TILE + 14 + Math.floor(i / 3) * 36;
-    ctx.beginPath(); ctx.moveTo(wx, wy);
-    ctx.quadraticCurveTo(wx + 6, wy - 5, wx + 12, wy); ctx.quadraticCurveTo(wx + 18, wy + 5, wx + 24, wy);
-    ctx.stroke();
-  }
-  ctx.strokeStyle = C.ink; ctx.lineWidth = 2; ctx.strokeRect(14 * TILE, TILE, 4 * TILE, 2 * TILE);
-
-  drawHouse(ctx);
+  drawPondBed(ctx, season);
+  drawHouse(ctx, season);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const t = MAP[y * W + x];
-    if (t === 'tree') drawTree(ctx, x * TILE, y * TILE, hash(x, y, 3));
+    if (t === 'tree') drawTree(ctx, x * TILE, y * TILE, x, y, pal.leaves, season);
     if (t === 'bin') drawBin(ctx, x * TILE, y * TILE);
     if (t === 'compost') drawCompost(ctx, x * TILE, y * TILE);
     if (t === 'well') drawWell(ctx, x * TILE, y * TILE);
@@ -106,74 +143,361 @@ function buildBackground(scale: number): HTMLCanvasElement {
   return c;
 }
 
-function drawTree(ctx: CanvasRenderingContext2D, px: number, py: number, r: number) {
-  const cx = px + TILE / 2, cy = py + TILE / 2 - 2;
-  ctx.fillStyle = C.ink; ctx.fillRect(cx - 2, cy + 6, 4, 12);
-  ctx.fillStyle = r > 0.5 ? '#6f8350' : '#5f7446';
+/** Circles as one path, for a canopy that fills and clips as a single shape. */
+function blobPath(ctx: CanvasRenderingContext2D, blobs: number[][], grow = 0) {
   ctx.beginPath();
-  ctx.arc(cx - 6, cy + 2, 10, 0, Math.PI * 2);
-  ctx.arc(cx + 6, cy + 1, 11, 0, Math.PI * 2);
-  ctx.arc(cx, cy - 7, 11, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = C.ink; ctx.lineWidth = 1.5; ctx.stroke();
-  hatch(ctx, cx - 4, cy - 2, 18, 14, 4, 'rgba(43,33,24,0.45)');
+  for (const [x, y, r] of blobs) { ctx.moveTo(x + r + grow, y); ctx.arc(x, y, r + grow, 0, Math.PI * 2); }
 }
 
-function drawHouse(ctx: CanvasRenderingContext2D) {
-  const x = 1 * TILE, y = 1 * TILE, w = 4 * TILE, h = 3 * TILE;
-  ctx.fillStyle = '#d8c39a'; ctx.fillRect(x + 6, y + 40, w - 12, h - 40);
-  ctx.strokeStyle = C.ink; ctx.lineWidth = 2; ctx.strokeRect(x + 6, y + 40, w - 12, h - 40);
-  // timber frame
-  ctx.lineWidth = 1.5;
-  line(ctx, x + 6, y + 70, x + w - 6, y + 70);
-  for (const dx of [40, 120]) line(ctx, x + dx, y + 40, x + dx, y + h);
-  // roof
-  ctx.fillStyle = C.madder;
-  ctx.beginPath(); ctx.moveTo(x - 2, y + 44); ctx.lineTo(x + w / 2, y + 2); ctx.lineTo(x + w + 2, y + 44); ctx.closePath();
-  ctx.fill(); ctx.lineWidth = 2; ctx.stroke();
-  ctx.save(); ctx.clip();
-  ctx.strokeStyle = 'rgba(43,33,24,0.5)'; ctx.lineWidth = 1;
-  for (let i = 0; i < 8; i++) line(ctx, x, y + 10 + i * 5, x + w, y + 10 + i * 5);
+/**
+ * A tree on its tile: a broadleaf with a lumpy, shaded crown, or now and then a pine. Size, lean and
+ * shape come from the tile, so the woods are varied but the same every visit. Broadleaves go bare
+ * in winter; pines stay green under snow.
+ */
+function drawTree(ctx: CanvasRenderingContext2D, px: number, py: number, tx: number, ty: number, leaves: string[], season: number) {
+  const s = 0.88 + hash(tx, ty, 1) * 0.3;
+  const cx = px + TILE / 2 + (hash(tx, ty, 2) - 0.5) * 6, base = py + TILE - 3;
+  const pine = hash(tx, ty, 4) < 0.28;
+  ctx.fillStyle = 'rgba(52,40,28,0.2)';
+  ctx.beginPath(); ctx.ellipse(cx + 4, base, 15 * s, 4.5 * s, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = C.ink; ctx.lineWidth = 1.3;
+
+  if (pine) {
+    ctx.fillStyle = '#5a3e28'; ctx.fillRect(cx - 2, base - 8 * s, 4, 8 * s); ctx.strokeRect(cx - 2, base - 8 * s, 4, 8 * s);
+    const green = season === 2 ? '#56704a' : '#4b6845';
+    for (let i = 0; i < 3; i++) {
+      const w = (15 - i * 4) * s, bot = base - (6 + i * 9) * s, top = bot - 15 * s;
+      ctx.fillStyle = green;
+      ctx.beginPath(); ctx.moveTo(cx - w, bot);
+      ctx.quadraticCurveTo(cx - w / 2, bot - 3, cx, bot + 1); ctx.quadraticCurveTo(cx + w / 2, bot - 3, cx + w, bot);
+      ctx.lineTo(cx, top); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.save(); ctx.clip();
+      ctx.fillStyle = 'rgba(20,30,18,0.28)'; ctx.fillRect(cx + 1, top, w, bot - top + 2);
+      if (season === 3) { ctx.fillStyle = '#fbf6ea'; ctx.fillRect(cx - w, top, w * 2, 4 * s); }
+      ctx.restore();
+    }
+    return;
+  }
+
+  // trunk, flared at the root
+  const trunkTop = base - 16 * s;
+  ctx.fillStyle = '#6b4a2e';
+  ctx.beginPath();
+  ctx.moveTo(cx - 5 * s, base); ctx.quadraticCurveTo(cx - 2 * s, base - 4, cx - 2.2 * s, trunkTop);
+  ctx.lineTo(cx + 2.2 * s, trunkTop); ctx.quadraticCurveTo(cx + 2 * s, base - 4, cx + 5 * s, base);
+  ctx.closePath(); ctx.fill(); ctx.stroke();
+
+  if (season === 3) {
+    // bare boughs with a little snow
+    ctx.lineCap = 'round';
+    for (const [dx, dy, w] of [[-9, -16, 2.2], [8, -18, 2.2], [-3, -24, 1.8], [-14, -22, 1.2], [13, -25, 1.2], [3, -27, 1.2]]) {
+      ctx.lineWidth = w * s;
+      line(ctx, cx, trunkTop + 4, cx + dx * s, trunkTop + dy * s * 0.7);
+    }
+    ctx.lineCap = 'butt';
+    ctx.fillStyle = '#fbf6ea';
+    for (const [dx, dy] of [[-9, -16], [8, -18], [-3, -24]]) {
+      ctx.beginPath(); ctx.ellipse(cx + dx * s, trunkTop + dy * s * 0.7, 3, 1.4, 0, 0, Math.PI * 2); ctx.fill();
+    }
+    return;
+  }
+
+  // a crown of six lobes around a centre, each lobe a little different
+  const ccx = cx, ccy = trunkTop - 6 * s;
+  const blobs: number[][] = [[ccx, ccy, 11 * s]];
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2 + hash(tx, ty, 5) * 2;
+    const d = (8 + hash(tx, ty, 10 + i) * 3) * s;
+    blobs.push([ccx + Math.cos(a) * d * 1.1, ccy + Math.sin(a) * d * 0.8, (6.5 + hash(tx, ty, 20 + i) * 3) * s]);
+  }
+  const fill = leaves[Math.floor(hash(tx, ty, 3) * leaves.length)];
+  ctx.fillStyle = C.ink; blobPath(ctx, blobs, 1.4); ctx.fill('nonzero');
+  ctx.fillStyle = fill; blobPath(ctx, blobs); ctx.fill('nonzero');
+  ctx.save();
+  blobPath(ctx, blobs); ctx.clip('nonzero');
+  // shade the lower right, light the upper left, and hatch the shadow like an engraving
+  ctx.fillStyle = 'rgba(30,24,14,0.28)';
+  ctx.beginPath(); ctx.ellipse(ccx + 8 * s, ccy + 8 * s, 15 * s, 11 * s, -0.5, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = 'rgba(255,248,210,0.22)';
+  ctx.beginPath(); ctx.ellipse(ccx - 6 * s, ccy - 7 * s, 8 * s, 5 * s, -0.5, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(30,24,14,0.4)'; ctx.lineWidth = 0.8;
+  for (let i = 0; i < 5; i++) line(ctx, ccx + (i * 4 - 2) * s, ccy + 14 * s, ccx + (i * 4 + 8) * s, ccy + 2 * s);
+  // a few leaf ticks so the crown reads as foliage, not a cloud
+  ctx.strokeStyle = 'rgba(30,24,14,0.45)'; ctx.lineWidth = 1;
+  for (let i = 0; i < 5; i++) {
+    const lx = ccx + (hash(tx, ty, 30 + i) - 0.5) * 20 * s, ly = ccy + (hash(tx, ty, 40 + i) - 0.5) * 16 * s;
+    ctx.beginPath(); ctx.arc(lx, ly, 2.5 * s, 0.2, Math.PI - 0.2); ctx.stroke();
+  }
   ctx.restore();
-  // window
-  ctx.fillStyle = C.ochre; ctx.fillRect(x + 20, y + 80, 18, 16);
-  ctx.strokeStyle = C.ink; ctx.strokeRect(x + 20, y + 80, 18, 16);
-  line(ctx, x + 29, y + 80, x + 29, y + 96);
-  // door at tile (3,3)
-  const dx = 3 * TILE + 8, dy = 3 * TILE + 2;
-  ctx.fillStyle = '#6b4a2e'; ctx.fillRect(dx, dy, 24, 36);
-  ctx.strokeRect(dx, dy, 24, 36);
-  ctx.fillStyle = C.ochre; ctx.beginPath(); ctx.arc(dx + 19, dy + 20, 2, 0, Math.PI * 2); ctx.fill();
-}
-
-function drawBin(ctx: CanvasRenderingContext2D, px: number, py: number) {
-  ctx.fillStyle = '#9a7246'; ctx.fillRect(px + 4, py + 12, 32, 24);
-  ctx.strokeStyle = C.ink; ctx.lineWidth = 2; ctx.strokeRect(px + 4, py + 12, 32, 24);
-  ctx.lineWidth = 1; line(ctx, px + 4, py + 24, px + 36, py + 24);
-  ctx.fillStyle = '#7a5634'; ctx.fillRect(px + 2, py + 6, 36, 7); ctx.strokeRect(px + 2, py + 6, 36, 7);
-  ctx.fillStyle = C.ink; ctx.font = 'bold 10px "IM Fell English SC", serif'; ctx.textAlign = 'center';
-  ctx.fillText('SHIP', px + 20, py + 34);
-}
-
-function drawCompost(ctx: CanvasRenderingContext2D, px: number, py: number) {
-  ctx.fillStyle = '#6f5a3a'; ctx.fillRect(px + 5, py + 14, 30, 22);
-  ctx.strokeStyle = C.ink; ctx.lineWidth = 2; ctx.strokeRect(px + 5, py + 14, 30, 22);
-  ctx.lineWidth = 1; for (const dx of [12, 20, 28]) line(ctx, px + dx, py + 14, px + dx, py + 36);
-  ctx.strokeStyle = C.inkSoft;
-  for (const dx of [12, 22]) {
-    ctx.beginPath(); ctx.moveTo(px + dx, py + 12);
-    ctx.quadraticCurveTo(px + dx - 4, py + 7, px + dx, py + 3); ctx.stroke();
+  if (season === 2 && hash(tx, ty, 50) < 0.5) {
+    // a few fallen leaves at the foot
+    for (let i = 0; i < 3; i++) {
+      ctx.fillStyle = leaves[i % leaves.length];
+      ctx.beginPath(); ctx.ellipse(cx - 10 + hash(tx, ty, 51 + i) * 20, base - 1 + hash(tx, ty, 54 + i) * 3, 2, 1, i, 0, Math.PI * 2); ctx.fill();
+    }
   }
 }
 
-function drawWell(ctx: CanvasRenderingContext2D, px: number, py: number) {
-  ctx.fillStyle = '#b5a887'; ctx.beginPath(); ctx.ellipse(px + 20, py + 28, 15, 9, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = C.ink; ctx.lineWidth = 2; ctx.stroke();
-  ctx.fillStyle = C.pond; ctx.beginPath(); ctx.ellipse(px + 20, py + 27, 9, 5, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.lineWidth = 2; line(ctx, px + 7, py + 26, px + 7, py + 6); line(ctx, px + 33, py + 26, px + 33, py + 6);
-  ctx.fillStyle = C.madder;
-  ctx.beginPath(); ctx.moveTo(px + 2, py + 9); ctx.lineTo(px + 20, py); ctx.lineTo(px + 38, py + 9); ctx.closePath();
+/** The pond: a muddy bank, deeper water in the middle, reeds, stones and lily pads. */
+function drawPondBed(ctx: CanvasRenderingContext2D, season: number) {
+  ctx.save();
+  pondPath(ctx, -5); ctx.fillStyle = C.ink; ctx.fill();
+  pondPath(ctx, -3.5); ctx.fillStyle = '#a8946a'; ctx.fill();
+  pondPath(ctx); ctx.fillStyle = C.ink; ctx.fill();
+  pondPath(ctx, 1); ctx.fillStyle = '#6f86a3'; ctx.fill();
+  pondPath(ctx, 12); ctx.fillStyle = C.pond; ctx.fill();
+  pondPath(ctx, 24); ctx.fillStyle = '#4e6383'; ctx.fill();
+  ctx.restore();
+  // stones on the bank
+  for (const [x, y, r] of [[568, 96, 4], [575, 104, 3], [706, 54, 3.5], [690, 113, 3]]) {
+    ctx.fillStyle = '#b5ab98'; ctx.strokeStyle = C.ink; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.ellipse(x, y, r, r * 0.7, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  }
+  // reeds and cattails at the shallow ends
+  const reed = season === 3 ? '#a59a72' : season === 2 ? '#9a8a4a' : '#5f7446';
+  for (const [rx, ry, n] of [[574, 62, 5], [712, 88, 4], [600, 114, 3]]) {
+    for (let i = 0; i < n; i++) {
+      const x = rx + (i - n / 2) * 3, h = 12 + hash(rx, i, 60) * 9, lean = (hash(rx, i, 61) - 0.5) * 5;
+      ctx.strokeStyle = reed; ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.moveTo(x, ry); ctx.quadraticCurveTo(x, ry - h / 2, x + lean, ry - h); ctx.stroke();
+      if (i % 2 === 0) {
+        ctx.fillStyle = '#6b4a2e'; ctx.strokeStyle = C.ink; ctx.lineWidth = 0.8;
+        ctx.beginPath(); ctx.ellipse(x + lean * 0.8, ry - h + 3, 1.8, 3.5, lean * 0.05, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      }
+    }
+  }
+  if (season === 3) return;
+  // lily pads, one in flower
+  for (const [lx, ly, r] of [[612, 92, 7], [624, 99, 5], [684, 62, 6], [660, 96, 4.5]]) {
+    ctx.fillStyle = '#6f8350'; ctx.strokeStyle = C.ink; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(lx, ly); ctx.arc(lx, ly, r, 0.5, Math.PI * 2 - 0.1); ctx.closePath(); ctx.fill(); ctx.stroke();
+  }
+  ctx.fillStyle = '#f0b8c0';
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2;
+    ctx.beginPath(); ctx.ellipse(612 + Math.cos(a) * 2.5, 90 + Math.sin(a) * 1.6, 2.4, 1.3, a, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.fillStyle = '#ffd36b'; ctx.beginPath(); ctx.arc(612, 90, 1.3, 0, Math.PI * 2); ctx.fill();
+}
+
+/**
+ * The farmhouse fills tiles (1,1)–(4,3) with its door on (3,3): a half-timbered cottage on a stone
+ * footing under a shingled hip roof, two shuttered windows with flower boxes, a lantern by the door.
+ */
+function drawHouse(ctx: CanvasRenderingContext2D, season: number) {
+  const L = 50, R = 190, eave = 98, sill = 148, foot = 160;
+  // shadow cast to the lower right
+  ctx.fillStyle = 'rgba(52,40,28,0.2)';
+  ctx.beginPath(); ctx.moveTo(R, eave); ctx.lineTo(R + 12, eave + 10); ctx.lineTo(R + 12, foot + 4); ctx.lineTo(L + 10, foot + 4); ctx.lineTo(L, foot); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = C.ink;
+  // stone footing
+  ctx.fillStyle = '#b3a68c'; ctx.lineWidth = 1.5;
+  ctx.fillRect(L - 2, sill, R - L + 4, foot - sill); ctx.strokeRect(L - 2, sill, R - L + 4, foot - sill);
+  ctx.lineWidth = 0.8; ctx.strokeStyle = 'rgba(43,33,24,0.55)';
+  line(ctx, L - 2, sill + 6, R + 2, sill + 6);
+  for (let x = L + 4, k = 0; x < R; x += 14, k++) {
+    line(ctx, x + (k % 2) * 7, sill, x + (k % 2) * 7, sill + 6);
+    line(ctx, x + 7 - (k % 2) * 7, sill + 6, x + 7 - (k % 2) * 7, foot);
+  }
+  // plaster walls and timber frame
+  ctx.fillStyle = '#ead9b2'; ctx.strokeStyle = C.ink; ctx.lineWidth = 2;
+  ctx.fillRect(L, eave, R - L, sill - eave); ctx.strokeRect(L, eave, R - L, sill - eave);
+  ctx.fillStyle = '#5a3e28';
+  const beam = (x: number, y: number, w: number, h: number) => { ctx.fillRect(x, y, w, h); ctx.lineWidth = 1; ctx.strokeRect(x, y, w, h); };
+  beam(L, 110, R - L, 4);
+  for (const x of [L, 96, 120, R - 4]) beam(x, eave, 4, sill - eave);
+  ctx.lineWidth = 3; ctx.strokeStyle = '#5a3e28';
+  line(ctx, 98, 112, 118, 146); line(ctx, 98, 146, 118, 112);
+  ctx.lineWidth = 1; ctx.strokeStyle = C.ink;
+  // windows: glass, mullions, shutters, a box of flowers
+  for (const w of WINDOWS) {
+    ctx.fillStyle = '#34466b'; ctx.fillRect(w.x, w.y, w.w, w.h);
+    ctx.fillStyle = 'rgba(239,227,200,0.35)'; ctx.fillRect(w.x + 2, w.y + 2, 5, 5);
+    ctx.lineWidth = 2; ctx.strokeRect(w.x, w.y, w.w, w.h);
+    ctx.lineWidth = 1; line(ctx, w.x + w.w / 2, w.y, w.x + w.w / 2, w.y + w.h); line(ctx, w.x, w.y + w.h / 2, w.x + w.w, w.y + w.h / 2);
+    ctx.fillStyle = '#5d7393';
+    for (const sx of [w.x - 7, w.x + w.w + 1]) {
+      ctx.fillRect(sx, w.y - 1, 6, w.h + 2); ctx.strokeRect(sx, w.y - 1, 6, w.h + 2);
+      line(ctx, sx + 1, w.y + 5, sx + 5, w.y + 5); line(ctx, sx + 1, w.y + 12, sx + 5, w.y + 12);
+    }
+    ctx.fillStyle = '#6b4a2e'; ctx.fillRect(w.x - 2, w.y + w.h, w.w + 4, 5); ctx.strokeRect(w.x - 2, w.y + w.h, w.w + 4, 5);
+    for (let i = 0; i < 4; i++) {
+      ctx.fillStyle = '#5f7446'; ctx.beginPath(); ctx.arc(w.x + 2 + i * 5.3, w.y + w.h - 1, 2.6, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = i % 2 ? '#e9a6a0' : '#ffd36b'; ctx.beginPath(); ctx.arc(w.x + 2 + i * 5.3, w.y + w.h - 2.5, 1.5, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  // door with an arched head, planks, a step and a lantern
+  const dx = 128, dw = 24, dtop = 118;
+  ctx.fillStyle = '#6b4a2e'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(dx, sill); ctx.lineTo(dx, dtop + 8); ctx.arc(dx + dw / 2, dtop + 8, dw / 2, Math.PI, 0); ctx.lineTo(dx + dw, sill); ctx.closePath();
   ctx.fill(); ctx.stroke();
+  ctx.lineWidth = 0.8; ctx.strokeStyle = 'rgba(20,14,8,0.6)';
+  for (const x of [dx + 6, dx + 12, dx + 18]) line(ctx, x, dtop + 2, x, sill);
+  ctx.strokeStyle = C.ink; ctx.fillStyle = C.ochre;
+  ctx.beginPath(); ctx.arc(dx + 19, 134, 1.8, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#c9bea6'; ctx.lineWidth = 1.2;
+  ctx.fillRect(dx - 4, sill, dw + 8, 6); ctx.strokeRect(dx - 4, sill, dw + 8, 6);
+  ctx.fillStyle = C.ink; ctx.fillRect(156, 118, 1.5, 6);
+  ctx.fillStyle = '#ffd36b'; ctx.fillRect(154, 123, 6, 7); ctx.strokeRect(154, 123, 6, 7);
+  // eave shadow on the wall
+  ctx.fillStyle = 'rgba(43,33,24,0.25)'; ctx.fillRect(L, eave, R - L, 5);
+  // chimney behind the ridge
+  ctx.fillStyle = '#9a8a74'; ctx.lineWidth = 1.5;
+  ctx.fillRect(CHIMNEY.x, CHIMNEY.y, CHIMNEY.w, 26); ctx.strokeRect(CHIMNEY.x, CHIMNEY.y, CHIMNEY.w, 26);
+  ctx.lineWidth = 0.8; line(ctx, CHIMNEY.x, CHIMNEY.y + 8, CHIMNEY.x + CHIMNEY.w, CHIMNEY.y + 8);
+  line(ctx, CHIMNEY.x + 6, CHIMNEY.y, CHIMNEY.x + 6, CHIMNEY.y + 8);
+  ctx.fillStyle = C.ink; ctx.fillRect(CHIMNEY.x - 2, CHIMNEY.y - 3, CHIMNEY.w + 4, 4);
+  // hip roof: a trapezoid of shingle rows, ridge on top, overhanging the walls
+  const rl = 38, rr = 202, ridgeL = 66, ridgeR = 174, top = 46, bot = 102;
+  ctx.fillStyle = C.madder; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(rl, bot); ctx.lineTo(ridgeL, top); ctx.lineTo(ridgeR, top); ctx.lineTo(rr, bot); ctx.closePath();
+  ctx.fill(); ctx.stroke();
+  ctx.save(); ctx.clip();
+  ctx.strokeStyle = 'rgba(43,33,24,0.55)'; ctx.lineWidth = 1;
+  for (let row = 0, y = top + 8; y < bot + 6; y += 8, row++) {
+    ctx.fillStyle = row % 2 ? '#a8432f' : '#93372a';
+    ctx.fillRect(rl, y - 8, rr - rl, 8);
+    ctx.beginPath();
+    for (let x = rl + (row % 2) * 5; x < rr; x += 10) { ctx.moveTo(x + 10, y); ctx.arc(x + 5, y, 5, 0, Math.PI); }
+    ctx.stroke();
+  }
+  // light falls on the left of the roof
+  ctx.fillStyle = 'rgba(255,240,200,0.12)';
+  ctx.beginPath(); ctx.moveTo(rl, bot); ctx.lineTo(ridgeL, top); ctx.lineTo(ridgeL + 30, top); ctx.lineTo(rl + 40, bot); ctx.closePath(); ctx.fill();
+  ctx.restore();
+  ctx.strokeStyle = C.ink; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(rl, bot); ctx.lineTo(ridgeL, top); ctx.lineTo(ridgeR, top); ctx.lineTo(rr, bot); ctx.closePath(); ctx.stroke();
+  if (season === 3) {
+    // winter: snow lies on the upper roof and along the ridge
+    ctx.save();
+    ctx.beginPath(); ctx.moveTo(rl, bot); ctx.lineTo(ridgeL, top); ctx.lineTo(ridgeR, top); ctx.lineTo(rr, bot); ctx.closePath(); ctx.clip();
+    ctx.fillStyle = '#fbf6ea'; ctx.strokeStyle = 'rgba(43,33,24,0.5)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(rl, top);
+    for (let x = rl; x <= rr; x += 12) ctx.quadraticCurveTo(x + 6, top + 26 + hash(x, 0, 70) * 8, x + 12, top + 20);
+    ctx.lineTo(rr, top); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.restore();
+  }
+  ctx.lineWidth = 4; ctx.strokeStyle = C.ink; line(ctx, ridgeL, top, ridgeR, top);
+}
+
+/**
+ * The shipping chest: planked, iron-cornered, its lid propped ajar on a stick, with a slate on a
+ * post that reads SHIP so the eye finds it from anywhere on the farm.
+ */
+function drawBin(ctx: CanvasRenderingContext2D, px: number, py: number) {
+  const L = px + 3, R = px + 31, top = py + 17, bot = py + 36;
+  ctx.fillStyle = 'rgba(52,40,28,0.2)';
+  ctx.beginPath(); ctx.ellipse(px + 20, bot + 1, 19, 4, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = C.ink;
+  // body: three planks
+  ctx.lineWidth = 1.6;
+  ctx.fillStyle = '#9a7246'; ctx.fillRect(L, top, R - L, bot - top); ctx.strokeRect(L, top, R - L, bot - top);
+  ctx.lineWidth = 0.8; ctx.strokeStyle = 'rgba(43,33,24,0.6)';
+  for (const y of [top + 6.5, top + 13]) line(ctx, L, y, R, y);
+  ctx.fillStyle = 'rgba(30,24,14,0.18)'; ctx.fillRect(R - 6, top, 6, bot - top);
+  // iron corners and a hasp
+  ctx.fillStyle = '#4a4440'; ctx.strokeStyle = C.ink; ctx.lineWidth = 0.8;
+  for (const [x, y] of [[L, top], [R - 5, top], [L, bot - 5], [R - 5, bot - 5]]) { ctx.fillRect(x, y, 5, 5); ctx.strokeRect(x, y, 5, 5); }
+  ctx.fillStyle = C.ochre; ctx.fillRect((L + R) / 2 - 2, top + 1, 4, 6); ctx.strokeRect((L + R) / 2 - 2, top + 1, 4, 6);
+  // the lid, tipped back on a prop stick, the dark inside showing
+  ctx.fillStyle = '#2b2118';
+  ctx.beginPath(); ctx.moveTo(L, top); ctx.lineTo(L + 2, top - 5); ctx.lineTo(R - 2, top - 5); ctx.lineTo(R, top); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#7a5634'; ctx.lineWidth = 1.4;
+  ctx.beginPath(); ctx.moveTo(L - 1, top - 4); ctx.lineTo(L + 3, top - 12); ctx.lineTo(R - 3, top - 12); ctx.lineTo(R + 1, top - 4); ctx.closePath();
+  ctx.fill(); ctx.stroke();
+  ctx.lineWidth = 0.8; line(ctx, L + 1, top - 8, R - 1, top - 8);
+  ctx.strokeStyle = '#6b4a2e'; ctx.lineWidth = 1.5; line(ctx, R - 6, top, R - 5, top - 5);
+  // something golden glimpsed inside
+  ctx.fillStyle = '#ffd36b'; ctx.strokeStyle = C.ink; ctx.lineWidth = 0.8;
+  ctx.beginPath(); ctx.arc(L + 8, top - 2, 2, Math.PI, 0); ctx.fill(); ctx.stroke();
+  // signpost with a slate
+  const sx = px + 35;
+  ctx.fillStyle = '#6b4a2e'; ctx.fillRect(sx, py + 8, 2.5, bot - py - 8); ctx.strokeRect(sx, py + 8, 2.5, bot - py - 8);
+  ctx.fillStyle = '#3d3a38'; ctx.lineWidth = 1.2;
+  ctx.fillRect(sx - 12, py + 1, 20, 11); ctx.strokeRect(sx - 12, py + 1, 20, 11);
+  ctx.fillStyle = '#efe3c8'; ctx.font = '8px "IM Fell English SC", serif'; ctx.textAlign = 'center';
+  ctx.fillText('SHIP', sx - 2, py + 9.5);
+}
+
+/** A slatted compost bay heaped with dark, steaming tilth, scraps on top and a fork leaning on it. */
+function drawCompost(ctx: CanvasRenderingContext2D, px: number, py: number) {
+  const L = px + 5, R = px + 35, top = py + 16, bot = py + 36;
+  ctx.fillStyle = 'rgba(52,40,28,0.2)';
+  ctx.beginPath(); ctx.ellipse(px + 23, bot + 1, 18, 4, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = C.ink;
+  // the back boards show above the heap
+  ctx.fillStyle = '#7a5634'; ctx.lineWidth = 1.4;
+  ctx.fillRect(L + 2, top - 6, R - L - 4, 8); ctx.strokeRect(L + 2, top - 6, R - L - 4, 8);
+  // the heap: a dark mound with lumps
+  ctx.fillStyle = '#4a3624';
+  ctx.beginPath(); ctx.moveTo(L, top + 4);
+  ctx.quadraticCurveTo(L + 4, top - 8, px + 14, top - 6); ctx.quadraticCurveTo(px + 20, top - 12, px + 27, top - 6);
+  ctx.quadraticCurveTo(R - 2, top - 7, R, top + 4); ctx.closePath(); ctx.fill(); ctx.stroke();
+  // scraps on the heap: a peel, a leaf, a shell
+  ctx.lineWidth = 0.8;
+  ctx.fillStyle = C.ochre; ctx.beginPath(); ctx.ellipse(px + 13, top - 3, 3, 1.4, 0.4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#6f8350'; ctx.beginPath(); ctx.ellipse(px + 24, top - 6, 3.2, 1.5, -0.6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#efe3c8'; ctx.beginPath(); ctx.arc(px + 30, top - 1, 1.6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#9c3b2a'; ctx.beginPath(); ctx.arc(px + 19, top - 1, 1.5, 0, Math.PI * 2); ctx.fill();
+  // front slats with gaps, corner posts
+  ctx.lineWidth = 1.2;
+  for (let i = 0; i < 3; i++) {
+    const y = top + 1 + i * 7;
+    ctx.fillStyle = i % 2 ? '#8a6a46' : '#9a7246';
+    ctx.fillRect(L, y, R - L, 5); ctx.strokeRect(L, y, R - L, 5);
+  }
+  ctx.fillStyle = '#5a3e28';
+  for (const x of [L - 1, R - 3]) { ctx.fillRect(x, top - 2, 4, bot - top + 2); ctx.strokeRect(x, top - 2, 4, bot - top + 2); }
+  // a pitchfork leaning on the right
+  ctx.strokeStyle = '#6b4a2e'; ctx.lineWidth = 2; line(ctx, R + 3, bot, R - 4, top - 14);
+  ctx.strokeStyle = C.ink; ctx.lineWidth = 1;
+  for (const d of [-2, 0, 2]) line(ctx, R - 4 + d, top - 14, R - 5 + d * 1.2, top - 21);
+  line(ctx, R - 7, top - 14, R - 1, top - 14);
+}
+
+/** A stone well under a little shingled roof, with a windlass, rope and a bucket on the rim. */
+function drawWell(ctx: CanvasRenderingContext2D, px: number, py: number) {
+  const cx = px + 20, rim = py + 22, bot = py + 36;
+  ctx.fillStyle = 'rgba(52,40,28,0.2)';
+  ctx.beginPath(); ctx.ellipse(cx + 4, bot + 1, 17, 4.5, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = C.ink;
+  // the stone drum: front face with courses of staggered stones
+  ctx.fillStyle = '#b5ab98'; ctx.lineWidth = 1.8;
+  ctx.beginPath(); ctx.moveTo(cx - 14, rim); ctx.lineTo(cx - 14, bot - 3);
+  ctx.ellipse(cx, bot - 3, 14, 4, 0, Math.PI, 0, true); ctx.lineTo(cx + 14, rim); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.save(); ctx.clip();
+  ctx.strokeStyle = 'rgba(43,33,24,0.5)'; ctx.lineWidth = 0.8;
+  for (let r = 0; r < 3; r++) {
+    const y = rim + 4 + r * 4.5;
+    ctx.beginPath(); ctx.ellipse(cx, y, 14, 4, 0, 0, Math.PI); ctx.stroke();
+    for (let k = 0; k < 4; k++) { const x = cx - 11 + k * 7 + (r % 2) * 3.5; line(ctx, x, y + 3, x, y + 7); }
+  }
+  ctx.fillStyle = 'rgba(30,24,14,0.2)'; ctx.fillRect(cx + 6, rim, 10, 20);
+  ctx.restore();
+  // rim and dark water
+  ctx.fillStyle = '#c9bea6'; ctx.lineWidth = 1.8;
+  ctx.beginPath(); ctx.ellipse(cx, rim, 14, 5, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#2c3a52'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.ellipse(cx, rim, 10, 3.2, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  // posts, windlass and crank
+  ctx.fillStyle = '#6b4a2e';
+  for (const x of [cx - 15, cx + 12]) { ctx.fillRect(x, py - 2, 3, rim - py + 3); ctx.strokeRect(x, py - 2, 3, rim - py + 3); }
+  ctx.fillStyle = '#8a6a46'; ctx.fillRect(cx - 12, py + 5, 24, 4); ctx.strokeRect(cx - 12, py + 5, 24, 4);
+  ctx.lineWidth = 1.4; line(ctx, cx + 15, py + 7, cx + 19, py + 7); line(ctx, cx + 19, py + 7, cx + 19, py + 12);
+  // rope down to a bucket hanging just above the water
+  ctx.strokeStyle = '#8a7350'; ctx.lineWidth = 1.2; line(ctx, cx - 2, py + 9, cx - 2, rim - 5);
+  ctx.strokeStyle = C.ink; ctx.fillStyle = '#9a7246'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(cx - 6, rim - 6); ctx.lineTo(cx + 2, rim - 6); ctx.lineTo(cx + 1, rim - 1); ctx.lineTo(cx - 5, rim - 1); ctx.closePath(); ctx.fill(); ctx.stroke();
+  line(ctx, cx - 6, rim - 4, cx + 2, rim - 4);
+  // a little gable roof of shingles
+  ctx.fillStyle = C.madder; ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.moveTo(cx - 20, py + 2); ctx.lineTo(cx, py - 12); ctx.lineTo(cx + 20, py + 2); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.save(); ctx.clip();
+  ctx.strokeStyle = 'rgba(43,33,24,0.5)'; ctx.lineWidth = 0.8;
+  for (const y of [-7, -3, 1]) line(ctx, cx - 20, py + y, cx + 20, py + y);
+  ctx.fillStyle = 'rgba(30,24,14,0.22)';
+  ctx.beginPath(); ctx.moveTo(cx, py - 12); ctx.lineTo(cx + 20, py + 2); ctx.lineTo(cx, py + 2); ctx.closePath(); ctx.fill();
+  ctx.restore();
 }
 
 // ---------------------------------------------------------------- dynamic layer
@@ -189,9 +513,10 @@ function drawCrop(ctx: CanvasRenderingContext2D, px: number, py: number, g: Grow
     return;
   }
   const s = 0.45 + 0.55 * prog;
-  const sway = g.ripe ? Math.sin(t / 500 + px) * 1.2 : 0;
+  const sway = wind(px, t) * (g.ripe ? 0.09 : 0.06) + (g.ripe ? Math.sin(t / 500 + px) * 0.02 : 0);
   ctx.save();
-  ctx.translate(cx + sway, base);
+  ctx.translate(cx, base);
+  ctx.rotate(sway);
   ctx.scale(s, s);
   drawPlant(ctx, def.family, def.id, def.color, g.ripe);
   ctx.restore();
@@ -208,6 +533,64 @@ function drawCrop(ctx: CanvasRenderingContext2D, px: number, py: number, g: Grow
     inkedGlyph(ctx, '✦', px + 8, py + 13, 13, '#ffd36b', 'center');
     ctx.restore();
   }
+}
+
+/**
+ * A tilled bed: a rounded mound with ridged furrows (lit on top, shadowed below) and a few clods.
+ * Water soaks in as `wet` rises from 0 to 1, darkening the earth and leaving a glint or two.
+ */
+function drawSoil(ctx: CanvasRenderingContext2D, px: number, py: number, x: number, y: number, wet: number) {
+  ctx.fillStyle = C.soil;
+  ctx.beginPath(); ctx.roundRect(px + 2, py + 2, TILE - 4, TILE - 4, 5); ctx.fill();
+  if (wet > 0) {
+    ctx.save(); ctx.globalAlpha *= wet;
+    ctx.fillStyle = C.soilWet; ctx.fill();
+    ctx.restore();
+  }
+  ctx.save(); ctx.clip();
+  ctx.lineWidth = 1.6;
+  for (let k = 0; k < 4; k++) {
+    const ry = py + 9 + k * 8, bow = (hash(x, y, k + 80) - 0.5) * 2;
+    ctx.strokeStyle = wet > 0.5 ? 'rgba(150,120,90,0.3)' : 'rgba(180,140,100,0.38)';
+    ctx.beginPath(); ctx.moveTo(px + 3, ry - 1); ctx.quadraticCurveTo(px + TILE / 2, ry - 2 + bow, px + TILE - 3, ry - 1); ctx.stroke();
+    ctx.strokeStyle = 'rgba(30,20,12,0.5)';
+    ctx.beginPath(); ctx.moveTo(px + 3, ry + 1.5); ctx.quadraticCurveTo(px + TILE / 2, ry + 0.5 + bow, px + TILE - 3, ry + 1.5); ctx.stroke();
+  }
+  ctx.fillStyle = 'rgba(30,20,12,0.45)';
+  for (let k = 0; k < 3; k++) {
+    ctx.beginPath(); ctx.ellipse(px + 6 + hash(x, y, k + 90) * 28, py + 6 + hash(x, y, k + 93) * 28, 1.8, 1.2, 0, 0, Math.PI * 2); ctx.fill();
+  }
+  if (wet > 0.5) {
+    ctx.fillStyle = `rgba(226,236,245,${0.5 * wet})`;
+    for (let k = 0; k < 2; k++) ctx.fillRect(px + 6 + hash(x, y, k + 96) * 26, py + 8 + hash(x, y, k + 98) * 24, 3, 1);
+  }
+  ctx.restore();
+  ctx.strokeStyle = C.ink; ctx.lineWidth = 1.2;
+  ctx.beginPath(); ctx.roundRect(px + 2, py + 2, TILE - 4, TILE - 4, 5); ctx.stroke();
+}
+
+const icons = new Map<CropId, string | null>();
+/**
+ * A crop's ripe plant drawn once into a small image, for the cards: the hand shows what each seed
+ * will grow into. Null where the canvas cannot be read back (the tests' fake DOM).
+ */
+export function cropIcon(id: CropId): string | null {
+  if (icons.has(id)) return icons.get(id)!;
+  let url: string | null = null;
+  try {
+    const c = document.createElement('canvas');
+    c.width = 96; c.height = 96;
+    const ctx = c.getContext('2d')!;
+    ctx.fillStyle = 'rgba(91,67,48,0.85)'; ctx.strokeStyle = C.ink; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.ellipse(48, 84, 26, 7, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.translate(48, 84); ctx.scale(2.1, 2.1);
+    const def = CROPS[id];
+    drawPlant(ctx, def.family, def.id, def.color, true);
+    url = c.toDataURL?.() || null;
+    if (url && !url.startsWith('data:image/png')) url = null;
+  } catch { url = null; }
+  icons.set(id, url);
+  return url;
 }
 
 /** A small glyph with an ink outline, legible over any soil, grass or crop. */
@@ -284,25 +667,55 @@ function drawPlant(ctx: CanvasRenderingContext2D, fam: Family, id: string, color
 
 function drawFixture(ctx: CanvasRenderingContext2D, id: string, px: number, py: number) {
   const cx = px + TILE / 2, cy = py + TILE / 2;
-  ctx.strokeStyle = C.ink; ctx.lineWidth = 2;
+  ctx.strokeStyle = C.ink; ctx.lineWidth = 1.5;
   if (id === 'sprinkler') {
-    ctx.fillStyle = '#8b8f94';
-    ctx.beginPath(); ctx.arc(cx, cy + 4, 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    ctx.lineWidth = 1.5;
-    for (let i = 0; i < 4; i++) {
-      const a = (i * Math.PI) / 2;
-      line(ctx, cx + Math.cos(a) * 9, cy + 4 + Math.sin(a) * 9, cx + Math.cos(a) * 15, cy + 4 + Math.sin(a) * 15);
+    // a brass rotor on a stubby standpipe, four nozzles and a puddle of wet around it
+    ctx.fillStyle = 'rgba(52,70,107,0.25)';
+    ctx.beginPath(); ctx.ellipse(cx, cy + 12, 15, 5, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#6d7277'; ctx.fillRect(cx - 2.5, cy, 5, 12); ctx.strokeRect(cx - 2.5, cy, 5, 12);
+    ctx.fillStyle = '#c9a24a';
+    for (const [dx, dy] of [[-11, 0], [11, 0], [0, -6], [0, 5]]) {
+      ctx.lineWidth = 3.2; ctx.strokeStyle = C.ink; line(ctx, cx, cy - 1, cx + dx, cy - 1 + dy);
+      ctx.lineWidth = 1.6; ctx.strokeStyle = '#c9a24a'; line(ctx, cx, cy - 1, cx + dx, cy - 1 + dy);
+      ctx.strokeStyle = C.ink; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.arc(cx + dx, cy - 1 + dy, 1.8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     }
-    ctx.fillStyle = C.indigo; ctx.beginPath(); ctx.arc(cx, cy + 4, 2.5, 0, Math.PI * 2); ctx.fill();
-  } else {
-    line(ctx, cx, cy - 12, cx, cy + 16);
-    line(ctx, cx - 13, cy - 2, cx + 13, cy - 2);
-    ctx.fillStyle = '#d9c08a'; ctx.beginPath(); ctx.arc(cx, cy - 13, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = C.ochre;
-    ctx.beginPath(); ctx.moveTo(cx - 10, cy - 16); ctx.lineTo(cx + 10, cy - 16); ctx.lineTo(cx, cy - 26); ctx.closePath();
-    ctx.fill(); ctx.stroke();
-    ctx.fillStyle = C.madder; ctx.fillRect(cx - 6, cy - 2, 12, 12); ctx.strokeRect(cx - 6, cy - 2, 12, 12);
+    ctx.beginPath(); ctx.ellipse(cx, cy - 2, 5, 4, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,248,210,0.7)'; ctx.fillRect(cx - 3, cy - 4, 2, 1.5);
+    return;
   }
+  // scarecrow: a pole and crossbar, a patched coat with straw at the cuffs, a sack head and a slouch hat
+  ctx.fillStyle = 'rgba(52,40,28,0.2)';
+  ctx.beginPath(); ctx.ellipse(cx + 2, cy + 17, 10, 3, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.lineWidth = 2.5; ctx.strokeStyle = '#6b4a2e'; line(ctx, cx, cy - 8, cx, cy + 17);
+  ctx.lineWidth = 2.5; line(ctx, cx - 15, cy - 3, cx + 15, cy - 3);
+  ctx.strokeStyle = C.ink; ctx.lineWidth = 1.4;
+  // straw sprouting from the sleeves
+  ctx.strokeStyle = '#d9b45a'; ctx.lineWidth = 1.2;
+  for (const s of [-1, 1]) for (let k = 0; k < 3; k++) line(ctx, cx + s * 13, cy - 3, cx + s * (17 + k), cy - 6 + k * 3);
+  ctx.strokeStyle = C.ink; ctx.lineWidth = 1.4;
+  // coat with a patch
+  ctx.fillStyle = '#5d7393';
+  ctx.beginPath(); ctx.moveTo(cx - 13, cy - 5); ctx.lineTo(cx + 13, cy - 5); ctx.lineTo(cx + 13, cy - 1);
+  ctx.lineTo(cx + 7, cy); ctx.lineTo(cx + 8, cy + 10); ctx.lineTo(cx + 3, cy + 8); ctx.lineTo(cx, cy + 11); ctx.lineTo(cx - 4, cy + 8);
+  ctx.lineTo(cx - 8, cy + 10); ctx.lineTo(cx - 7, cy); ctx.lineTo(cx - 13, cy - 1); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = C.ochre; ctx.fillRect(cx + 1, cy + 1, 5, 4); ctx.lineWidth = 0.8; ctx.strokeRect(cx + 1, cy + 1, 5, 4);
+  ctx.setLineDash([1.5, 1.5]); ctx.strokeRect(cx + 1.8, cy + 1.8, 3.4, 2.4); ctx.setLineDash([]);
+  // sack head with a stitched grin and button eyes
+  ctx.fillStyle = '#d9c08a'; ctx.lineWidth = 1.4;
+  ctx.beginPath(); ctx.ellipse(cx, cy - 11, 6.5, 6, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = C.ink;
+  ctx.beginPath(); ctx.arc(cx - 2.5, cy - 12, 1.2, 0, Math.PI * 2); ctx.arc(cx + 2.5, cy - 12, 1.2, 0, Math.PI * 2); ctx.fill();
+  ctx.lineWidth = 0.8;
+  ctx.beginPath(); ctx.arc(cx, cy - 10, 3, 0.3, Math.PI - 0.3); ctx.stroke();
+  for (const d of [-2, 0, 2]) line(ctx, cx + d, cy - 8.2, cx + d, cy - 6.6);
+  ctx.strokeStyle = '#8a6a46'; ctx.lineWidth = 1.5; line(ctx, cx - 4, cy - 5.5, cx + 4, cy - 5.5); // the tie at the neck
+  // slouch hat, tipped
+  ctx.strokeStyle = C.ink; ctx.lineWidth = 1.4; ctx.fillStyle = '#6b4a2e';
+  ctx.save(); ctx.translate(cx, cy - 16); ctx.rotate(-0.15);
+  ctx.beginPath(); ctx.ellipse(0, 0, 11, 3, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(-5, -1); ctx.quadraticCurveTo(-5, -9, 1, -8); ctx.quadraticCurveTo(6, -8, 5, -1); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.restore();
 }
 
 // ---------------------------------------------------------------- motion
@@ -357,12 +770,21 @@ interface Pose { kind: ActKind; p: number }
 /** Where the farmer's working hand, and the can's spout, ended up this frame. */
 interface Reach { hx: number; hy: number; tipX: number; tipY: number; headX: number; headY: number }
 
-function arm(ctx: CanvasRenderingContext2D, x1: number, y1: number, x2: number, y2: number) {
+/** The farmer's look as colours and shapes, resolved once per drawing. */
+interface Palette { skin: string; hair: string; smock: string; trousers: string; style: string; hat: string }
+function paletteOf(look: Look): Palette {
+  return {
+    skin: colorOf(look, 'skin'), hair: colorOf(look, 'hair'), smock: colorOf(look, 'smock'),
+    trousers: colorOf(look, 'trousers'), style: look.hairStyle, hat: look.hat,
+  };
+}
+
+function arm(ctx: CanvasRenderingContext2D, x1: number, y1: number, x2: number, y2: number, pal: Palette) {
   ctx.lineCap = 'round';
   ctx.strokeStyle = C.ink; ctx.lineWidth = 4.5; line(ctx, x1, y1, x2, y2);
-  ctx.strokeStyle = C.madder; ctx.lineWidth = 2.5; line(ctx, x1, y1, x2, y2);
+  ctx.strokeStyle = pal.smock; ctx.lineWidth = 2.5; line(ctx, x1, y1, x2, y2);
   ctx.lineCap = 'butt';
-  ctx.fillStyle = '#e8c9a0'; ctx.strokeStyle = C.ink; ctx.lineWidth = 1.2;
+  ctx.fillStyle = pal.skin; ctx.strokeStyle = C.ink; ctx.lineWidth = 1.2;
   ctx.beginPath(); ctx.arc(x2, y2, 2.3, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
 }
 
@@ -390,12 +812,14 @@ function drawTool(ctx: CanvasRenderingContext2D, pose: Pose, hx: number, hy: num
 
 /**
  * The farmer. `walk` is 0 at rest or the step's progress (0–1); `lead` alternates the leg that
- * swings forward each step. `pose` is the action being played, if any.
+ * swings forward each step. `pose` is the action being played, if any. `look` is the farmer's
+ * chosen skin, hair, hat and clothes.
  */
 function drawPlayer(
   ctx: CanvasRenderingContext2D, px: number, py: number, facing: Dir, walk: number, lead: number,
-  pose: Pose | null, t: number, calm: boolean,
+  pose: Pose | null, t: number, calm: boolean, look: Look = DEFAULT_LOOK,
 ): Reach {
+  const pal = paletteOf(look);
   const cx = px + TILE / 2, by = py + TILE - 4;
   const swing = walk ? Math.sin(walk * Math.PI) * lead : 0;
   const bob = Math.abs(swing) * 2;
@@ -413,11 +837,15 @@ function drawPlayer(
   ctx.strokeStyle = C.ink; ctx.lineWidth = 1.8;
 
   // Legs scissor when seen from the side, and lift in turn when seen from the front or back.
-  ctx.fillStyle = C.indigo;
   for (const [i, x0] of [[-1, cx - 6], [1, cx + 1]]) {
     const dx = sideways ? swing * 3 * i : 0;
     const lift = sideways ? 0 : Math.max(0, swing * i) * 2.5;
-    ctx.fillRect(x0 + dx, by - 10, 5, 9 - lift); ctx.strokeRect(x0 + dx, by - 10, 5, 9 - lift);
+    ctx.fillStyle = pal.trousers; ctx.lineWidth = 1.6;
+    ctx.fillRect(x0 + dx, by - 11, 5, 8 - lift); ctx.strokeRect(x0 + dx, by - 11, 5, 8 - lift);
+    // boots, toes pointing the way they walk
+    const toe = sideways ? side * 2 : 0;
+    ctx.fillStyle = '#4a3624';
+    ctx.beginPath(); ctx.roundRect(x0 + dx - 0.5 + Math.min(0, toe), by - 4 - lift, 6 + Math.abs(toe), 4, 1.5); ctx.fill(); ctx.stroke();
   }
 
   // The working hand: on the facing side, swinging opposite to the legs, or reaching for the job.
@@ -432,33 +860,58 @@ function drawPlayer(
     }
   }
   const tooled = pose && (pose.kind === 'till' || pose.kind === 'untill' || pose.kind === 'water' || pose.kind === 'refill');
-  const tool = () => { if (tooled) drawTool(ctx, pose, hx, hy, side); arm(ctx, sx, sy, hx, hy); };
+  const tool = () => { if (tooled) drawTool(ctx, pose, hx, hy, side); arm(ctx, sx, sy, hx, hy, pal); };
 
   if (facing === 'up') tool(); // seen from behind, the body hides the tool
   // smock
   ctx.strokeStyle = C.ink; ctx.lineWidth = 1.8;
-  ctx.fillStyle = C.madder;
-  ctx.beginPath(); ctx.moveTo(cx - 9, by - 9); ctx.lineTo(cx - 7, by - 24); ctx.lineTo(cx + 7, by - 24); ctx.lineTo(cx + 9, by - 9); ctx.closePath();
+  ctx.fillStyle = pal.smock;
+  ctx.beginPath(); ctx.moveTo(cx - 9, by - 9); ctx.lineTo(cx - 8.5, by - 20);
+  ctx.quadraticCurveTo(cx - 8, by - 25, cx - 3, by - 25); ctx.lineTo(cx + 3, by - 25);
+  ctx.quadraticCurveTo(cx + 8, by - 25, cx + 8.5, by - 20); ctx.lineTo(cx + 9, by - 9); ctx.closePath();
   ctx.fill(); ctx.stroke();
-  hatch(ctx, cx - 8, by - 22, 16, 12, 4, 'rgba(43,33,24,0.3)');
+  ctx.save(); ctx.clip();
+  // shade the far side, then a belt and, from the front, a collar and buttons
+  ctx.fillStyle = 'rgba(30,20,12,0.22)'; ctx.fillRect(sideways ? cx - side * 9 : cx + 3, by - 26, 7, 18);
+  ctx.fillStyle = '#4a3624'; ctx.fillRect(cx - 10, by - 14, 20, 2.5);
+  ctx.fillStyle = C.ochre; ctx.fillRect(cx - 1.5 + (sideways ? side * 4 : 0), by - 14.5, 3, 3.5);
+  ctx.restore();
+  if (facing === 'down') {
+    ctx.fillStyle = '#efe3c8'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(cx - 4, by - 25); ctx.lineTo(cx, by - 21); ctx.lineTo(cx + 4, by - 25); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = C.ink; ctx.fillRect(cx - 0.6, by - 19, 1.2, 1.2); ctx.fillRect(cx - 0.6, by - 16.5, 1.2, 1.2);
+  }
   // the other arm, only visible from the front or back
   if (!sideways) {
     const ox = cx - side * 9, oy = by - 13 - swing * 2;
-    arm(ctx, cx - side * 7, sy, ox, oy);
+    arm(ctx, cx - side * 7, sy, ox, oy, pal);
   }
-  // head
+  // head, with long hair or a braid falling past it
   ctx.strokeStyle = C.ink; ctx.lineWidth = 1.8;
-  ctx.fillStyle = '#e8c9a0';
-  ctx.beginPath(); ctx.arc(cx, by - 29, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-  // eyes by facing
+  const hy0 = by - 30;
+  drawFallingHair(ctx, pal, facing, cx, hy0);
+  ctx.strokeStyle = C.ink; ctx.lineWidth = 1.8;
+  ctx.fillStyle = facing === 'up' ? pal.hair : pal.skin;
+  ctx.beginPath(); ctx.arc(cx, hy0, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.save(); ctx.beginPath(); ctx.arc(cx, hy0, 5.2, 0, Math.PI * 2); ctx.clip();
+  drawHeadHair(ctx, pal, facing, cx, hy0);
+  // a brim's or a peak's shadow across the brow
+  if (pal.hat === 'straw' || pal.hat === 'cap') { ctx.fillStyle = 'rgba(43,33,24,0.25)'; ctx.fillRect(cx - 7, hy0 - 6, 14, 3); }
+  ctx.restore();
   ctx.fillStyle = C.ink;
-  if (facing === 'down') { ctx.fillRect(cx - 3, by - 29, 1.6, 1.6); ctx.fillRect(cx + 1.5, by - 29, 1.6, 1.6); }
-  if (facing === 'left') ctx.fillRect(cx - 4, by - 29, 1.6, 1.6);
-  if (facing === 'right') ctx.fillRect(cx + 2.5, by - 29, 1.6, 1.6);
-  // straw hat
-  ctx.fillStyle = C.ochre;
-  ctx.beginPath(); ctx.ellipse(cx, by - 33, 11, 3.5, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-  ctx.beginPath(); ctx.ellipse(cx, by - 36, 5.5, 4, 0, Math.PI, Math.PI * 2); ctx.fill(); ctx.stroke();
+  if (facing === 'down') {
+    ctx.fillRect(cx - 3, hy0, 1.6, 1.8); ctx.fillRect(cx + 1.5, hy0, 1.6, 1.8);
+    ctx.fillStyle = 'rgba(200,90,70,0.45)';
+    ctx.beginPath(); ctx.arc(cx - 3.5, hy0 + 3, 1.3, 0, Math.PI * 2); ctx.arc(cx + 3.5, hy0 + 3, 1.3, 0, Math.PI * 2); ctx.fill();
+  }
+  if (sideways) {
+    ctx.fillRect(cx + side * 3 - 0.8, hy0, 1.6, 1.8);
+    ctx.fillStyle = pal.skin; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(cx + side * 6, hy0 + 1.5, 1.4, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); // nose
+    ctx.lineWidth = 1.8;
+  }
+  drawHat(ctx, pal, facing, cx, hy0);
+  ctx.strokeStyle = C.ink; ctx.lineWidth = 1.8;
   if (facing !== 'up') tool();
   ctx.restore();
 
@@ -468,6 +921,139 @@ function drawPlayer(
   const tipX = hx + side * (16 * Math.cos(tilt) + 3 * Math.sin(tilt));
   const tipY = hy - bob + 16 * Math.sin(tilt) - 3 * Math.cos(tilt);
   return { hx, hy: hy - bob, tipX, tipY, headX: cx, headY: by - 40 };
+}
+
+/**
+ * Hair that falls past the head: long hair over the shoulders, or a braid down the back. Drawn
+ * before the head, so the face sits in front of it.
+ */
+function drawFallingHair(ctx: CanvasRenderingContext2D, pal: Palette, facing: Dir, cx: number, hy0: number) {
+  const sideways = facing === 'left' || facing === 'right';
+  const side = facing === 'left' ? -1 : 1;
+  ctx.fillStyle = pal.hair; ctx.strokeStyle = C.ink; ctx.lineWidth = 1.2;
+  if (pal.style === 'long') {
+    ctx.beginPath();
+    if (facing === 'up') ctx.roundRect(cx - 6.5, hy0 - 2, 13, 13, [2, 2, 4, 4]);
+    else if (sideways) ctx.roundRect(side > 0 ? cx - 7.5 : cx + 2, hy0 - 3, 5.5, 13, [2, 2, 3, 3]);
+    else { ctx.roundRect(cx - 7.5, hy0 - 2, 4, 11, 2); ctx.roundRect(cx + 3.5, hy0 - 2, 4, 11, 2); }
+    ctx.fill(); ctx.stroke();
+  } else if (pal.style === 'braid' && facing !== 'down') {
+    // three plaited lobes, tied off with a twist of cloth and a tuft below it
+    const x = facing === 'up' ? cx : cx - side * 5;
+    for (let i = 0; i < 3; i++) {
+      ctx.beginPath(); ctx.ellipse(x + (i % 2 ? 0.6 : -0.6), hy0 + 5 + i * 3.6, 2.3, 2.1, 0, 0, Math.PI * 2);
+      ctx.fill(); ctx.stroke();
+    }
+    ctx.beginPath(); ctx.moveTo(x - 1.8, hy0 + 15.5); ctx.lineTo(x, hy0 + 19); ctx.lineTo(x + 1.8, hy0 + 15.5); ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = pal.smock === C.madder ? C.ochre : C.madder;
+    ctx.fillRect(x - 2, hy0 + 14, 4, 1.8); ctx.strokeRect(x - 2, hy0 + 14, 4, 1.8);
+  }
+}
+
+/** Hair on the head itself, inside its outline: at the temples, behind the ear, over the crown when bare. */
+function drawHeadHair(ctx: CanvasRenderingContext2D, pal: Palette, facing: Dir, cx: number, hy0: number) {
+  if (facing === 'up') return; // seen from behind, the whole head is hair already
+  const sideways = facing === 'left' || facing === 'right';
+  const side = facing === 'left' ? -1 : 1;
+  const shorn = pal.style === 'shorn', long = pal.style === 'long' || pal.style === 'braid';
+  ctx.fillStyle = pal.hair;
+  if (facing === 'down' && !shorn) {
+    const h = long ? 9 : 6;
+    ctx.fillRect(cx - 7, hy0 - 6, 3, h); ctx.fillRect(cx + 4, hy0 - 6, 3, h);
+  }
+  if (sideways) {
+    const w = shorn ? 4 : 6, h = shorn ? 6 : long ? 11 : 9;
+    ctx.fillRect(side > 0 ? cx - 7 : cx + 7 - w, hy0 - 6, w, h);
+  }
+  if (pal.hat === 'none') {
+    // the crown, with a fringe across the brow unless it is cropped close
+    ctx.beginPath(); ctx.ellipse(cx - (sideways ? side : 0), hy0 - 5.2, 7, shorn ? 2.2 : 3.9, 0, 0, Math.PI * 2); ctx.fill();
+    if (!shorn && facing === 'down') {
+      ctx.beginPath(); ctx.moveTo(cx - 4, hy0 - 3); ctx.lineTo(cx - 1, hy0 - 1.2); ctx.lineTo(cx + 2.5, hy0 - 2.8); ctx.lineTo(cx + 1, hy0 - 4); ctx.closePath(); ctx.fill();
+    }
+  }
+}
+
+const CAP = '#6d6250';
+const KERCHIEF = '#3f5f86';
+
+function drawHat(ctx: CanvasRenderingContext2D, pal: Palette, facing: Dir, cx: number, hy0: number) {
+  const sideways = facing === 'left' || facing === 'right';
+  const side = facing === 'left' ? -1 : 1;
+  ctx.strokeStyle = C.ink; ctx.lineWidth = 1.8;
+  if (pal.hat === 'straw') {
+    // a broad brim, a red band, a woven crown
+    ctx.fillStyle = C.ochre;
+    ctx.beginPath(); ctx.ellipse(cx, hy0 - 4, 12, 3.8, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(cx, hy0 - 7, 6, 5, 0, Math.PI, Math.PI * 2); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = pal.smock === C.madder || pal.smock === C.ochre ? C.madder : pal.smock;
+    ctx.fillRect(cx - 6, hy0 - 7.5, 12, 2.2);
+    ctx.strokeStyle = 'rgba(43,33,24,0.45)'; ctx.lineWidth = 0.7;
+    for (const d of [-3, 0, 3]) line(ctx, cx + d, hy0 - 8, cx + d * 0.6, hy0 - 11);
+  } else if (pal.hat === 'cap') {
+    // a soft woollen crown pulled forward, a stiff peak and a button on top
+    const off = sideways ? side : 0;
+    ctx.fillStyle = CAP; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.ellipse(cx + off, hy0 - 4.5, 7, 5, 0, Math.PI, Math.PI * 2); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = 'rgba(239,227,200,0.35)'; ctx.lineWidth = 0.7;
+    for (const d of [-3.5, 0, 3.5]) line(ctx, cx + off + d, hy0 - 5, cx + off + d * 0.7, hy0 - 8.5);
+    ctx.strokeStyle = C.ink; ctx.lineWidth = 1.3; ctx.fillStyle = CAP;
+    if (facing === 'down') {
+      ctx.beginPath(); ctx.ellipse(cx, hy0 - 4.5, 6.5, 2.6, 0, 0, Math.PI); ctx.closePath(); ctx.fill(); ctx.stroke();
+    } else if (sideways) {
+      ctx.beginPath(); ctx.moveTo(cx + side * 4, hy0 - 5.5);
+      ctx.quadraticCurveTo(cx + side * 10, hy0 - 5.5, cx + side * 10.5, hy0 - 3.5); ctx.lineTo(cx + side * 4, hy0 - 3.8); ctx.closePath();
+      ctx.fill(); ctx.stroke();
+    }
+    ctx.beginPath(); ctx.arc(cx + off, hy0 - 9.4, 1.1, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  } else if (pal.hat === 'kerchief') {
+    // a spotted cloth over the crown, knotted at the nape with two loose tails
+    ctx.fillStyle = KERCHIEF; ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    if (facing === 'up') ctx.arc(cx, hy0, 6.4, Math.PI - 0.35, Math.PI * 2 + 0.35);
+    else ctx.arc(cx - (sideways ? side * 0.6 : 0), hy0 - 1.2, 6.4, Math.PI + 0.08, Math.PI * 2 - 0.08);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.save(); ctx.clip();
+    ctx.fillStyle = C.parchment;
+    for (const [dx, dy] of [[-3.5, -3], [0, -5.5], [3.5, -3], [-1.5, -2], [2, -2.2], [-4.5, 0.5], [4.5, 0.5]]) {
+      ctx.beginPath(); ctx.arc(cx + dx, hy0 + dy, 0.6, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+    if (facing !== 'down') {
+      const kx = facing === 'up' ? cx : cx - side * 6.2, ky = facing === 'up' ? hy0 + 4.5 : hy0 - 2;
+      const back = facing === 'up' ? 0 : -side;
+      ctx.fillStyle = KERCHIEF; ctx.lineWidth = 1.1;
+      for (const s of [-1, 1]) {
+        ctx.beginPath(); ctx.moveTo(kx, ky); ctx.lineTo(kx + back * 2 + s * 2.6, ky + 5); ctx.lineTo(kx + back * 3 + s * 0.6, ky + 5.5); ctx.closePath();
+        ctx.fill(); ctx.stroke();
+      }
+      ctx.beginPath(); ctx.arc(kx, ky, 1.7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
+  }
+}
+
+/** The farmer panel's portrait: the farmer from the front, the side and behind, side by side. */
+export const PORTRAIT_W = 3 * 56;
+export const PORTRAIT_H = 64;
+const PORTRAIT_SIDES: Dir[] = ['down', 'right', 'up'];
+const PORTRAIT_STEP_MS = 520;
+
+/** Paints the portrait into `canvas`, which may be any multiple of PORTRAIT_W × PORTRAIT_H. They
+ *  walk on the spot, or stand still for reduced motion. */
+export function drawPortrait(canvas: HTMLCanvasElement, look: Look, t: number, calm: boolean) {
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  const s = canvas.width / PORTRAIT_W;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.setTransform(s, 0, 0, s, 0, 0);
+  const walk = calm ? 0 : (t / PORTRAIT_STEP_MS) % 1;
+  const lead = Math.floor(t / PORTRAIT_STEP_MS) % 2 ? -1 : 1;
+  const slot = PORTRAIT_W / PORTRAIT_SIDES.length;
+  PORTRAIT_SIDES.forEach((facing, i) => {
+    drawPlayer(ctx, i * slot + (slot - TILE) / 2, PORTRAIT_H - TILE, facing, walk, lead, null, t, calm, look);
+  });
 }
 
 /** A small puff of dust, `q` from 0 (just raised) to 1 (gone). */
@@ -589,6 +1175,13 @@ export interface View {
   act?: Act | null;
   /** Reduced motion: poses still play, but no particles, dust or idle breathing. */
   calm?: boolean;
+  /** The farmer's chosen looks. The default farmer when absent. */
+  look?: Look;
+  /** When the last rain forecast fell, and when the current day dawned, for their transitions. */
+  rainAt?: number;
+  dawnAt?: number;
+  crowsAt?: number;
+  weather?: { id: string; at: number };
 }
 
 /**
@@ -597,9 +1190,15 @@ export interface View {
  * high-density screen.
  */
 export function draw(ctx: CanvasRenderingContext2D, g: Game, view: View, t: number, scale = 1) {
-  if (!bg || bg.scale !== scale) bg = { canvas: buildBackground(scale), scale };
+  const season = (g.season - 1) % 4;
+  if (!bg || bg.scale !== scale || bg.season !== season) bg = { canvas: buildBackground(scale, season), scale, season };
   ctx.setTransform(scale, 0, 0, scale, 0, 0);
   ctx.drawImage(bg.canvas, 0, 0, CW, CH);
+  const amb: Ambience = {
+    t, season: season as Season, day: g.minutes / dayLength(g), calm: !!view.calm,
+    w: CW, h: CH, rainAt: view.rainAt, dawnAt: view.dawnAt, crowsAt: view.crowsAt, weather: view.weather,
+  };
+  drawWorld(ctx, amb);
 
   const ap = actProgress(view, t);
   const act = ap === null ? null : view.act!;
@@ -614,16 +1213,7 @@ export function draw(ctx: CanvasRenderingContext2D, g: Game, view: View, t: numb
       // Fresh soil turns over when the hoe lands; watered soil darkens as the water soaks in.
       if (acting('till', x, y)) ctx.globalAlpha = clamp01((ap! - 0.55) / 0.15);
       const wet = !p.watered ? 0 : acting('water', x, y) ? clamp01((ap! - 0.3) / 0.5) : 1;
-      ctx.fillStyle = C.soil;
-      ctx.fillRect(px + 2, py + 2, TILE - 4, TILE - 4);
-      if (wet > 0) {
-        ctx.save(); ctx.globalAlpha *= wet;
-        ctx.fillStyle = C.soilWet; ctx.fillRect(px + 2, py + 2, TILE - 4, TILE - 4);
-        ctx.restore();
-      }
-      ctx.strokeStyle = wet > 0.5 ? 'rgba(20,14,8,0.6)' : 'rgba(43,33,24,0.55)'; ctx.lineWidth = 1;
-      for (let k = 0; k < 4; k++) line(ctx, px + 5, py + 9 + k * 8, px + TILE - 5, py + 9 + k * 8);
-      ctx.strokeStyle = C.ink; ctx.lineWidth = 1.2; ctx.strokeRect(px + 2, py + 2, TILE - 4, TILE - 4);
+      drawSoil(ctx, px, py, x, y, wet);
       // Soil richness lasts the whole run, so its mark must read on dry and wet soil alike.
       if (p.richness > 0) inkedGlyph(ctx, p.richness === 2 ? '★★' : '★', px + 4, py + TILE - 4, 11, p.richness === 2 ? '#ffd36b' : '#f2f2f2', 'left');
       ctx.restore();
@@ -653,8 +1243,9 @@ export function draw(ctx: CanvasRenderingContext2D, g: Game, view: View, t: numb
   }
   const lead = (view.strides ?? 0) % 2 ? -1 : 1;
   const pose = act ? { kind: act.kind, p: ap! } : null;
-  const reach = drawPlayer(ctx, px, py, g.player.facing, k < 1 ? k : 0, lead, pose, t, !!view.calm);
+  const reach = drawPlayer(ctx, px, py, g.player.facing, k < 1 ? k : 0, lead, pose, t, !!view.calm, view.look);
   if (act && !view.calm) drawEffects(ctx, act, ap!, reach);
+  drawAir(ctx, amb);
 
   // daylight tint: warm late afternoon, indigo dusk
   const f = g.minutes / dayLength(g);
@@ -664,6 +1255,8 @@ export function draw(ctx: CanvasRenderingContext2D, g: Game, view: View, t: numb
     ctx.fillRect(0, 0, CW, CH);
     if (a > 0.5) { ctx.fillStyle = `rgba(52,70,107,${0.35 * (a - 0.5) * 2})`; ctx.fillRect(0, 0, CW, CH); }
   }
+
+  drawLights(ctx, amb);
 
   // vignette
   const grd = ctx.createRadialGradient(CW / 2, CH / 2, CH * 0.45, CW / 2, CH / 2, CW * 0.65);
