@@ -515,6 +515,40 @@ function drawCrop(ctx: CanvasRenderingContext2D, px: number, py: number, g: Grow
   }
 }
 
+/**
+ * A tilled bed: a rounded mound with ridged furrows (lit on top, shadowed below) and a few clods.
+ * Water soaks in as `wet` rises from 0 to 1, darkening the earth and leaving a glint or two.
+ */
+function drawSoil(ctx: CanvasRenderingContext2D, px: number, py: number, x: number, y: number, wet: number) {
+  ctx.fillStyle = C.soil;
+  ctx.beginPath(); ctx.roundRect(px + 2, py + 2, TILE - 4, TILE - 4, 5); ctx.fill();
+  if (wet > 0) {
+    ctx.save(); ctx.globalAlpha *= wet;
+    ctx.fillStyle = C.soilWet; ctx.fill();
+    ctx.restore();
+  }
+  ctx.save(); ctx.clip();
+  ctx.lineWidth = 1.6;
+  for (let k = 0; k < 4; k++) {
+    const ry = py + 9 + k * 8, bow = (hash(x, y, k + 80) - 0.5) * 2;
+    ctx.strokeStyle = wet > 0.5 ? 'rgba(150,120,90,0.3)' : 'rgba(180,140,100,0.38)';
+    ctx.beginPath(); ctx.moveTo(px + 3, ry - 1); ctx.quadraticCurveTo(px + TILE / 2, ry - 2 + bow, px + TILE - 3, ry - 1); ctx.stroke();
+    ctx.strokeStyle = 'rgba(30,20,12,0.5)';
+    ctx.beginPath(); ctx.moveTo(px + 3, ry + 1.5); ctx.quadraticCurveTo(px + TILE / 2, ry + 0.5 + bow, px + TILE - 3, ry + 1.5); ctx.stroke();
+  }
+  ctx.fillStyle = 'rgba(30,20,12,0.45)';
+  for (let k = 0; k < 3; k++) {
+    ctx.beginPath(); ctx.ellipse(px + 6 + hash(x, y, k + 90) * 28, py + 6 + hash(x, y, k + 93) * 28, 1.8, 1.2, 0, 0, Math.PI * 2); ctx.fill();
+  }
+  if (wet > 0.5) {
+    ctx.fillStyle = `rgba(226,236,245,${0.5 * wet})`;
+    for (let k = 0; k < 2; k++) ctx.fillRect(px + 6 + hash(x, y, k + 96) * 26, py + 8 + hash(x, y, k + 98) * 24, 3, 1);
+  }
+  ctx.restore();
+  ctx.strokeStyle = C.ink; ctx.lineWidth = 1.2;
+  ctx.beginPath(); ctx.roundRect(px + 2, py + 2, TILE - 4, TILE - 4, 5); ctx.stroke();
+}
+
 /** A small glyph with an ink outline, legible over any soil, grass or crop. */
 function inkedGlyph(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, size: number, fill: string, align: CanvasTextAlign) {
   ctx.font = `${size}px serif`; ctx.textAlign = align;
@@ -964,16 +998,7 @@ export function draw(ctx: CanvasRenderingContext2D, g: Game, view: View, t: numb
       // Fresh soil turns over when the hoe lands; watered soil darkens as the water soaks in.
       if (acting('till', x, y)) ctx.globalAlpha = clamp01((ap! - 0.55) / 0.15);
       const wet = !p.watered ? 0 : acting('water', x, y) ? clamp01((ap! - 0.3) / 0.5) : 1;
-      ctx.fillStyle = C.soil;
-      ctx.fillRect(px + 2, py + 2, TILE - 4, TILE - 4);
-      if (wet > 0) {
-        ctx.save(); ctx.globalAlpha *= wet;
-        ctx.fillStyle = C.soilWet; ctx.fillRect(px + 2, py + 2, TILE - 4, TILE - 4);
-        ctx.restore();
-      }
-      ctx.strokeStyle = wet > 0.5 ? 'rgba(20,14,8,0.6)' : 'rgba(43,33,24,0.55)'; ctx.lineWidth = 1;
-      for (let k = 0; k < 4; k++) line(ctx, px + 5, py + 9 + k * 8, px + TILE - 5, py + 9 + k * 8);
-      ctx.strokeStyle = C.ink; ctx.lineWidth = 1.2; ctx.strokeRect(px + 2, py + 2, TILE - 4, TILE - 4);
+      drawSoil(ctx, px, py, x, y, wet);
       // Soil richness lasts the whole run, so its mark must read on dry and wet soil alike.
       if (p.richness > 0) inkedGlyph(ctx, p.richness === 2 ? '★★' : '★', px + 4, py + TILE - 4, 11, p.richness === 2 ? '#ffd36b' : '#f2f2f2', 'left');
       ctx.restore();
