@@ -718,11 +718,15 @@ function drawPlayer(
   ctx.strokeStyle = C.ink; ctx.lineWidth = 1.8;
 
   // Legs scissor when seen from the side, and lift in turn when seen from the front or back.
-  ctx.fillStyle = C.indigo;
   for (const [i, x0] of [[-1, cx - 6], [1, cx + 1]]) {
     const dx = sideways ? swing * 3 * i : 0;
     const lift = sideways ? 0 : Math.max(0, swing * i) * 2.5;
-    ctx.fillRect(x0 + dx, by - 10, 5, 9 - lift); ctx.strokeRect(x0 + dx, by - 10, 5, 9 - lift);
+    ctx.fillStyle = C.indigo; ctx.lineWidth = 1.6;
+    ctx.fillRect(x0 + dx, by - 11, 5, 8 - lift); ctx.strokeRect(x0 + dx, by - 11, 5, 8 - lift);
+    // boots, toes pointing the way they walk
+    const toe = sideways ? side * 2 : 0;
+    ctx.fillStyle = '#4a3624';
+    ctx.beginPath(); ctx.roundRect(x0 + dx - 0.5 + Math.min(0, toe), by - 4 - lift, 6 + Math.abs(toe), 4, 1.5); ctx.fill(); ctx.stroke();
   }
 
   // The working hand: on the facing side, swinging opposite to the legs, or reaching for the job.
@@ -743,9 +747,21 @@ function drawPlayer(
   // smock
   ctx.strokeStyle = C.ink; ctx.lineWidth = 1.8;
   ctx.fillStyle = C.madder;
-  ctx.beginPath(); ctx.moveTo(cx - 9, by - 9); ctx.lineTo(cx - 7, by - 24); ctx.lineTo(cx + 7, by - 24); ctx.lineTo(cx + 9, by - 9); ctx.closePath();
+  ctx.beginPath(); ctx.moveTo(cx - 9, by - 9); ctx.lineTo(cx - 8.5, by - 20);
+  ctx.quadraticCurveTo(cx - 8, by - 25, cx - 3, by - 25); ctx.lineTo(cx + 3, by - 25);
+  ctx.quadraticCurveTo(cx + 8, by - 25, cx + 8.5, by - 20); ctx.lineTo(cx + 9, by - 9); ctx.closePath();
   ctx.fill(); ctx.stroke();
-  hatch(ctx, cx - 8, by - 22, 16, 12, 4, 'rgba(43,33,24,0.3)');
+  ctx.save(); ctx.clip();
+  // shade the far side, then a belt and, from the front, a collar and buttons
+  ctx.fillStyle = 'rgba(30,20,12,0.22)'; ctx.fillRect(sideways ? cx - side * 9 : cx + 3, by - 26, 7, 18);
+  ctx.fillStyle = '#4a3624'; ctx.fillRect(cx - 10, by - 14, 20, 2.5);
+  ctx.fillStyle = C.ochre; ctx.fillRect(cx - 1.5 + (sideways ? side * 4 : 0), by - 14.5, 3, 3.5);
+  ctx.restore();
+  if (facing === 'down') {
+    ctx.fillStyle = '#efe3c8'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(cx - 4, by - 25); ctx.lineTo(cx, by - 21); ctx.lineTo(cx + 4, by - 25); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = C.ink; ctx.fillRect(cx - 0.6, by - 19, 1.2, 1.2); ctx.fillRect(cx - 0.6, by - 16.5, 1.2, 1.2);
+  }
   // the other arm, only visible from the front or back
   if (!sideways) {
     const ox = cx - side * 9, oy = by - 13 - swing * 2;
@@ -753,17 +769,36 @@ function drawPlayer(
   }
   // head
   ctx.strokeStyle = C.ink; ctx.lineWidth = 1.8;
-  ctx.fillStyle = '#e8c9a0';
-  ctx.beginPath(); ctx.arc(cx, by - 29, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-  // eyes by facing
+  const hy0 = by - 30;
+  ctx.fillStyle = facing === 'up' ? '#6b4a2e' : '#e8c9a0';
+  ctx.beginPath(); ctx.arc(cx, hy0, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.save(); ctx.beginPath(); ctx.arc(cx, hy0, 5.2, 0, Math.PI * 2); ctx.clip();
+  ctx.fillStyle = '#6b4a2e'; // hair under the hat, on the side away from the face
+  if (facing === 'down') { ctx.fillRect(cx - 7, hy0 - 6, 3, 6); ctx.fillRect(cx + 4, hy0 - 6, 3, 6); }
+  if (sideways) ctx.fillRect(facing === 'left' ? cx + 1 : cx - 7, hy0 - 6, 6, 9);
+  // the brim's shadow across the brow
+  ctx.fillStyle = 'rgba(43,33,24,0.25)'; ctx.fillRect(cx - 7, hy0 - 6, 14, 3);
+  ctx.restore();
   ctx.fillStyle = C.ink;
-  if (facing === 'down') { ctx.fillRect(cx - 3, by - 29, 1.6, 1.6); ctx.fillRect(cx + 1.5, by - 29, 1.6, 1.6); }
-  if (facing === 'left') ctx.fillRect(cx - 4, by - 29, 1.6, 1.6);
-  if (facing === 'right') ctx.fillRect(cx + 2.5, by - 29, 1.6, 1.6);
-  // straw hat
+  if (facing === 'down') {
+    ctx.fillRect(cx - 3, hy0, 1.6, 1.8); ctx.fillRect(cx + 1.5, hy0, 1.6, 1.8);
+    ctx.fillStyle = 'rgba(200,90,70,0.45)';
+    ctx.beginPath(); ctx.arc(cx - 3.5, hy0 + 3, 1.3, 0, Math.PI * 2); ctx.arc(cx + 3.5, hy0 + 3, 1.3, 0, Math.PI * 2); ctx.fill();
+  }
+  if (sideways) {
+    ctx.fillRect(cx + side * 3 - 0.8, hy0, 1.6, 1.8);
+    ctx.fillStyle = '#e8c9a0'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(cx + side * 6, hy0 + 1.5, 1.4, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); // nose
+    ctx.lineWidth = 1.8;
+  }
+  // straw hat: a broad brim, a red band, a woven crown
   ctx.fillStyle = C.ochre;
-  ctx.beginPath(); ctx.ellipse(cx, by - 33, 11, 3.5, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-  ctx.beginPath(); ctx.ellipse(cx, by - 36, 5.5, 4, 0, Math.PI, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.ellipse(cx, hy0 - 4, 12, 3.8, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.ellipse(cx, hy0 - 7, 6, 5, 0, Math.PI, Math.PI * 2); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = C.madder; ctx.fillRect(cx - 6, hy0 - 7.5, 12, 2.2);
+  ctx.strokeStyle = 'rgba(43,33,24,0.45)'; ctx.lineWidth = 0.7;
+  for (const d of [-3, 0, 3]) line(ctx, cx + d, hy0 - 8, cx + d * 0.6, hy0 - 11);
+  ctx.strokeStyle = C.ink; ctx.lineWidth = 1.8;
   if (facing !== 'up') tool();
   ctx.restore();
 
