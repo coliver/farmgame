@@ -1040,6 +1040,7 @@ export interface View {
   rainAt?: number;
   dawnAt?: number;
   crowsAt?: number;
+  weather?: { id: string; at: number };
 }
 
 /**
@@ -1054,7 +1055,7 @@ export function draw(ctx: CanvasRenderingContext2D, g: Game, view: View, t: numb
   ctx.drawImage(bg.canvas, 0, 0, CW, CH);
   const amb: Ambience = {
     t, season: season as Season, day: g.minutes / dayLength(g), calm: !!view.calm,
-    w: CW, h: CH, rainAt: view.rainAt, dawnAt: view.dawnAt, crowsAt: view.crowsAt,
+    w: CW, h: CH, rainAt: view.rainAt, dawnAt: view.dawnAt, crowsAt: view.crowsAt, weather: view.weather,
   };
   drawWorld(ctx, amb);
 

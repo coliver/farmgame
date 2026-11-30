@@ -152,7 +152,12 @@ function tryForecast(slot: number) {
     }
   }
   armFrost(null);
+  const id = g.forecasts[slot], before = g.forecasts.length;
   useForecast(g, slot);
+  if (id && id !== 'rain' && g.forecasts.length < before) {
+    view.weather = { id, at: performance.now() };
+    play(id);
+  }
 }
 
 /** A charm sells on its second press, so one stray click or key cannot throw it away. */

@@ -48,6 +48,8 @@ export type Season = 0 | 1 | 2 | 3; // spring, summer, autumn, winter
 export interface Ambience {
   t: number; season: Season; /** 0 = dawn, 1 = nightfall */ day: number;
   calm: boolean; w: number; h: number; rainAt?: number; dawnAt?: number; crowsAt?: number;
+  /** The last non-rain forecast used, and when, for its moment of weather. */
+  weather?: { id: string; at: number };
 }
 
 function ripple(ctx: CanvasRenderingContext2D, x: number, y: number, len: number, phase: number) {
@@ -117,6 +119,89 @@ function drawSmoke(ctx: CanvasRenderingContext2D, a: Ambience) {
     ctx.fillStyle = '#efe3c8';
     ctx.strokeStyle = 'rgba(43,33,24,0.5)'; ctx.lineWidth = 1;
     ctx.beginPath(); ctx.arc(x, y, 3 + q * 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+const WEATHER_MS = 1700;
+
+/** A forecast's moment: heat shimmer, a lightning strike, twin moons, a frost, or a long golden light. */
+function drawWeather(ctx: CanvasRenderingContext2D, a: Ambience) {
+  if (!a.weather) return;
+  const e = a.t - a.weather.at;
+  if (e < 0 || e > WEATHER_MS) return;
+  const env = Math.min(1, e / 200, (WEATHER_MS - e) / 600);
+  const { w, h } = a;
+  ctx.save();
+  switch (a.weather.id) {
+    case 'heatwave': {
+      ctx.fillStyle = `rgba(214,120,40,${0.2 * env})`; ctx.fillRect(0, 0, w, h);
+      if (a.calm) break;
+      ctx.strokeStyle = `rgba(255,235,200,${0.45 * env})`; ctx.lineWidth = 1.5;
+      for (let i = 0; i < 14; i++) {
+        const y = ((hash(i, 61) * h - e * 0.08) % h + h) % h, x0 = hash(i, 62) * w;
+        ctx.beginPath(); ctx.moveTo(x0, y);
+        for (let k = 1; k <= 8; k++) ctx.lineTo(x0 + k * 10, y + Math.sin(a.t / 90 + k + i) * 2.5);
+        ctx.stroke();
+      }
+      break;
+    }
+    case 'lightning': {
+      const flash = (e < 90 ? 1 - e / 90 : 0) + (e > 160 && e < 260 ? 1 - (e - 160) / 100 : 0);
+      ctx.fillStyle = `rgba(52,70,107,${0.3 * env})`; ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = `rgba(255,252,235,${0.75 * flash})`; ctx.fillRect(0, 0, w, h);
+      if (e < 420) {
+        // a jagged bolt into the field
+        ctx.strokeStyle = `rgba(255,236,150,${1 - e / 420})`; ctx.lineWidth = 3; ctx.lineJoin = 'round';
+        ctx.beginPath();
+        let x = 9.5 * T, y = 0;
+        ctx.moveTo(x, y);
+        for (let k = 1; k <= 8; k++) { x += (hash(k, Math.floor(a.weather.at)) - 0.5) * 50; y = k * 0.9 * T; ctx.lineTo(x, y); }
+        ctx.stroke();
+        ctx.strokeStyle = `rgba(255,255,255,${1 - e / 420})`; ctx.lineWidth = 1.2; ctx.stroke();
+      }
+      break;
+    }
+    case 'twinMoon': {
+      ctx.fillStyle = `rgba(28,30,62,${0.45 * env})`; ctx.fillRect(0, 0, w, h);
+      for (const [mx, my, r] of [[w * 0.42, 50, 18], [w * 0.52, 38, 13]]) {
+        const g = ctx.createRadialGradient(mx, my, r * 0.5, mx, my, r * 3);
+        g.addColorStop(0, `rgba(220,230,255,${0.5 * env})`); g.addColorStop(1, 'rgba(220,230,255,0)');
+        ctx.fillStyle = g; ctx.fillRect(mx - r * 3, my - r * 3, r * 6, r * 6);
+        ctx.fillStyle = `rgba(240,244,255,${0.95 * env})`; ctx.strokeStyle = `rgba(43,33,24,${0.7 * env})`; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.arc(mx, my, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      }
+      break;
+    }
+    case 'hardFrost': {
+      ctx.fillStyle = `rgba(210,228,245,${0.35 * env})`; ctx.fillRect(0, 0, w, h);
+      // frost creeps in from the edges
+      ctx.strokeStyle = `rgba(255,255,255,${0.85 * env})`; ctx.lineWidth = 1;
+      const reach = Math.min(1, e / 600);
+      for (let i = 0; i < 60; i++) {
+        const side = i % 4, u = hash(i, 63), d = hash(i, 64) * 70 * reach;
+        const x = side === 0 ? d : side === 1 ? w - d : u * w, y = side === 2 ? d : side === 3 ? h - d : u * h;
+        const r = 2 + hash(i, 65) * 3;
+        for (let k = 0; k < 3; k++) {
+          const ang = (k * Math.PI) / 3;
+          ctx.beginPath(); ctx.moveTo(x - Math.cos(ang) * r, y - Math.sin(ang) * r); ctx.lineTo(x + Math.cos(ang) * r, y + Math.sin(ang) * r); ctx.stroke();
+        }
+      }
+      break;
+    }
+    case 'longDay': {
+      ctx.fillStyle = `rgba(255,214,107,${0.16 * env})`; ctx.fillRect(0, 0, w, h);
+      ctx.translate(-20, -20);
+      ctx.fillStyle = `rgba(255,236,170,${0.22 * env})`;
+      for (let i = 0; i < 5; i++) {
+        const ang = 0.35 + i * 0.16 + Math.sin(a.t / 800) * 0.02;
+        ctx.beginPath(); ctx.moveTo(0, 0);
+        ctx.lineTo(Math.cos(ang - 0.03) * w * 1.3, Math.sin(ang - 0.03) * w * 1.3);
+        ctx.lineTo(Math.cos(ang + 0.03) * w * 1.3, Math.sin(ang + 0.03) * w * 1.3);
+        ctx.closePath(); ctx.fill();
+      }
+      break;
+    }
   }
   ctx.restore();
 }
@@ -247,6 +332,7 @@ export function drawAir(ctx: CanvasRenderingContext2D, a: Ambience) {
   drawSteam(ctx, a);
   drawMotes(ctx, a);
   drawRain(ctx, a);
+  drawWeather(ctx, a);
   drawCrows(ctx, a);
 }
 
