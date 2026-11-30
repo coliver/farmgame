@@ -603,3 +603,4 @@ table.keys td { padding: 4px 6px; border-bottom: 1px dotted var(--ink-soft); }
   background-color: transparent; background-size: contain; background-repeat: no-repeat; background-position: center;
 }
 .card.mini .orb.art { width: 38px; height: 38px; margin-top: -2px; margin-bottom: -4px; }
+.touch .card.sel:not(.deal) { animation: none; } /* the touch hand is a scrolling list: a bob would be clipped */
