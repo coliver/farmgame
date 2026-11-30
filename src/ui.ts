@@ -7,7 +7,7 @@ import { isMuted } from './audio';
 import { SORTS, sortMode, sortProduce, type SortMode } from './sort';
 import {
   H, W, basketSize, clockText, dayLength, facingTile, interestCap, isOmenWeek, omenActive,
-  previewAction, shipPreview, weekDays, type Game, type Seed,
+  plotAt, previewAction, shipPreview, weekDays, type Game, type Seed,
 } from './game';
 import { patternBase, type Produce, type ScoreResult } from './scoring';
 
@@ -140,6 +140,7 @@ function renderHud(g: Game) {
     <div class="res">
       <span title="Watering can">❍ Can <b>${g.can}/${TUNING.canMax}</b></span>
       <span class="money" title="Money">$<b>${g.money}</b></span>
+      <button class="drawer-btn touch-only" data-act="drawer" aria-expanded="${!!document.getElementById('app')?.classList.contains('drawer-open')}">☰ Almanac</button>
     </div>`;
 }
 
@@ -207,7 +208,7 @@ function basketTally(g: Game) {
   }
   const rows = [...groups.values()].sort((a, b) => b.length - a.length || CROPS[b[0].crop].yield - CROPS[a[0].crop].yield);
   const head = `<h4>Basket <small>${g.basket.length}/${basketSize(g)} · ship at the bin</small></h4>`;
-  if (!rows.length) return `${head}<p class="muted">Empty. Harvest ripe crops (E).</p>`;
+  if (!rows.length) return `${head}<p class="muted">Empty. Harvest ripe crops<span class="keys-only"> (E)</span>.</p>`;
   return `${head}<ul class="tally">${rows.map(r => {
     const c = CROPS[r[0].crop];
     const q = r.filter(p => p.quality).sort((a, b) => b.quality - a.quality)
@@ -228,7 +229,7 @@ function renderRight(g: Game) {
       <div class="rows">${charms.join('')}</div>
       <h4>Forecasts</h4>
       <div class="rows">${fc.join('')}</div>
-      <h4>Fixtures <small>place with R</small></h4>
+      <h4>Fixtures <small class="keys-only">place with R</small></h4>
       <div class="fixtures">${g.fixtureInv.length
         ? g.fixtureInv.map((f, i) => `<span class="chip">${FIXTURES[f].glyph} ${FIXTURES[f].name}${i === 0 ? ' <em>next</em>' : ''}</span>`).join('')
         : '<span class="muted">None. Buy at the Cart.</span>'}</div>
@@ -253,10 +254,32 @@ function renderActionTag(g: Game) {
   el.innerHTML = `<kbd>E</kbd> ${a.label}${a.minutes ? ` <span class="min">${a.minutes} min</span>` : ''}${a.endsDay ? ' <em>ends the day</em>' : ''}`;
 }
 
+/**
+ * The touch buttons beside the field. Act does what E does and names it; Fertilise, Place and
+ * Un-till show only when there is something for them to do.
+ */
+function renderPad(g: Game) {
+  const el = $('pad');
+  if (g.phase !== 'farm' || g.modal) { el.innerHTML = ''; return; }
+  const a = previewAction(g);
+  const { x, y } = facingTile(g);
+  const plot = plotAt(g, x, y);
+  const extra = [
+    g.fertiliser > 0 ? `<button data-act="fertilise">Fertilise <b>${g.fertiliser}</b></button>` : '',
+    g.fixtureInv.length ? `<button data-act="place">Place ${FIXTURES[g.fixtureInv[0]].glyph}</button>` : '',
+    plot?.tilled && !plot.crop ? '<button data-act="untill">Un-till</button>' : '',
+  ].join('');
+  el.innerHTML = `
+    ${extra ? `<div class="pad-extra">${extra}</div>` : ''}
+    <button class="pad-act ${a?.kind ?? 'none'}" data-act="act">
+      <span>${a ? a.label : 'Act'}</span>${a?.minutes ? `<small>${a.minutes} min</small>` : ''}
+    </button>`;
+}
+
 function renderTray(g: Game) {
   $('tray').innerHTML = `
     <div class="hand">
-      <h4>Seed hand <small>${g.hand.length}/${TUNING.handSize} · 1–9, Tab or click to select</small></h4>
+      <h4>Seed hand <small>${g.hand.length}/${TUNING.handSize} · <span class="keys-only">1–9, Tab or click</span><span class="touch-only">tap</span> to select</small></h4>
       <div class="cards">${g.hand.length ? g.hand.map((s, i) => seedCard(s, i, { selected: i === g.selected, act: 'seed', mini: true })).join('') : `<span class="muted">${g.drawPile.length ? `Hand empty. You draw again tomorrow morning (${g.drawPile.length} left in the pile).` : 'No seeds left this week. Compost or harvest instead.'}</span>`}</div>
     </div>`;
 }
@@ -426,7 +449,14 @@ function helpModal() {
         <p><b>Compost</b> spare seeds or produce for fertiliser. Fertilised soil grows Silver, then Gold, produce.</p>
         <p>Between weeks, the <b>Traveling Cart</b> sells Charms, Fixtures and Packs.</p>
       </div>
-      <table class="keys">
+      <table class="keys touch-only">
+        <tr><td>Drag on the left</td><td>Walk. A small push only turns you to face a tile.</td></tr>
+        <tr><td>Big button</td><td>Till, plant, water, harvest, use. It names what it will do.</td></tr>
+        <tr><td>Small buttons</td><td>Fertilise, place a fixture, un-till, when you can</td></tr>
+        <tr><td>Seed cards</td><td>Tap to select</td></tr>
+        <tr><td>☰ Almanac</td><td>Quota, charms, forecasts, basket, pouch</td></tr>
+      </table>
+      <table class="keys keys-only">
         <tr><td><kbd>WASD</kbd> / arrows</td><td>Walk</td></tr>
         <tr><td><kbd>E</kbd> / <kbd>Space</kbd></td><td>Till, plant, water, harvest, use</td></tr>
         <tr><td><kbd>F</kbd></td><td>Fertilise the plot ahead</td></tr>
@@ -465,7 +495,7 @@ function introScreen(g: Game) {
     <p class="lede">Seeds are cards. Produce is your hand. The bin keeps the score.</p>
     <div class="cols">
       <ul>
-        <li>Walk the farm, <b>till</b>, <b>plant</b>, <b>water</b>, and <b>harvest</b> (E). Every step costs daylight.</li>
+        <li>Walk the farm, <b>till</b>, <b>plant</b>, <b>water</b>, and <b>harvest</b><span class="keys-only"> (E)</span>. Every step costs daylight.</li>
         <li>Ship produce at the bin in <b>patterns</b>: Pairs, Trios, Three Sisters, Rainbows.</li>
         <li>Meet each week's <b>Quota</b> within ${TUNING.weekDays} days and ${TUNING.shipments} shipments.</li>
         <li>Buy <b>Charms</b> at the Traveling Cart and break the numbers.</li>
@@ -650,6 +680,7 @@ export function renderAll(g: Game) {
   renderLeft(g);
   renderRight(g);
   renderTray(g);
+  renderPad(g);
   renderActionTag(g);
   renderOverlay(g);
   renderToasts(g);

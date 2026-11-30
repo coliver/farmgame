@@ -302,6 +302,29 @@ describe('panels', () => {
     expect(tag.hidden).toBe(true);
   });
 
+  it('gives the touch pad an Act button that names the action, and extras only when they apply', () => {
+    const g = farm();
+    g.player = { x: FIELD.x0, y: FIELD.y0 - 1, facing: 'down' };
+    renderAll(g);
+    expect(text('#pad .pad-act')).toContain('Till');
+    expect($('#pad .pad-act')!.className).toContain('go');
+    expect($('#pad .pad-extra')).toBeNull();
+    plotAt(g, FIELD.x0, FIELD.y0)!.tilled = true;
+    g.fertiliser = 2;
+    g.fixtureInv = ['scarecrow'];
+    renderAll(g);
+    expect($$('#pad .pad-extra button').map(b => b.dataset.act)).toEqual(['fertilise', 'place', 'untill']);
+    expect(text('#pad [data-act="fertilise"]')).toContain('2');
+    g.player = { x: 1, y: 1, facing: 'up' }; // facing a tree: nothing to do there
+    g.fertiliser = 0; g.fixtureInv = [];
+    renderAll(g);
+    expect(text('#pad .pad-act').trim()).toBe('Act');
+    expect($('#pad .pad-act')!.className).toContain('none');
+    open(g, 'help');
+    expect($('#pad')!.innerHTML).toBe('');
+    expect($('table.keys.touch-only')).not.toBeNull();
+  });
+
   it('spells out what an armed Hard Frost will take', () => {
     const g = farm();
     g.forecasts = ['rain', 'hardFrost'];

@@ -13,6 +13,7 @@ import {
   animating, armFrost, armSell, armedSell, clearAnim, frostArmed, playScore, renderAll, renderToasts, skipScore,
 } from './ui';
 import type { ScoreResult } from './scoring';
+import type { Steer } from './touch';
 
 const canvas = document.getElementById('cv') as HTMLCanvasElement;
 /** Draw at twice the map's size so the canvas stays sharp when scaled up or on dense screens. */
@@ -26,7 +27,9 @@ if (saved?.phase === 'farm') say(g, 'Welcome back. Your farm is as you left it.'
 const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 const view: View = { px: 0, py: 0, fromX: g.player.x, fromY: g.player.y, movedAt: 0, strides: 0, act: null, calm };
 // Debug hook for automated playtests.
-(window as unknown as Record<string, unknown>).__yield = { game: () => g, view: () => view, walkable: (x: number, y: number) => walkable(g, x, y) };
+(window as unknown as Record<string, unknown>).__yield = {
+  game: () => g, view: () => view, steer: (s: Steer | null) => steer(s), walkable: (x: number, y: number) => walkable(g, x, y),
+};
 
 /** Every change to the run passes through here, so this is also where it is saved. */
 function refresh() {
@@ -43,6 +46,7 @@ function begin() {
 
 function openPanel(modal: 'help' | 'pouch' | 'restart') {
   g.modal = modal;
+  setDrawer(false);
   play('open');
 }
 
@@ -83,6 +87,20 @@ const KEY_DIR: Record<string, Dir> = {
 const held: Dir[] = [];
 let lastStep = 0;
 const STEP_MS = 135;
+
+/** A direction pressed. A new direction only turns, so you can face a plot without stepping onto
+ *  it; while the direction stays held, the frame loop walks. */
+function pressDir(dir: Dir) {
+  if (held.includes(dir)) return;
+  held.unshift(dir);
+  const now = performance.now();
+  if (g.player.facing !== dir) { g.player.facing = dir; lastStep = now + 60; refresh(); }
+  else tryStep(dir, now);
+}
+function releaseDir(dir: Dir) {
+  const i = held.indexOf(dir);
+  if (i >= 0) held.splice(i, 1);
+}
 
 function tryStep(dir: Dir, now: number) {
   const fx = g.player.x, fy = g.player.y, day = g.dayCount;
@@ -177,13 +195,7 @@ window.addEventListener('keydown', e => {
   if (e.code !== 'KeyZ' && e.code !== 'KeyX' && !/^(Shift|Control|Alt|Meta)/.test(e.code)) armFrost(null);
 
   if (dir) {
-    if (!e.repeat && !held.includes(dir)) {
-      held.unshift(dir);
-      const now = performance.now();
-      // A fresh press in a new direction only turns, so you can face a plot without stepping onto it.
-      if (g.player.facing !== dir) { g.player.facing = dir; lastStep = now + 60; refresh(); }
-      else tryStep(dir, now);
-    }
+    if (!e.repeat) pressDir(dir);
     return;
   }
   if (e.repeat) return;
@@ -203,9 +215,46 @@ window.addEventListener('keydown', e => {
 });
 window.addEventListener('keyup', e => {
   const dir = KEY_DIR[e.code];
-  if (dir) { const i = held.indexOf(dir); if (i >= 0) held.splice(i, 1); }
+  if (dir) releaseDir(dir);
 });
-window.addEventListener('blur', () => { held.length = 0; });
+window.addEventListener('blur', () => { held.length = 0; stickDir = null; });
+
+// ---------------------------------------------------------------- touch
+
+/** The direction the joystick is walking in, if it is pushed far enough to walk. */
+let stickDir: Dir | null = null;
+
+/** The joystick moved. A small push turns the farmer; a full push walks, as a held key does. */
+function steer(s: Steer | null) {
+  if (s && !farming()) return;
+  if (s) armFrost(null);
+  const walk = s?.walk ? s.dir : null;
+  if (walk !== stickDir) {
+    if (stickDir) releaseDir(stickDir);
+    stickDir = walk;
+    if (walk) { pressDir(walk); return; }
+  }
+  if (s && !s.walk && g.player.facing !== s.dir) { g.player.facing = s.dir; refresh(); }
+}
+
+/** The side panels fold into a drawer on touch screens; this opens and closes it. */
+function setDrawer(open: boolean) {
+  document.getElementById('app')!.classList.toggle('drawer-open', open);
+  document.querySelector('#hud [data-act="drawer"]')?.setAttribute('aria-expanded', String(open));
+}
+
+// Phones and tablets get the joystick and the touch layout. The library loads only for them.
+const coarse = window.matchMedia?.('(pointer: coarse)');
+let stickReady = false;
+function useTouch() {
+  const on = !!coarse?.matches;
+  document.documentElement.classList.toggle('touch', on);
+  if (!on || stickReady) return;
+  stickReady = true;
+  import('./touch').then(t => t.attachStick(document.getElementById('stick-zone')!, steer));
+}
+useTouch();
+coarse?.addEventListener?.('change', useTouch);
 
 // ---------------------------------------------------------------- clicks
 
@@ -242,6 +291,11 @@ document.addEventListener('click', e => {
   if (el.dataset.act !== 'forecast') armFrost(null);
   switch (el.dataset.act) {
     case 'begin': begin(); break;
+    case 'act': if (farming()) after(() => interact(g)); return;
+    case 'fertilise': if (farming()) after(() => fertilise(g)); return;
+    case 'place': if (farming()) after(() => placeFixture(g)); return;
+    case 'untill': if (farming()) after(() => untill(g)); return;
+    case 'drawer': setDrawer(!document.getElementById('app')!.classList.contains('drawer-open')); return;
     case 'seed': selectSeed(g, i); break;
     case 'forecast': if (farming()) after(() => tryForecast(i)); return;
     case 'pick': if (!animating()) { clearAnim(); g.lastResult = null; toggleShip(g, uid); } break;
