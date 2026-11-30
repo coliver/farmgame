@@ -77,12 +77,19 @@ function card(cls: string, attrs: string, inner: string, act?: string, data = ''
 }
 const keyBadge = (k?: string | number) => (k === undefined || k === '' ? '' : `<span class="key">${k}</span>`);
 
+/** Seeds already shown in the hand: a newly drawn one is dealt in, the rest sit still. */
+const dealt = new Set<number>();
+let dealing = 0;
+
 function seedCard(s: Seed, i: number, opts: { selected?: boolean; act?: string; price?: string; mini?: boolean; key?: string | number } = {}) {
   const c = CROPS[s.crop];
+  if (i === 0) dealing = 0;
+  const deal = opts.act === 'seed' && !dealt.has(s.uid);
+  if (deal) dealt.add(s.uid);
   const title = `${c.name} · ${c.family}${c.regrow ? ', regrows' : ''}${s.edition !== 'none' ? ' · ' + EDITION_TEXT[s.edition] : ''}`;
   const key = opts.key ?? (opts.act === 'seed' && i < 9 ? i + 1 : undefined);
-  return card(`seed ed-${s.edition} ${opts.selected ? 'sel' : ''} ${opts.mini ? 'mini' : ''}`,
-    `style="--c:${c.color}" title="${title}" ${opts.act === 'seed' ? `aria-pressed="${!!opts.selected}"` : ''}`, `
+  return card(`seed ed-${s.edition} ${opts.selected ? 'sel' : ''} ${opts.mini ? 'mini' : ''}${deal ? ' deal' : ''}`,
+    `style="--c:${c.color}${deal ? `;--d:${dealing++}` : ''}" title="${title}" ${opts.act === 'seed' ? `aria-pressed="${!!opts.selected}"` : ''}`, `
     <span class="orb"></span>
     <span class="name ${c.name.length > 8 ? 'long' : ''}">${c.name}</span>
     <span class="meta"><span>◷${c.days}d</span><span class="yv">Y${c.yield}</span></span>
