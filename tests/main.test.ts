@@ -75,12 +75,12 @@ describe('main', () => {
     g.basket = [{ uid: 1, crop: 'kale', quality: 0 }];
     g.modal = 'ship';
     click('pick', { uid: '1' });
-    tap('NumpadEnter'); expect(g.shipmentsLeft).toBe(3);
-    vi.advanceTimersByTime(10_000);
+    tap('NumpadEnter'); expect(g.basket).toHaveLength(0);
     g.modal = 'sleep';
     tap('NumpadEnter'); expect(g.dayInWeek).toBe(2);
-    g.phase = 'victory';
-    tap('NumpadEnter'); expect(g.phase).toBe('shop');
+    g.phase = 'shop';
+    tap('NumpadEnter'); expect(g.phase).toBe('farm');
+    expect(g.week).toBe(2);
   });
 
   it('a new direction turns in place; the next press walks; holding repeats', () => {
@@ -212,7 +212,13 @@ describe('main', () => {
     tap('KeyZ'); tap('KeyX');
     expect(g.forecasts).toHaveLength(1);
     key('KeyE', { repeat: true });
-    tap('KeyQ'); // unbound
+    tap('KeyK'); // unbound
+    expect(g.redraws).toBe(1);
+    tap('KeyQ'); // redraw the hand
+    expect(g.redraws).toBe(0);
+    expect(document.querySelector('[data-act=redraw]')!.hasAttribute('disabled')).toBe(true);
+    tap('KeyQ'); // already used today: refused
+    expect(g.log[g.log.length - 1].text).toMatch(/redrawn today already/);
     const selected = g.selected;
     g.hand = [];
     tap('Tab');
@@ -241,10 +247,10 @@ describe('main', () => {
     click('look', { part: 'hat', v: 'sombrero' }); // not an option: ignored
     frame();
     expect(view().look?.hat).toBe('cap');
-    const reroll = vi.spyOn(audio, 'play');
+    const shuffle = vi.spyOn(audio, 'play');
     click('randomLook');
-    expect(reroll).toHaveBeenCalledWith('reroll');
-    reroll.mockRestore();
+    expect(shuffle).toHaveBeenCalledWith('redraw');
+    shuffle.mockRestore();
     tap('KeyE'); expect(g.modal).toBe('farmer'); // farm keys ignored
     tap('Enter'); expect(g.modal).toBeNull(); // Enter closes it, as Done does
     click('farmer'); expect(g.modal).toBe('farmer');
@@ -279,49 +285,49 @@ describe('main', () => {
     g.modal = 'compost';
     click('compostSeed', { i: '0' });
     click('compostProduce', { uid: '55' });
-    expect(g.compostedTotal).toBe(2);
+    expect(g.fertiliser).toBe(2);
   });
 
-  it('ships by clicking, locks input during the count, then allows closing', () => {
+  it('sells by clicking or Enter, and closes with Escape', () => {
     const g = game();
-    g.basket = [{ uid: 1, crop: 'kale', quality: 0 }, { uid: 2, crop: 'kale', quality: 0 }];
+    g.basket = [{ uid: 1, crop: 'kale', quality: 0 }, { uid: 2, crop: 'carrot', quality: 0 }];
     g.player = { x: 6, y: 4, facing: 'up' };
     tap('KeyE');
-    tap('Enter'); // nothing selected
-    expect(g.shipmentsLeft).toBe(4);
-    click('pick', { uid: '1' }); click('pick', { uid: '2' });
-    click('ship');
-    expect(g.weekScore).toBeGreaterThan(0);
-    const left = g.shipmentsLeft;
-    click('pick', { uid: '1' }); click('close'); tap('Escape');
-    expect(g.shipmentsLeft).toBe(left);
     expect(g.modal).toBe('ship');
-    vi.advanceTimersByTime(10_000);
+    const money = g.money;
+    tap('Enter'); // nothing picked
+    expect(g.money).toBe(money);
+    click('pick', { uid: '1' });
+    click('sellProduce');
+    expect(g.money).toBe(money + 2);
+    click('pick', { uid: '2' });
+    tap('Enter');
+    expect(g.money).toBe(money + 5);
+    expect(g.basket).toHaveLength(0);
     tap('Escape');
     expect(g.modal).toBeNull();
-    expect(g.phase).toBe('farm');
   });
 
-  it('Enter, Space, the skip button or a click on the bin jumps the count to its total', () => {
+  it('Enter fills an order the pick matches, rather than selling it; so does its Fill button', () => {
     const g = game();
-    const shipOne = (uid: number) => {
-      g.basket = [{ uid, crop: 'kale', quality: 0 }];
-      g.modal = 'ship';
-      click('pick', { uid: String(uid) });
-      click('ship');
-      expect(document.querySelector('.scorebox.done')).toBeNull();
-    };
-    shipOne(11); tap('Enter');
-    expect(document.querySelector('.scorebox.done')).not.toBeNull();
-    expect(g.shipmentsLeft).toBe(3); // skipping did not ship again
-    shipOne(12); tap('Space');
-    expect(document.querySelector('.scorebox.done')).not.toBeNull();
-    shipOne(13); click('skipScore');
-    expect(document.querySelector('.scorebox.done')).not.toBeNull();
-    shipOne(14); document.querySelector<HTMLElement>('.modal.ship .scorebox')!.click();
-    expect(document.querySelector('.scorebox.done')).not.toBeNull();
-    document.querySelector<HTMLElement>('.modal.ship .scorebox')!.click(); // landed: nothing to skip
-    expect(g.shipmentsLeft).toBe(0);
+    g.orders = [
+      { kind: 'crop', crop: 'kale', count: 2, minQuality: 0, reward: 16, filled: false },
+      { kind: 'crop', crop: 'carrot', count: 1, minQuality: 0, reward: 12, filled: false },
+    ];
+    g.basket = [{ uid: 1, crop: 'kale', quality: 0 }, { uid: 2, crop: 'kale', quality: 0 }, { uid: 3, crop: 'carrot', quality: 0 }];
+    g.modal = 'ship';
+    const money = g.money;
+    click('pick', { uid: '1' }); click('pick', { uid: '2' });
+    tap('Enter');
+    expect(g.orders[0].filled).toBe(true);
+    expect(g.money).toBe(money + 16);
+    expect(document.querySelector('.confetti')).not.toBeNull(); // a filled order showers leaves
+    vi.advanceTimersByTime(4000);
+    expect(document.querySelector('.confetti')).toBeNull();
+    click('pick', { uid: '3' });
+    click('fill', { i: '1' });
+    expect(g.orders[1].filled).toBe(true);
+    expect(g.money).toBe(money + 28);
   });
 
   it('sorting reorders the cards but not the basket or the picking order', () => {
@@ -342,47 +348,16 @@ describe('main', () => {
     expect(order()).toEqual(['1', '2', '3']);
   });
 
-  it('spending the last shipment short of quota ends the run after the count', () => {
-    const g = game();
-    g.shipmentsLeft = 1;
-    g.basket = [{ uid: 1, crop: 'radish', quality: 0 }];
-    g.modal = 'ship';
-    click('pick', { uid: '1' });
-    tap('Enter');
-    expect(g.phase).toBe('farm');
-    vi.advanceTimersByTime(10_000);
-    expect(g.phase).toBe('gameover');
-  });
-
-  it('a pending game over never leaks into a new run', () => {
-    const g = game();
-    g.shipmentsLeft = 1;
-    g.basket = [{ uid: 1, crop: 'radish', quality: 0 }];
-    g.modal = 'ship';
-    click('pick', { uid: '1' });
-    tap('Enter');
-    vi.advanceTimersByTime(700); // count finished, game over still pending
-    click('newRun');
-    vi.advanceTimersByTime(10_000);
-    expect(game()).not.toBe(g);
-    expect(game().phase).toBe('intro');
-  });
-
   it('sleeps by key and by button', () => {
     const g = game();
     g.modal = 'sleep'; tap('Enter'); expect(g.dayInWeek).toBe(2);
     g.modal = 'sleep'; click('sleep'); expect(g.dayInWeek).toBe(3);
   });
 
-  it('victory, then the cart: buy, choose, skip, reroll, sell and leave', () => {
+  it('the cart: buy, choose, skip, sell and leave into the next season', () => {
     const g = game();
-    g.week = 3; g.weekCleared = true;
+    g.week = 3; g.dayInWeek = 5;
     click('sleep');
-    expect(g.phase).toBe('victory');
-    tap('Enter');
-    expect(g.phase).toBe('shop');
-    g.phase = 'victory';
-    click('continue');
     expect(g.phase).toBe('shop');
 
     g.money = 0;
@@ -392,8 +367,6 @@ describe('main', () => {
     expect(document.querySelector('.flash')).toBeNull();
 
     g.money = 100;
-    click('skip'); // re-render so the Reroll button is enabled again
-    click('reroll'); expect(g.money).toBe(98);
     click('buy', { i: '0' }); expect(g.charms).toHaveLength(1);
     click('sell', { i: '0' }); expect(g.charms).toHaveLength(1); // armed, not sold
     expect(document.querySelector('[data-act=sell]')!.textContent).toContain('Sell for');
@@ -404,29 +377,30 @@ describe('main', () => {
     click('choose', { i: '0' });
     expect(document.querySelector('.flash')!.textContent).toMatch(/full/);
     click('skip'); expect(g.pack).toBeNull();
-    g.pack = { kind: 'almanac', patterns: ['pair'] };
-    click('choose', { i: '0' }); expect(g.levels.pair).toBe(2);
+    g.pack = { kind: 'seed', seeds: [{ uid: 4242, crop: 'cabbage', edition: 'none' }] };
+    click('choose', { i: '0' }); expect(g.pouch.some(s => s.uid === 4242)).toBe(true);
 
     click('leave');
     expect(g.phase).toBe('farm');
     expect(g.season).toBe(2);
   });
 
-  it('the cart from the keyboard: number keys buy, Shift sells on the second press, R rerolls, Enter leaves', () => {
+  it('the cart from the keyboard: number keys buy, Shift sells on the second press, Enter leaves', () => {
     const g = game();
-    g.weekCleared = true;
+    g.dayInWeek = 5;
     click('sleep');
     expect(g.phase).toBe('shop');
     g.money = 100;
+    g.forecasts = [];
     g.shop = [
-      { kind: 'charm', id: 'greenThumb', cost: 4, sold: false },
+      { kind: 'charm', id: 'luckyClover', cost: 4, sold: false },
       { kind: 'charm', id: 'rootCellar', cost: 5, sold: false },
       { kind: 'fixture', id: 'sprinkler', cost: 6, sold: false },
-      { kind: 'pack', id: 'almanac', cost: 4, sold: false },
+      { kind: 'pack', id: 'forecast', cost: 4, sold: false },
       { kind: 'pack', id: 'seed', cost: 3, sold: false },
     ];
     tap('Digit1');
-    expect(g.charms).toEqual(['greenThumb']);
+    expect(g.charms).toEqual(['luckyClover']);
     tap('Digit3');
     expect(g.fixtureInv).toEqual(['sprinkler']);
     tap('Digit9'); // nothing there
@@ -438,16 +412,16 @@ describe('main', () => {
     key('Digit1', { shiftKey: true }); key('Digit1', { shiftKey: true });
     expect(g.charms).toHaveLength(0);
     key('Digit5', { shiftKey: true }); // no charm in that slot
-    tap('KeyR');
-    expect(g.rerollCost).toBe(3);
-    tap('KeyQ'); // unbound on the cart
-    tap('Digit4'); // opens the almanac pack
-    expect(g.pack?.kind).toBe('almanac');
+    const money = g.money;
+    tap('KeyR'); tap('KeyQ'); // unbound on the cart
+    expect(g.money).toBe(money);
+    tap('Digit4'); // opens the forecast pack
+    expect(g.pack?.kind).toBe('forecast');
     tap('Digit9'); // out of range: the pack stays open
     expect(g.pack).not.toBeNull();
-    const id = g.pack!.patterns![1];
+    const id = g.pack!.forecasts![1];
     tap('Digit2');
-    expect(g.levels[id]).toBe(2);
+    expect(g.forecasts).toEqual([id]);
     tap('Digit5'); // the seed packet
     tap('Escape');
     expect(g.pack).toBeNull();
@@ -456,23 +430,15 @@ describe('main', () => {
     expect(g.week).toBe(2);
   });
 
-  it('Enter starts a new run from the game over screen', () => {
-    const g = game();
-    g.phase = 'gameover';
-    tap('Enter');
-    expect(game()).not.toBe(g);
-    expect(game().phase).toBe('intro');
-  });
-
   it('a focused button on a panel presses itself; the shortcut for that key stands aside', () => {
     const g = game();
     g.basket = [{ uid: 1, crop: 'kale', quality: 0 }];
     g.modal = 'ship';
     click('pick', { uid: '1' });
-    const btn = document.querySelector<HTMLElement>('[data-act=ship]')!;
+    const btn = document.querySelector<HTMLElement>('[data-act=sellProduce]')!;
     btn.focus();
     btn.dispatchEvent(new KeyboardEvent('keydown', { code: 'Enter', bubbles: true, cancelable: true }));
-    expect(g.shipmentsLeft).toBe(4); // jsdom has no native press; the point is the shortcut did not ship
+    expect(g.basket).toHaveLength(1); // jsdom has no native press; the point is the shortcut did not sell
     const space = new KeyboardEvent('keydown', { code: 'Space', bubbles: true, cancelable: true });
     btn.dispatchEvent(space);
     expect(space.defaultPrevented).toBe(false);
@@ -535,20 +501,17 @@ describe('main', () => {
     expect(audio.isMuted()).toBe(false);
   });
 
-  it('plays cues once, and counts a quota-meeting shipment aloud', () => {
+  it('plays cues once: a sale rings, a filled order gets its fanfare', () => {
     const play = vi.spyOn(audio, 'play');
     const g = game();
-    g.quota = 1;
-    g.basket = [{ uid: 1, crop: 'kale', quality: 1 }];
+    g.orders = [{ kind: 'crop', crop: 'kale', count: 1, minQuality: 0, reward: 8, filled: false }];
+    g.basket = [{ uid: 1, crop: 'kale', quality: 1 }, { uid: 2, crop: 'radish', quality: 0 }];
     g.modal = 'ship';
+    click('pick', { uid: '2' });
+    click('sellProduce');
     click('pick', { uid: '1' });
-    click('ship');
-    vi.advanceTimersByTime(10_000);
-    const names = play.mock.calls.map(c => c[0]);
-    expect(names.slice(0, 2)).toEqual(['select', 'ship']);
-    expect(names.slice(-2)).toEqual(['total', 'quotaMet']);
-    expect(names).toContain('chip');
-    expect(names).toContain('mult');
+    click('fill', { i: '0' });
+    expect(play.mock.calls.map(c => c[0])).toEqual(['select', 'sell', 'select', 'order']);
     expect(g.cues).toEqual([]);
     play.mockRestore();
   });

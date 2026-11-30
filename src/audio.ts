@@ -1,8 +1,8 @@
 // Synthesised sound effects (Web Audio). No audio files; every sound is a short list of voices.
 import type { Cue } from './game';
 
-/** Cues raised by the rules, plus sounds that belong to the interface and the score count. */
-export type Sound = Cue | 'close' | 'chip' | 'mult' | 'total' | 'quotaMet' | 'heatwave' | 'lightning' | 'twinMoon' | 'hardFrost' | 'longDay';
+/** Cues raised by the rules, plus sounds that belong to the interface and the forecasts' weather. */
+export type Sound = Cue | 'close' | 'heatwave' | 'lightning' | 'twinMoon' | 'hardFrost' | 'longDay';
 
 export interface Voice {
   wave: OscillatorType | 'noise';
@@ -53,21 +53,15 @@ export const SOUNDS: Record<Sound, Voice[]> = {
   deny: [tone('square', 170, 0.09, 0.14), tone('square', 130, 0.14, 0.14, 0.09)],
   // days and weeks
   newDay: [...run([392, 523, 659, 784], 0.1, 0.5, 0.14, 0.15, 'sine'), tone('triangle', 1568, 0.6, 0.04, 0.5)],
-  crows: [0.7, 0.95, 1.4].flatMap((at, i) => [noise(1300 - i * 80, 0.18, 0.9, at, 700, 4), tone('sawtooth', 560 - i * 30, 0.18, 0.1, at, 380)]),
   cart: run([523, 659, 523, 784], 0.12, 0.25, 0.18),
-  victory: run([392, 523, 659, 784, 659, 1047], 0.15, 0.5, 0.22),
-  gameOver: run([392, 330, 262, 196], 0.22, 0.5, 0.25, 0, 'sine'),
-  // the cart
+  // the cart and the seed hand
   coin: [tone('square', 988, 0.07, 0.12), tone('square', 1319, 0.22, 0.12, 0.07), tone('sine', 2637, 0.2, 0.05, 0.07)],
   pack: [noise(3000, 0.15, 0.35, 0, 800), ...run([587, 784, 988], 0.06, 0.2, 0.16, 0.1)],
   choose: run([523, 784, 1047], 0.06, 0.22, 0.2),
-  reroll: [0, 0.07, 0.14].map(at => noise(2200, 0.05, 0.35, at, 1200)),
-  // the shipping bin
-  ship: [tone('sine', 130, 0.18, 0.45, 0, 70), noise(500, 0.08, 0.35)],
-  chip: [tone('triangle', 392, 0.09, 0.25)],
-  mult: [tone('square', 523, 0.08, 0.1), tone('triangle', 784, 0.12, 0.18)],
-  total: [262, 392, 523].map(f => tone('triangle', f, 0.45, 0.18)),
-  quotaMet: run([523, 659, 784, 1047], 0.11, 0.4, 0.22, 0.35),
+  redraw: [0, 0.07, 0.14].map(at => noise(2200, 0.05, 0.35, at, 1200)),
+  // the shipping bin: produce thuds into the bin and coins ring; a filled order gets a fanfare
+  sell: [tone('sine', 130, 0.18, 0.45, 0, 70), noise(500, 0.08, 0.35), tone('square', 988, 0.07, 0.1, 0.12), tone('square', 1319, 0.2, 0.1, 0.19)],
+  order: [tone('sine', 130, 0.18, 0.4, 0, 70), ...run([523, 659, 784, 1047], 0.11, 0.4, 0.22, 0.15)],
 };
 
 // ---------------------------------------------------------------- mute preference

@@ -26,7 +26,7 @@ describe('saving', () => {
     expect(back.money).toBe(42);
     expect(back.plots).toEqual(g.plots);
     expect(back.hand).toEqual(g.hand);
-    for (const run of [g, back]) { run.charms = ['crowsBargain']; sleep(run); }
+    for (const run of [g, back]) { run.charms = ['luckyClover']; sleep(run); }
     expect(back.plots).toEqual(g.plots);
     expect(back.rngState).toBe(g.rngState);
   });
@@ -45,13 +45,7 @@ describe('saving', () => {
   it('drops panels, picks, messages and sounds', () => {
     const g = farm();
     g.modal = 'ship'; g.shipSel = [1]; say(g, 'old news');
-    expect(reload(g)).toMatchObject({ modal: null, shipSel: [], lastResult: null, log: [], cues: [] });
-  });
-
-  it('ends a run that was closed during its losing count', () => {
-    const g = farm();
-    g.doomed = true;
-    expect(reload(g).phase).toBe('gameover');
+    expect(reload(g)).toMatchObject({ modal: null, shipSel: [], log: [], cues: [] });
   });
 
   it('ignores a missing, damaged or outdated save', () => {
@@ -62,7 +56,8 @@ describe('saving', () => {
     expect(loadGame()).toBeNull();
     saveGame(farm());
     const old = stored();
-    localStorage.setItem('yield.save', JSON.stringify({ ...old, version: 0 }));
+    // a save from before orders replaced quotas
+    localStorage.setItem('yield.save', JSON.stringify({ ...old, version: 1 }));
     expect(loadGame()).toBeNull();
     delete old.game.cues;
     localStorage.setItem('yield.save', JSON.stringify(old));

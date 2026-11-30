@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CropId, Quality } from '../src/data';
-import type { Produce } from '../src/scoring';
+import type { Produce } from '../src/orders';
 
 const basket: Produce[] = ([
   ['radish', 0], ['kale', 1], ['carrot', 0], ['kale', 3], ['squash', 2], ['kale', 0], ['carrot', 2],
@@ -12,7 +12,7 @@ beforeEach(() => { vi.resetModules(); localStorage.clear(); });
 afterEach(() => vi.restoreAllMocks());
 
 describe('sorting produce', () => {
-  const sorted = async (mode: 'harvest' | 'crop' | 'family' | 'quality' | 'yield') =>
+  const sorted = async (mode: 'harvest' | 'crop' | 'family' | 'quality' | 'price') =>
     shown((await import('../src/sort')).sortProduce(basket, mode));
 
   it('keeps harvest order, as a copy', async () => {
@@ -30,12 +30,12 @@ describe('sorting produce', () => {
     expect(await sorted('family')).toBe('kale3 kale1 kale0 carrot2 carrot0 radish0 squash2');
   });
 
-  it('orders by quality, then yield', async () => {
+  it('orders by quality, then price', async () => {
     expect(await sorted('quality')).toBe('kale3 squash2 carrot2 kale1 carrot0 kale0 radish0');
   });
 
-  it('orders by yield, then quality', async () => {
-    expect(await sorted('yield')).toBe('squash2 carrot2 carrot0 kale3 kale1 kale0 radish0');
+  it('orders by what each sells for, quality included, then quality', async () => {
+    expect(await sorted('price')).toBe('squash2 kale3 carrot2 kale1 carrot0 kale0 radish0');
   });
 
   it('leaves the basket alone', async () => {

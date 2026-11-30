@@ -2,7 +2,7 @@
 import { newRun, type Game, type Seed } from './game';
 
 const KEY = 'yield.save';
-const VERSION = 1; // bump when saved runs can no longer be read correctly
+const VERSION = 2; // bump when saved runs can no longer be read correctly (2: orders replaced quotas)
 
 export function saveGame(g: Game) {
   try { localStorage.setItem(KEY, JSON.stringify({ version: VERSION, game: g })); }
@@ -17,9 +17,8 @@ export function loadGame(): Game | null {
     const g = data.game as Game;
     if (!Object.keys(newRun(0)).every(key => key in g)) return null; // saved before a field existed
     relinkSeeds(g);
-    // Nothing mid-flight survives a reload: panels, picks, the score count, messages and sounds.
-    g.modal = null; g.shipSel = []; g.lastResult = null; g.log = []; g.cues = [];
-    if (g.doomed) g.phase = 'gameover'; // closed while the losing score was still counting
+    // Nothing mid-flight survives a reload: panels, picks, messages and sounds.
+    g.modal = null; g.shipSel = []; g.log = []; g.cues = [];
     return g;
   } catch {
     return null;

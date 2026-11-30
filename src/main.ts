@@ -2,8 +2,8 @@ import './fonts.css';
 import './style.css';
 import { ambience, play, toggleMusic, toggleMuted } from './audio';
 import {
-  buy, choosePack, compostProduce, compostSeed, continueFromVictory, fertilise, interact,
-  leaveShop, move, newRun, placeFixture, reroll, say, selectSeed, sellCharm, ship, skipPack,
+  buy, choosePack, compostProduce, compostSeed, fertilise, fillOrder, fillable, interact,
+  leaveShop, move, newRun, placeFixture, redrawHand, say, selectSeed, sellCharm, sellSelected, skipPack,
   dayLength, facingTile, plotAt, tileAt, sleep, toggleShip, untill, useForecast, walkable, type Dir, type Game,
 } from './game';
 import { CH, CW, actFor, draw, drawPortrait, type View } from './render';
@@ -11,10 +11,7 @@ import { look, randomLook, replaceLook, setLook, type Part } from './farmer';
 import { loadGame, saveGame } from './save';
 import { setSortMode, type SortMode } from './sort';
 import { CROPS } from './data';
-import {
-  animating, armFrost, armSell, armedSell, clearAnim, frostArmed, initTips, playScore, renderAll, renderToasts, skipScore,
-} from './ui';
-import type { ScoreResult } from './scoring';
+import { armFrost, armSell, armedSell, frostArmed, initTips, renderAll, renderToasts } from './ui';
 import type { Steer } from './touch';
 
 const canvas = document.getElementById('cv') as HTMLCanvasElement;
@@ -38,8 +35,7 @@ function refresh() {
   for (const c of g.cues.splice(0)) {
     if (c === 'rain') view.rainAt = performance.now();
     if (c === 'newDay') view.dawnAt = performance.now();
-    if (c === 'crows') view.crowsAt = performance.now();
-    if (c === 'victory') celebrate();
+    if (c === 'order') celebrate();
     play(c, c === 'step' ? footing() : 1);
   }
   renderAll(g);
@@ -66,14 +62,13 @@ function openPanel(modal: 'help' | 'pouch' | 'restart' | 'farmer') {
   play('open');
 }
 
-/** The farmer panel opens from the title page or the farm, never over the Cart or an end screen. */
+/** The farmer panel opens from the title page or the farm, never over the Cart. */
 function openFarmer() {
   if (g.phase === 'intro' ? !g.modal : farming()) openPanel('farmer');
 }
 
 function closePanel() {
   g.modal = null;
-  clearAnim();
   play('close');
 }
 
@@ -186,7 +181,6 @@ function cartKey(e: KeyboardEvent) {
   }
   if (i >= 0 && e.shiftKey) trySell(i);
   else if (i >= 0) { armSell(-1); const err = buy(g, i); if (err) flash(err); }
-  else if (e.code === 'KeyR') { armSell(-1); reroll(g); }
   else return;
   refresh();
 }
@@ -201,7 +195,7 @@ window.addEventListener('keydown', e => {
   if (e.code === 'Space' || (e.code === 'Tab' && farming())) e.preventDefault();
 
   if (e.code === 'Escape') {
-    if (g.modal && !animating()) { closePanel(); refresh(); }
+    if (g.modal) { closePanel(); refresh(); }
     else if (g.phase === 'shop' && g.pack) { skipPack(g); play('close'); refresh(); }
     else if (g.phase === 'shop' && armedSell() >= 0) { armSell(-1); refresh(); }
     return;
@@ -224,14 +218,11 @@ window.addEventListener('keydown', e => {
   }
   if (confirmKey) {
     if (g.phase === 'intro') { begin(); refresh(); }
-    else if (g.phase === 'victory') { continueFromVictory(g); refresh(); }
-    else if (g.phase === 'gameover') { startNewRun(); refresh(); }
     else if (g.phase === 'shop' && !g.pack) { armSell(-1); after(() => leaveShop(g)); }
     else if (g.modal === 'sleep') after(() => sleep(g));
-    else if (g.modal === 'ship') { if (animating()) skipScore(); else doShip(); }
+    else if (g.modal === 'ship') { binConfirm(); refresh(); }
     return;
   }
-  if (e.code === 'Space' && g.modal === 'ship' && animating()) { skipScore(); return; }
   if (g.phase === 'shop') { cartKey(e); return; }
   if (!farming()) return;
   // Any other key on the farm calls off a Hard Frost waiting for its second press.
@@ -251,6 +242,7 @@ window.addEventListener('keydown', e => {
     case 'KeyX': after(() => tryForecast(1)); break;
     case 'KeyH': openPanel('help'); refresh(); break;
     case 'KeyP': openPanel('pouch'); refresh(); break;
+    case 'KeyQ': redrawHand(g); refresh(); break;
     case 'Tab': if (g.hand.length) { selectSeed(g, (g.selected + (e.shiftKey ? -1 : 1) + g.hand.length) % g.hand.length); refresh(); } break;
     default:
       if (/^Digit[1-9]$/.test(e.code)) { selectSeed(g, Number(e.code.slice(5)) - 1); refresh(); }
@@ -301,33 +293,16 @@ coarse?.addEventListener?.('change', useTouch);
 
 // ---------------------------------------------------------------- clicks
 
-/** Each counted line climbs a semitone; the total lands with a chord, and a fanfare if it met the quota. */
-function scoreSound(run: Game, res: ScoreResult, step: number) {
-  if (step > res.lines.length) {
-    play(res.total > 0 ? 'total' : 'deny');
-    if (run.weekCleared) { play('quotaMet'); celebrate(); }
-    return;
-  }
-  const line = res.lines[step - 1], prev = res.lines[step - 2];
-  play(prev && line.quality !== prev.quality ? 'mult' : 'chip', 2 ** (Math.min(step - 1, 24) / 12));
-}
-
-function doShip() {
-  if (animating()) return;
-  const run = g;
-  const res = ship(run);
-  const endRun = () => {
-    if (g !== run) return; // a new run started while the score was on screen
-    g.modal = null; g.phase = 'gameover'; clearAnim(); play('gameOver'); refresh();
-  };
-  if (res) playScore(res, refresh, run.doomed ? endRun : undefined, step => scoreSound(run, res, step));
-  refresh();
+/** Enter at the bin: fill the first order the picked produce fills, since orders pay more; else sell it. */
+function binConfirm() {
+  const ready = fillable(g);
+  if (ready.length) fillOrder(g, ready[0]);
+  else sellSelected(g);
 }
 
 document.addEventListener('click', e => {
   const el = (e.target as HTMLElement).closest<HTMLElement>('[data-act]');
-  // A click anywhere on the bin while the score is counting jumps to the total.
-  if (!el) { if (animating() && (e.target as HTMLElement).closest('.modal.ship')) skipScore(); return; }
+  if (!el) return;
   const i = Number(el.dataset.i);
   const uid = Number(el.dataset.uid);
   if (el.dataset.act !== 'sell') armSell(-1);
@@ -341,10 +316,12 @@ document.addEventListener('click', e => {
     case 'drawer': setDrawer(!document.getElementById('app')!.classList.contains('drawer-open')); return;
     case 'seed': selectSeed(g, i); break;
     case 'forecast': if (farming()) after(() => tryForecast(i)); return;
-    case 'pick': if (!animating()) { clearAnim(); g.lastResult = null; toggleShip(g, uid); } break;
-    case 'ship': doShip(); return;
-    case 'skipScore': skipScore(); return;
-    case 'close': if (!animating()) closePanel(); break;
+    case 'pick': toggleShip(g, uid); break;
+    case 'sellProduce': sellSelected(g); break;
+    case 'sell': trySell(i); break;
+    case 'fill': fillOrder(g, i); break;
+    case 'redraw': if (farming()) redrawHand(g); break;
+    case 'close': closePanel(); break;
     case 'sleep': after(() => sleep(g)); return;
     case 'compostSeed': compostSeed(g, i); break;
     case 'compostProduce': compostProduce(g, uid); break;
@@ -356,25 +333,22 @@ document.addEventListener('click', e => {
     case 'restart': openPanel('restart'); break;
     case 'farmer': openFarmer(); break;
     case 'look': if (setLook(el.dataset.part as Part, el.dataset.v ?? '')) play('select'); break;
-    case 'randomLook': replaceLook(randomLook()); play('reroll'); break;
+    case 'randomLook': replaceLook(randomLook()); play('redraw'); break;
     case 'buy': { const err = buy(g, i); if (err) flash(err); break; }
     case 'choose': { const err = choosePack(g, i); if (err) flash(err); break; }
     case 'skip': skipPack(g); play('close'); break;
-    case 'reroll': reroll(g); break;
-    case 'sell': trySell(i); break;
     case 'leave': after(() => leaveShop(g)); return;
-    case 'continue': continueFromVictory(g); break;
     case 'newRun': startNewRun(); break;
   }
   refresh();
 });
 
 function startNewRun() {
-  g = newRun(); clearAnim(); play('open');
+  g = newRun(); play('open');
   view.fromX = g.player.x; view.fromY = g.player.y; view.act = null;
 }
 
-/** The week's quota is met: a shower of leaves and petals falls across the screen. */
+/** An order is filled: a shower of leaves and petals falls across the screen. */
 function celebrate() {
   if (calm) return;
   const box = document.createElement('div');

@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CHARMS, FORECASTS, OMENS, type CharmId, type ForecastId, type OmenId } from '../src/data';
-import { FIELD, newRun, plotAt, say, ship, sleep, toggleShip, type Game, type Modal } from '../src/game';
-import { animating, armFrost, clearAnim, initTips, playScore, renderAll, renderToasts, skipScore, stepDelay } from '../src/ui';
+import { CHARMS, FORECASTS, TUNING, type CharmId, type ForecastId } from '../src/data';
+import { FIELD, newRun, plotAt, say, sleep, toggleShip, type Game, type Modal } from '../src/game';
+import type { Order } from '../src/orders';
+import { armFrost, initTips, renderAll, renderToasts } from '../src/ui';
 import { mountPage } from './dom';
 
 const $ = (sel: string) => document.querySelector<HTMLElement>(sel);
@@ -20,7 +21,18 @@ function stock(g: Game, n: number) {
 }
 
 beforeEach(mountPage);
-afterEach(() => { clearAnim(); vi.useRealTimers(); });
+afterEach(() => { vi.useRealTimers(); });
+
+/** A board of one order of each kind. */
+function board(g: Game): Order[] {
+  g.orders = [
+    { kind: 'crop', crop: 'kale', count: 2, minQuality: 0, reward: 16, filled: false },
+    { kind: 'family', family: 'Root', count: 3, minQuality: 1, reward: 40, seed: 'carrot', filled: false },
+    { kind: 'sisters', count: 3, minQuality: 0, reward: 36, filled: true },
+    { kind: 'variety', count: 4, minQuality: 0, reward: 30, filled: false },
+  ];
+  return g.orders;
+}
 
 describe('entrance animation', () => {
   it('plays when a screen appears, not when the same screen is redrawn', () => {
@@ -37,111 +49,11 @@ describe('entrance animation', () => {
     g.phase = 'shop';
     renderAll(g);
     expect($('#overlay')!.className).toBe('open');
-    g.pack = { kind: 'almanac', patterns: ['pair'] };
+    g.pack = { kind: 'forecast', forecasts: ['rain'] };
     renderAll(g);
     expect($('#overlay')!.className).toBe('open');
     renderAll(g);
     expect($('#overlay')!.className).toBe('open still');
-  });
-
-});
-
-describe('the score count', () => {
-  /** Ship kale 800 (Normal) and 801 (Silver) as a Pair, with charms that add lines to both. */
-  function shipPair(charms: CharmId[] = ['trellisTwine', 'greenThumb'], quota?: number) {
-    vi.useFakeTimers();
-    const g = farm();
-    g.charms = charms;
-    if (quota) g.quota = quota;
-    stock(g, 3);
-    g.modal = 'ship';
-    toggleShip(g, 800); toggleShip(g, 801);
-    const res = ship(g)!;
-    let at = 0;
-    /** Advance the clock to just after line `step` is counted. */
-    const reach = (step: number) => {
-      for (let s = at + 1; s <= step; s++) vi.advanceTimersByTime(stepDelay(s, res.lines.length));
-      at = step;
-    };
-    return { g, res, reach };
-  }
-
-  it('paces the count: slower first, quicker later, with a beat before the total', () => {
-    expect(stepDelay(1, 10)).toBe(240);
-    expect(stepDelay(5, 10)).toBeLessThan(stepDelay(2, 10));
-    expect(stepDelay(30, 40)).toBe(80);
-    expect(stepDelay(11, 10)).toBe(320);
-  });
-
-  it('keeps the shipped cards on the table and lights each one as it scores', () => {
-    const { g, res, reach } = shipPair();
-    playScore(res, () => renderAll(g));
-    renderAll(g);
-    expect($$('.played .card.produce').map(c => c.dataset.uid)).toEqual(['800', '801']);
-    expect($$('.played .card.scored')).toHaveLength(2);
-    expect($('.played .counting')).toBeNull();
-    expect(text('.modal')).toContain('Week tally 0 /'); // the shipment is not added until it lands
-    expect($$('.rest .card.dim')).toHaveLength(1);
-    expect($('[data-act=skipScore]')).not.toBeNull();
-
-    reach(1); // the pattern itself
-    expect(text('.scorebox .caption')).toContain('Pair');
-    expect($('.scorebox .y.bump')).not.toBeNull();
-    expect($('.scorebox .q.bump')).not.toBeNull();
-
-    reach(2); // Kale +7 Yield, on the first card
-    expect($('.played .counting')!.dataset.uid).toBe('800');
-    expect(text('.played .pop.y')).toBe('+7');
-    expect($('.scorebox .y.bump')).not.toBeNull();
-    expect($('.scorebox .q.bump')).toBeNull();
-    expect($('.charm-strip .lit')).toBeNull();
-
-    reach(res.lines.findIndex(l => l.charm === 'greenThumb') + 1);
-    expect(text('.charm-strip .lit')).toContain('Green Thumb');
-
-    reach(res.lines.findIndex(l => l.charm === 'trellisTwine') + 1);
-    expect(text('.played .pop.again')).toBe('again');
-
-    reach(res.lines.findIndex(l => l.source.startsWith('Silver')) + 1);
-    expect($('.played .counting')!.dataset.uid).toBe('801');
-    expect(text('.played .pop.q')).toBe('+1');
-  });
-
-  it('settles on the total with the full breakdown, then calls back once', () => {
-    const { g, res, reach } = shipPair([], 1);
-    const done = vi.fn();
-    playScore(res, () => renderAll(g), done);
-    playScore(res, () => renderAll(g), done); // replaying cancels the first timer
-    renderAll(g);
-    expect(animating()).toBe(true);
-    expect($('.scorebox.done')).toBeNull();
-    reach(1);
-    expect(text('.modal')).not.toContain('Quota met');
-    vi.advanceTimersByTime(10_000);
-    expect(animating()).toBe(false);
-    expect(text('.scorebox .total')).toContain(String(res.total));
-    expect($$('.scorebox .breakdown li')).toHaveLength(res.lines.length);
-    expect(text('.modal')).toContain('Quota met');
-    expect($('[data-act=skipScore]')).toBeNull();
-    expect(done).toHaveBeenCalledTimes(1);
-    clearAnim();
-    clearAnim();
-  });
-
-  it('skips to the total, sounding only the total', () => {
-    const { g, res } = shipPair();
-    const steps: number[] = [];
-    const done = vi.fn();
-    playScore(res, () => renderAll(g), done, s => steps.push(s));
-    vi.advanceTimersByTime(stepDelay(1, res.lines.length));
-    skipScore();
-    expect(animating()).toBe(false);
-    expect(steps).toEqual([1, res.lines.length + 1]);
-    expect($('.scorebox.done')).not.toBeNull();
-    skipScore(); // already landed
-    expect(steps).toHaveLength(2);
-    vi.advanceTimersByTime(1400);
-    expect(done).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -173,7 +85,7 @@ describe('panels and focus', () => {
     expect(document.activeElement).toBe($('.modal'));
   });
 
-  it('leaves a mouse-clicked card unfocused, so Enter still ships', () => {
+  it('leaves a mouse-clicked card unfocused, so Enter still sells', () => {
     const g = farm();
     stock(g, 2);
     open(g, 'ship');
@@ -190,51 +102,68 @@ describe('panels and focus', () => {
 });
 
 describe('panels', () => {
-  it('shows quota, tallies, hand, empty basket and empty slots', () => {
+  it('shows the order board, tallies, hand, empty basket and empty slots', () => {
     const g = farm();
     renderAll(g);
-    expect(text('#hud .quota')).toContain('Week I');
-    expect(text('#right .omen-badge')).toContain('Strikes in 2 weeks');
-    expect($$('#tray .hand .card.mini')).toHaveLength(6);
+    expect(text('#hud .board')).toContain('Week I · Spring');
+    expect(text('#hud .board .earned')).toBe('+$0');
+    expect($$('#hud .order-list .order')).toHaveLength(g.orders.length);
+    expect($$('#tray .hand .card.mini')).toHaveLength(TUNING.handSize);
     expect(text('#tray .deck').trim()).toBe(String(g.drawPile.length));
     expect(text('#right .basket')).toContain('Empty');
     expect($$('#right .tile.empty')).toHaveLength(6);
     expect($('#right .tiles.fixtures')).toBeNull(); // nothing to show, so no heading either
     expect($('#overlay')!.className).toBe('');
-    g.week = 2;
+    g.week = 14; // beyond the roman numeral table
+    g.season = 2;
     renderAll(g);
-    expect(text('#right .omen-badge')).toContain('Strikes next week');
+    expect(text('#hud .board')).toContain('Week 14 · Summer');
+  });
+
+  it('lists each order with its swatch and pay, ticks off filled ones, and marks a seed reward', () => {
+    const g = farm();
+    board(g);
+    g.weekEarned = 52;
+    renderAll(g);
+    const rows = $$('#hud .order-list .order');
+    expect(rows.map(r => r.textContent!.replace(/\s+/g, ' ').trim())).toEqual([
+      '2 Kale $16', '3 Roots, Silver or better ✿ $40', 'Three Sisters ✓', '4 different crops $30',
+    ]);
+    expect(rows[2].className).toContain('filled');
+    expect(rows[0].querySelector<HTMLElement>('.dot')!.style.background).not.toContain('gradient');
+    expect(rows[2].querySelector<HTMLElement>('.dot')!.getAttribute('style')).toContain('conic-gradient');
+    expect(rows[1].dataset.tip).toBe('Exactly 3 produce from the Root family, any crops. All Silver quality or better. Pays $40 and a Carrot seed. Fill it at the Shipping Bin.');
+    expect(rows[2].dataset.tip).toContain('Filled.');
+    expect(text('#hud .earned')).toBe('+$52');
   });
 
   it('teaches the controls on the first day only', () => {
     const g = farm();
     renderAll(g);
     expect($('#tray .hint')).not.toBeNull();
-    expect(text('#right .basket')).toContain('ship them at the bin');
+    expect(text('#right .basket')).toContain('sell them at the bin');
     g.dayCount = 2;
     renderAll(g);
     expect($('#tray .hint')).toBeNull();
-    expect(text('#right .basket')).not.toContain('ship them at the bin');
+    expect(text('#right .basket')).not.toContain('sell them at the bin');
   });
 
   it('shows owned charms, forecasts, fixtures, produce and editions', () => {
     const g = farm();
-    g.charms = ['greenThumb'];
+    g.charms = ['luckyClover'];
     g.forecasts = ['rain', 'longDay'];
     g.fixtureInv = ['sprinkler', 'scarecrow'];
     g.hand[0].edition = 'gold';
     g.hand[1].crop = 'bean';
-    g.weekCleared = true;
     stock(g, 4);
     renderAll(g);
-    expect(text('#right')).toContain('Green Thumb');
+    expect(text('#right')).toContain('Lucky Clover');
     expect($$('#right .tile.forecast .key').map(e => e.textContent)).toEqual(['Z', 'X']);
     expect($$('#right .tile.fixture')).toHaveLength(2);
     expect($$('#right .tile.fixture.next')).toHaveLength(1);
     expect($('#tray .card.ed-gold .ed')!.textContent).toBe('gold');
     expect(text('#right .basket')).toContain('4/10');
-    expect($('#hud .quota.cleared')).not.toBeNull();
-    expect(text('#hud .quota')).toContain('met');
+    expect(text('#tray .card.seed')).toContain('$');
   });
 
   it('groups the basket by crop, most plentiful first, with quality stars', () => {
@@ -251,33 +180,26 @@ describe('panels', () => {
     expect(rows).toEqual(['Carrot×3★★ ★', 'Cabbage×1', 'Radish×1']);
   });
 
-  it('marks the omen week, and greys charms under the Tax Collector', () => {
+  it('explains an empty hand, and offers one redraw a day', () => {
     const g = farm();
-    g.week = 3; g.omen = 'taxCollector'; g.charms = ['greenThumb'];
-    g.season = 14; // beyond the roman numeral table
     renderAll(g);
-    expect(text('#hud .quota')).toContain('Omen Week');
-    expect($('#hud .quota')!.dataset.tipTitle).toContain('Season 14');
-    expect($('#right .omen-badge.active')).not.toBeNull();
-    expect(text('#right .omen-badge')).toContain('All Charms are disabled');
-    expect($('#right .tile.charm.disabled')).not.toBeNull();
-  });
-
-  it('explains an empty hand differently when seeds remain', () => {
-    const g = farm();
+    expect($('#tray [data-act=redraw]')!.hasAttribute('disabled')).toBe(false);
+    expect($('#tray [data-act=redraw]')!.dataset.tipKey).toBe('Q');
+    g.redraws = 0;
+    renderAll(g);
+    expect($('#tray [data-act=redraw]')!.hasAttribute('disabled')).toBe(true);
+    expect($('#tray [data-act=redraw]')!.dataset.tip).toContain('Used today');
+    g.redraws = 1;
     g.hand = [];
     renderAll(g);
     expect(text('#tray .hand')).toContain('You draw again tomorrow');
-    g.drawPile = [];
-    renderAll(g);
-    expect(text('#tray .hand')).toContain('No seeds left this week');
+    expect($('#tray [data-act=redraw]')!.hasAttribute('disabled')).toBe(true);
   });
 
-  it('renders every charm, forecast and omen', () => {
+  it('renders every charm and forecast', () => {
     const g = farm();
     for (const id of Object.keys(CHARMS) as CharmId[]) { g.charms = [id]; renderAll(g); expect(text('#right')).toContain(CHARMS[id].name); }
     for (const id of Object.keys(FORECASTS) as ForecastId[]) { g.forecasts = [id]; renderAll(g); expect(text('#right')).toContain(FORECASTS[id].name); }
-    for (const id of Object.keys(OMENS) as OmenId[]) { g.omen = id; renderAll(g); expect(text('#right')).toContain(OMENS[id].name); }
   });
 
   it('announces each message once to screen readers', () => {
@@ -361,15 +283,15 @@ describe('panels', () => {
   it("keeps each tile's words in a hover card, and drops it when the tile goes", () => {
     initTips();
     const g = farm();
-    g.charms = ['greenThumb'];
+    g.charms = ['luckyClover'];
     renderAll(g);
     const card = $('#tip')!;
     const over = (sel: string) => $(sel)!.dispatchEvent(new MouseEvent('pointerover', { bubbles: true }));
     expect(card.hidden).toBe(true);
     over('#right .tile.charm');
     expect(card.hidden).toBe(false);
-    expect(text('#tip')).toContain('Green Thumb');
-    expect(text('#tip')).toContain(CHARMS.greenThumb.text);
+    expect(text('#tip')).toContain('Lucky Clover');
+    expect(text('#tip')).toContain(CHARMS.luckyClover.text);
     over('#tray .deck');
     expect(text('#tip')).toContain('Seed pile');
     expect(text('#tip kbd')).toBe('P');
@@ -399,45 +321,46 @@ describe('panels', () => {
 });
 
 describe('shipping bin', () => {
-  it('handles an empty basket', () => {
+  it('handles an empty basket, and still shows the board', () => {
     const g = farm();
+    board(g);
     open(g, 'ship');
     expect(text('#overlay')).toContain('Your basket is empty');
-    expect(text('.scorebox')).toContain('Select produce');
-    expect($('[data-act=ship]')!.hasAttribute('disabled')).toBe(true);
+    expect($('[data-act=sellProduce]')!.hasAttribute('disabled')).toBe(true);
+    expect($$('.order-rows .order')).toHaveLength(4);
+    expect($$('.order-rows [data-act=fill]').every(b => b.hasAttribute('disabled'))).toBe(true);
+    expect(text('.order-rows .order.filled')).toContain('Filled');
+    expect(text('.order-rows')).toContain('Fill · $40 ✿');
   });
 
-  it('previews a selection and warns about the Locusts', () => {
+  it('prices each card, charms included, and sells a selection as the main action', () => {
     const g = farm();
-    g.week = 3; g.omen = 'locusts';
-    stock(g, 3);
+    board(g);
+    g.charms = ['goldenHoe'];
+    stock(g, 3); // kale: Normal, Silver, Gold
+    open(g, 'ship');
+    expect($$('.modal .card.produce .yv').map(e => e.textContent)).toEqual(['$2', '$3', '$5']);
+    toggleShip(g, 800);
+    renderAll(g);
+    expect($$('.modal .card.sel')).toHaveLength(1);
+    expect(text('[data-act=sellProduce]')).toBe('Sell 1 for $2 Enter');
+    expect($('[data-act=sellProduce]')!.className).toContain('primary');
+    expect($('.ship .actions [data-act=fill]')).toBeNull();
+  });
+
+  it('when the pick fills an order, filling becomes the main action and selling steps aside', () => {
+    const g = farm();
+    board(g);
+    stock(g, 2);
     toggleShip(g, 800); toggleShip(g, 801);
     open(g, 'ship');
-    expect(text('.scorebox .pattern')).toContain('Pair');
-    expect($$('.modal .card.sel')).toHaveLength(2);
-    expect($$('.modal .card.scoring')).toHaveLength(2);
-    expect(text('.modal')).toContain('Locusts will devour');
-    expect($('[data-act=ship]')!.hasAttribute('disabled')).toBe(false);
-  });
-
-  it('disables shipping with no shipments left or a cleared week', () => {
-    const g = farm();
-    stock(g, 2); toggleShip(g, 800);
-    g.shipmentsLeft = 0;
-    open(g, 'ship');
-    expect($('[data-act=ship]')!.hasAttribute('disabled')).toBe(true);
-    g.shipmentsLeft = 2; g.weekCleared = true;
-    open(g, 'ship');
-    expect(text('.modal')).toContain('Quota met');
-    expect($('.modal [data-act=pick]')).toBeNull();
-  });
-
-  it('shows fractional Quality to one decimal', () => {
-    const g = farm();
-    g.basket = [{ uid: 1, crop: 'kale', quality: 3 }];
-    toggleShip(g, 1);
-    open(g, 'ship');
-    expect(text('.scorebox .q')).toBe('1.5');
+    const main = $('.ship .actions [data-act=fill]')!;
+    expect(main.dataset.i).toBe('0');
+    expect(text('.ship .actions [data-act=fill]')).toBe('Fill: 2 Kale · $16 Enter');
+    expect($('[data-act=sellProduce]')!.className).not.toContain('primary');
+    expect(text('[data-act=sellProduce]')).toBe('Sell 2 for $5');
+    expect($('.order-rows .order.ready')).not.toBeNull();
+    expect($('.order-rows .order.ready [data-act=fill]')!.hasAttribute('disabled')).toBe(false);
   });
 });
 
@@ -446,7 +369,7 @@ describe('other modals', () => {
     const g = farm();
     stock(g, 1);
     open(g, 'compost');
-    expect($$('[data-act=compostSeed]')).toHaveLength(6);
+    expect($$('[data-act=compostSeed]')).toHaveLength(TUNING.handSize);
     expect($$('[data-act=compostProduce]')).toHaveLength(1);
     g.hand = []; g.basket = [];
     open(g, 'compost');
@@ -454,7 +377,7 @@ describe('other modals', () => {
     expect(text('.modal')).toContain('Empty.');
   });
 
-  it('sleep warns about dry crops and a failing last day', () => {
+  it('sleep warns about dry crops, and on the last night mentions open orders', () => {
     const g = farm();
     open(g, 'sleep');
     expect(text('.modal')).toContain('End the day?');
@@ -463,24 +386,29 @@ describe('other modals', () => {
     plant(FIELD.x0);
     open(g, 'sleep');
     expect(text('.modal')).toContain('1 unwatered crop will');
+    expect(text('.modal')).not.toContain('still open');
     plant(FIELD.x0 + 1);
+    board(g);
     g.dayInWeek = 5;
     open(g, 'sleep');
     expect(text('.modal')).toContain('2 unwatered crops');
-    expect(text('.modal')).toContain('ends the run');
-    g.weekCleared = true;
-    open(g, 'sleep');
     expect(text('.modal')).toContain('meet the Cart');
-    expect(text('.modal')).not.toContain('ends the run');
+    expect(text('.modal')).toContain('3 orders still open');
+    g.orders = g.orders.slice(0, 1);
+    open(g, 'sleep');
+    expect(text('.modal')).toContain('1 order still open');
+    g.orders[0].filled = true;
+    open(g, 'sleep');
+    expect(text('.modal')).not.toContain('still open');
   });
 
   it('help and pouch', () => {
     const g = farm();
     open(g, 'help');
     expect(text('.modal')).toContain('Almanac');
+    expect(text('.modal')).toContain('Redraw your hand');
     open(g, 'pouch');
     expect($$('.modal .card.seed')).toHaveLength(g.pouch.length);
-    expect($$('.modal table.patterns tr')).toHaveLength(10);
   });
 });
 
@@ -489,6 +417,7 @@ describe('screens', () => {
     const g = newRun(5);
     renderAll(g);
     expect($('[data-act=begin]')).not.toBeNull();
+    expect($$('.modal.intro .order-list .order')).toHaveLength(g.orders.length);
   });
 
   it('the farmer panel, over the intro or the farm, marks the chosen look', () => {
@@ -510,31 +439,32 @@ describe('screens', () => {
     expect($('#hud [data-act=farmer]')).not.toBeNull();
   });
 
-  it('the cart: payout, stock, sold items and owned charms', () => {
+  it('the cart: the week in two numbers, stock, sold items and owned charms', () => {
     const g = farm();
-    g.weekCleared = true;
+    g.dayInWeek = TUNING.weekDays;
     sleep(g);
+    g.summary = { earned: 57, filled: 2, orders: 3 };
     renderAll(g);
-    expect(text('.modal.shop')).toContain('Week reward');
+    expect(text('.modal.shop .payout')).toBe(' $57Earned this week 2 of 3Orders filled ');
     expect(text('.modal.shop')).toContain('None yet.');
-    expect(text('.modal.shop')).toContain('Next week');
+    expect(text('.modal.shop')).toContain('On to next week');
     expect($$('.shelf [data-act=buy]')).toHaveLength(5);
+    expect($('[data-act=reroll]')).toBeNull();
 
     g.shop = [
-      { kind: 'charm', id: 'greenThumb', cost: 4, sold: true },
+      { kind: 'charm', id: 'luckyClover', cost: 4, sold: true },
       { kind: 'fixture', id: 'sprinkler', cost: 6, sold: true },
       { kind: 'pack', id: 'seed', cost: 3, sold: true },
       { kind: 'fixture', id: 'scarecrow', cost: 4, sold: false },
-      { kind: 'pack', id: 'almanac', cost: 4, sold: false },
+      { kind: 'pack', id: 'forecast', cost: 4, sold: false },
     ];
-    g.charms = ['monoculture'];
-    g.week = 3; g.payout = null; g.money = 0;
+    g.charms = ['rootCellar'];
+    g.week = TUNING.weeksPerSeason; g.summary = null; g.money = 0;
     renderAll(g);
     expect($$('.shelf .item.sold')).toHaveLength(3);
     expect($$('.shelf [data-act=buy]')).toHaveLength(2);
-    expect(text('.modal.shop')).toContain('Into the next season');
-    expect(text('.modal.shop')).not.toContain('Week reward');
-    expect($('[data-act=reroll]')!.hasAttribute('disabled')).toBe(true);
+    expect(text('.modal.shop')).toContain('On into Summer');
+    expect($('.modal.shop .payout')).toBeNull();
     expect($('[data-act=sell]')).not.toBeNull();
   });
 
@@ -544,25 +474,8 @@ describe('screens', () => {
     g.pack = { kind: 'seed', seeds: [g.pouch[0]] };
     renderAll(g);
     expect(text('.modal.pack')).toContain('Seed Packet');
-    g.pack = { kind: 'almanac', patterns: ['pair'] };
-    renderAll(g);
-    expect(text('.card.page')).toContain('10→25');
     g.pack = { kind: 'forecast', forecasts: ['rain'] };
     renderAll(g);
     expect(text('.modal.pack')).toContain('Forecast Pack');
-  });
-
-  it('victory and both kinds of defeat', () => {
-    const g = farm();
-    g.phase = 'victory';
-    renderAll(g);
-    expect($('[data-act=continue]')).not.toBeNull();
-    g.phase = 'gameover';
-    renderAll(g);
-    expect(text('.modal.end')).toContain('Week I.');
-    expect($('[data-act=continue]')).toBeNull();
-    g.week = 3;
-    renderAll(g);
-    expect(text('.modal.end')).toContain('the Omen Week');
   });
 });

@@ -1,22 +1,21 @@
 // DOM panels and overlays. Pure view: reads Game, writes HTML with data-act hooks.
 import {
-  CHARMS, CROPS, EDITION_TEXT, FIXTURES, FORECASTS, OMENS, PATTERNS, PATTERN_ORDER,
-  QUALITY_NAME, SEASON_NAMES, TUNING, quotaFor, type CharmId, type CropId, type ForecastId,
+  CHARMS, CROPS, EDITION_TEXT, FIXTURES, FORECASTS,
+  QUALITY_NAME, SEASON_NAMES, TUNING, type CharmId, type CropId, type ForecastId,
 } from './data';
 import { isMusicOn, isMuted } from './audio';
 import { PART_ORDER, PARTS, look, type Part } from './farmer';
 import { PORTRAIT_H, PORTRAIT_W, cropIcon } from './render';
 import { SORTS, sortMode, sortProduce, type SortMode } from './sort';
 import {
-  H, W, basketSize, clockText, dayLength, facingTile, interestCap, isOmenWeek, omenActive,
-  plotAt, previewAction, shipPreview, weekDays, type Game, type Seed,
+  H, W, basketSize, clockText, dayLength, facingTile, fillable,
+  plotAt, previewAction, selectedProduce, type Game, type Seed,
 } from './game';
-import { patternBase, type Produce, type ScoreResult } from './scoring';
+import { SISTERS, orderRule, orderTitle, salePrice, saleTotal, type Order, type Produce } from './orders';
 
 const $ = (id: string) => document.getElementById(id)!;
 const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
 const roman = (n: number) => ROMAN[n] ?? String(n);
-const fmt = (n: number) => (Number.isInteger(n) ? n.toLocaleString() : n.toFixed(1));
 const stars = (q: number) => ['', '★', '★★', '★★★'][q];
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 /** The hover card's content: a name, what it does, and optionally the key that uses it. */
@@ -38,53 +37,6 @@ const ICONS = {
   musicOff: '<path d="M7.5 14.5V4.8l8-1.6v9.6"/><circle cx="5.6" cy="14.6" r="1.9"/><circle cx="13.6" cy="12.8" r="1.9"/><path d="M3 3l14 14"/>',
 };
 const icon = (k: keyof typeof ICONS) => `<svg viewBox="0 0 20 20" aria-hidden="true">${ICONS[k]}</svg>`;
-
-// ---------------------------------------------------------------- score animation
-
-interface Anim {
-  res: ScoreResult; step: number; timer: number;
-  rerender: () => void; onDone?: () => void; onStep?: (step: number) => void;
-}
-let anim: Anim | null = null;
-
-/**
- * Milliseconds before line `step` is counted. The first lines are slow enough to follow, then the
- * count speeds up, so a long shipment builds instead of dragging. The total waits a beat.
- */
-export function stepDelay(step: number, lines: number) {
-  if (step > lines) return 320;
-  return Math.max(80, Math.round(240 * 0.88 ** (step - 1)));
-}
-
-/** `onStep` hears each line as it is counted (1..n), then once more (n + 1) when the total lands. */
-export function playScore(res: ScoreResult, rerender: () => void, onDone?: () => void, onStep?: (step: number) => void) {
-  if (anim) clearTimeout(anim.timer);
-  const a: Anim = { res, step: 0, timer: 0, rerender, onDone, onStep };
-  anim = a;
-  const next = () => {
-    a.step++;
-    onStep?.(a.step);
-    if (a.step > res.lines.length) land(a);
-    else a.timer = window.setTimeout(next, stepDelay(a.step + 1, res.lines.length));
-    rerender();
-  };
-  a.timer = window.setTimeout(next, stepDelay(1, res.lines.length));
-}
-function land(a: Anim) {
-  a.step = a.res.lines.length + 1;
-  if (a.onDone) setTimeout(a.onDone, 1400);
-}
-/** Jump to the total. The skipped lines make no sound; the total sounds as usual. */
-export function skipScore() {
-  const a = anim;
-  if (!a || a.step > a.res.lines.length) return;
-  clearTimeout(a.timer);
-  land(a);
-  a.onStep?.(a.step);
-  a.rerender();
-}
-export const animating = () => !!anim && anim.step <= anim.res.lines.length;
-export function clearAnim() { if (anim) clearTimeout(anim.timer); anim = null; }
 
 // ---------------------------------------------------------------- cards
 
@@ -113,13 +65,13 @@ function seedCard(s: Seed, i: number, opts: { selected?: boolean; act?: string; 
   if (i === 0) dealing = 0;
   const deal = opts.act === 'seed' && !dealt.has(s.uid);
   if (deal) dealt.add(s.uid);
-  const about = `${c.family} family. Ripe in ${c.days} day${c.days > 1 ? 's' : ''}${c.regrow ? `, then regrows every ${c.regrow}` : ''}. Yield ${c.yield}.${s.edition !== 'none' ? ' ' + EDITION_TEXT[s.edition] : ''}`;
+  const about = `${c.family} family. Ripe in ${c.days} day${c.days > 1 ? 's' : ''}${c.regrow ? `, then regrows every ${c.regrow}` : ''}. Sells for $${c.price}.${s.edition !== 'none' ? ' ' + EDITION_TEXT[s.edition] : ''}`;
   const key = opts.key ?? (opts.act === 'seed' && i < 9 ? i + 1 : undefined);
   return card(`seed ed-${s.edition} ${opts.selected ? 'sel' : ''} ${opts.mini ? 'mini' : ''}${deal ? ' deal' : ''}`,
     `style="--c:${c.color};--fam:${FAMILY_COLOR[c.family]}${deal ? `;--d:${dealing++}` : ''}" ${tip(c.name, about)} ${opts.act === 'seed' ? `aria-pressed="${!!opts.selected}"` : ''}`, `
     ${orb(c.id)}
     <span class="name ${c.name.length > 8 ? 'long' : ''}">${c.name}</span>
-    <span class="meta">${dayPips(c.days)}${c.regrow ? '<span class="regrow" aria-hidden="true">↻</span>' : ''}<span class="yv">${c.yield}</span></span>
+    <span class="meta">${dayPips(c.days)}${c.regrow ? '<span class="regrow" aria-hidden="true">↻</span>' : ''}<span class="yv">$${c.price}</span></span>
     <span class="fam">${c.family}</span>
     <span class="sr-only">${about}</span>
     ${s.edition !== 'none' ? `<span class="ed">${s.edition}</span>` : ''}
@@ -127,15 +79,16 @@ function seedCard(s: Seed, i: number, opts: { selected?: boolean; act?: string; 
     ${opts.price ? `<span class="price">${opts.price}</span>` : ''}`, opts.act, `data-i="${i}"`);
 }
 
-function produceCard(p: Produce, opts: { order?: number; act?: string; scoring?: boolean; dim?: boolean; extra?: string } = {}) {
+/** A produce card. `price` is what it sells for here, charms included. */
+function produceCard(p: Produce, price: number, opts: { order?: number; act?: string } = {}) {
   const c = CROPS[p.crop];
-  return card(`produce q${p.quality} ${opts.order ? 'sel' : ''} ${opts.scoring ? 'scoring' : ''} ${opts.dim ? 'dim' : ''} ${opts.extra ?? ''}`,
-    `style="--c:${c.color};--fam:${FAMILY_COLOR[c.family]}" ${tip(c.name, `${QUALITY_NAME[p.quality]} quality. ${c.family} family. Yield ${c.yield}.`)} data-uid="${p.uid}"
+  return card(`produce q${p.quality} ${opts.order ? 'sel' : ''}`,
+    `style="--c:${c.color};--fam:${FAMILY_COLOR[c.family]}" ${tip(c.name, `${QUALITY_NAME[p.quality]} quality. ${c.family} family. Sells for $${price}.`)} data-uid="${p.uid}"
      ${opts.act === 'pick' ? `aria-pressed="${!!opts.order}"` : ''}`, `
     ${orb(c.id)}
     <span class="name ${c.name.length > 8 ? 'long' : ''}">${c.name}</span>
     <span class="stars">${stars(p.quality) || '&nbsp;'}</span>
-    <span class="meta"><span class="yv">${c.yield}</span></span>
+    <span class="meta"><span class="yv">$${price}</span></span>
     <span class="sr-only">${c.family}</span>
     ${keyBadge(opts.order || undefined)}`, opts.act);
 }
@@ -172,34 +125,43 @@ function iconButton(act: string, ic: keyof typeof ICONS, name: string, key: stri
 /** The first morning of a run teaches its controls; after that the hints step aside. */
 const firstDay = (g: Game) => g.dayCount <= 1;
 
+/** The order's swatch: its crop's colour, its family's, or a blend for mixed orders. */
+function orderSwatch(o: Order) {
+  const colors = o.kind === 'crop' ? [CROPS[o.crop!].color]
+    : o.kind === 'family' ? [FAMILY_COLOR[o.family!]]
+    : o.kind === 'sisters' ? SISTERS.map(c => CROPS[c].color)
+    : Object.values(FAMILY_COLOR);
+  const bg = colors.length === 1 ? colors[0] : `conic-gradient(${colors.join(', ')}, ${colors[0]})`;
+  return `<i class="dot" style="background:${bg}" aria-hidden="true"></i>`;
+}
+const orderTip = (o: Order) => tip(orderTitle(o),
+  `${orderRule(o)} Pays $${o.reward}${o.seed ? ` and a ${CROPS[o.seed].name} seed` : ''}.${o.filled ? ' Filled.' : ' Fill it at the Shipping Bin.'}`);
+
 function renderHud(g: Game) {
   const frac = Math.min(1, g.minutes / dayLength(g));
-  const pct = Math.min(100, (g.weekScore / g.quota) * 100);
-  const weekName = isOmenWeek(g) ? 'Omen Week' : `Week ${roman(g.week)}`;
-  const shipTotal = Math.max(g.shipmentsLeft, TUNING.shipments + (g.charms.includes('nightMarket') ? 1 : 0));
-  const ships = Array.from({ length: shipTotal }, (_, i) => `<i class="${i < g.shipmentsLeft ? '' : 'used'}"></i>`).join('');
-  const days = Array.from({ length: weekDays(g) }, (_, i) =>
+  const weekName = `Week ${roman(g.week)}`;
+  const days = Array.from({ length: TUNING.weekDays }, (_, i) =>
     `<i class="${i + 1 < g.dayInWeek ? 'past' : i + 1 === g.dayInWeek ? 'now' : ''}"></i>`).join('');
   const hoursLeft = Math.max(0, Math.floor((dayLength(g) - g.minutes) / 60));
   const drawer = !!document.getElementById('app')?.classList.contains('drawer-open');
+  const orders = g.orders.map(o => `<li class="order ${o.filled ? 'filled' : ''}" ${orderTip(o)}>${orderSwatch(o)}
+    <span class="nm">${orderTitle(o)}</span> ${o.seed ? '<span class="gift" aria-label="and a seed">✿</span> ' : ''}<b>${o.filled ? '✓' : `$${o.reward}`}</b></li>`).join('');
   $('hud').innerHTML = `
     <div class="brand">Yield</div>
-    <div class="quota ${g.weekCleared ? 'cleared' : ''}" ${tip(`Season ${roman(g.season)} · ${weekName}`,
-      `Ship ${fmt(g.quota)} before the week's last night. ${g.shipmentsLeft} shipment${g.shipmentsLeft === 1 ? '' : 's'} left.`)}>
+    <div class="board">
       <div class="q-head"><span>${weekName} · ${SEASON_NAMES[(g.season - 1) % 4]}</span>
-        <span class="ships" aria-label="${g.shipmentsLeft} shipments left">${ships}</span></div>
-      <div class="q-nums"><b>${fmt(g.weekScore)}</b><span class="of">/</span><span class="target">${fmt(g.quota)}</span>${g.weekCleared ? '<em>met</em>' : ''}</div>
-      <div class="bar"><i style="width:${pct}%"></i></div>
+        <span class="earned" ${tip('This week', `$${g.weekEarned} earned from sales and orders.`)}>+$${g.weekEarned}</span></div>
+      <ul class="order-list" aria-label="This week's orders">${orders}</ul>
     </div>
-    <div class="clock" ${tip(`Day ${g.dayInWeek} of ${weekDays(g)}`, `${hoursLeft}h of daylight left. Every step and action spends it.`)}>
+    <div class="clock" ${tip(`Day ${g.dayInWeek} of ${TUNING.weekDays}`, `${hoursLeft}h of daylight left. Every step and action spends it.`)}>
       <div class="time">${clockText(g)}</div>
       <div class="daybar"><i style="width:${(1 - frac) * 100}%"></i></div>
-      <div class="days" aria-label="Day ${g.dayInWeek} of ${weekDays(g)}">${days}</div>
+      <div class="days" aria-label="Day ${g.dayInWeek} of ${TUNING.weekDays}">${days}</div>
     </div>
     <div class="res">
       <span class="can ${g.can === 0 ? 'dry' : ''}" ${tip('Watering can', `${g.can} of ${TUNING.canMax} left. Refill at the well or the pond.`)}>
         <svg viewBox="0 0 12 16" aria-hidden="true"><path d="M6 1C4 5 1.5 7.6 1.5 10.5a4.5 4.5 0 0 0 9 0C10.5 7.6 8 5 6 1z"/></svg><b>${g.can}</b><span class="sr-only"> water in the can</span></span>
-      <span class="money" ${tip('Purse', 'Spent at the Traveling Cart between weeks.')}>$<b>${g.money}</b></span>
+      <span class="money" ${tip('Purse', 'Earned at the Shipping Bin, spent at the Traveling Cart.')}>$<b>${g.money}</b></span>
       <span class="hud-menu">
         ${iconButton('help', 'help', 'Help', 'H')}
         ${iconButton('farmer', 'farmer', 'Your farmer', 'C')}
@@ -227,33 +189,28 @@ let frost: { slot: number; uid: number } | null = null;
 export const frostArmed = () => frost;
 export function armFrost(a: { slot: number; uid: number } | null) { frost = a; }
 
-/** The basket grouped by crop, most plentiful first: the counts are what patterns are built from. */
+/** The basket grouped by crop, most plentiful first: the counts are what orders ask for. */
 function basketTally(g: Game) {
   const groups = new Map<CropId, Produce[]>();
   for (const p of g.basket) {
     const list = groups.get(p.crop);
     if (list) list.push(p); else groups.set(p.crop, [p]);
   }
-  const rows = [...groups.values()].sort((a, b) => b.length - a.length || CROPS[b[0].crop].yield - CROPS[a[0].crop].yield);
+  const rows = [...groups.values()].sort((a, b) => b.length - a.length || CROPS[b[0].crop].price - CROPS[a[0].crop].price);
   const head = `<div class="label">Basket <span class="count">${g.basket.length}/${basketSize(g)}</span></div>`;
-  if (!rows.length) return `${head}<p class="muted">Empty${firstDay(g) ? '. Harvest ripe crops, then ship them at the bin' : ''}.</p>`;
+  if (!rows.length) return `${head}<p class="muted">Empty${firstDay(g) ? '. Harvest ripe crops, then sell them at the bin' : ''}.</p>`;
   return `${head}<ul class="tally">${rows.map(r => {
     const c = CROPS[r[0].crop];
     const q = r.filter(p => p.quality).sort((a, b) => b.quality - a.quality)
       .map(p => `<span class="q${p.quality}" title="${QUALITY_NAME[p.quality]}">${stars(p.quality)}</span>`).join(' ');
-    return `<li style="--c:${c.color}" ${tip(c.name, `${c.family} family. Yield ${c.yield}.`)}><i class="dot"></i><span class="nm">${c.name}</span><b>×${r.length}</b><span class="stars">${q}</span></li>`;
+    return `<li style="--c:${c.color}" ${tip(c.name, `${c.family} family. Sells for $${c.price} at Normal quality.`)}><i class="dot"></i><span class="nm">${c.name}</span><b>×${r.length}</b><span class="stars">${q}</span></li>`;
   }).join('')}</ul>`;
 }
 
 function renderRight(g: Game) {
-  const taxed = omenActive(g, 'taxCollector');
-  const omen = OMENS[g.omen];
-  const omenNow = isOmenWeek(g);
-  const weeksTo = 3 - g.week;
-  const when = omenNow ? omen.text : weeksTo === 1 ? 'Strikes next week' : `Strikes in ${weeksTo} weeks`;
   const charms = Array.from({ length: TUNING.charmSlots }, (_, i) => {
     const id = g.charms[i];
-    return id ? tile(`charm ${taxed ? 'disabled' : ''}`, CHARMS[id].glyph, CHARMS[id].name, CHARMS[id].text) : emptyTile('charm');
+    return id ? tile('charm', CHARMS[id].glyph, CHARMS[id].name, CHARMS[id].text) : emptyTile('charm');
   });
   const armedTarget = frost ? g.hand.find(s => s.uid === frost!.uid) : undefined;
   const fc = Array.from({ length: TUNING.forecastSlots }, (_, i) => {
@@ -271,12 +228,8 @@ function renderRight(g: Game) {
     g.fertiliser ? `<span ${tip('Fertiliser', 'Fertilised soil grows Silver, then Gold, produce.', 'F')}><i aria-hidden="true">✱</i><b>${g.fertiliser}</b><span class="sr-only"> fertiliser</span></span>` : '',
   ].join('');
   $('right').innerHTML = `
-    <section class="plate omen-badge ${omenNow ? 'active' : ''}" ${tip(omen.name, `${omen.text}. ${omenNow ? 'In force this week.' : 'Strikes in the Omen Week, the last of the season.'}`)}>
-      <span class="glyph" aria-hidden="true">${omen.glyph}</span>
-      <span class="body"><b>${omen.name}</b><small>${when}</small></span>
-    </section>
     <section class="plate kit">
-      <div class="label">Charms ${taxed ? '<em>disabled by the Tax Collector</em>' : ''}</div>
+      <div class="label">Charms</div>
       <div class="tiles charms">${charms.join('')}</div>
       <div class="label">Forecasts</div>
       <div class="tiles forecasts">${fc.join('')}</div>
@@ -291,7 +244,7 @@ function renderRight(g: Game) {
       ${muteButton()}
       <button data-act="music" aria-pressed="${isMusicOn()}">Music ${isMusicOn() ? 'on' : 'off'}</button>
       <button data-act="farmer">Farmer</button>
-      <button data-act="restart">New run</button>
+      <button data-act="restart">New farm</button>
     </div>`;
 }
 
@@ -337,68 +290,17 @@ function renderPad(g: Game) {
 function renderTray(g: Game) {
   $('tray').innerHTML = `
     <div class="hand" aria-label="Seed hand">
-      <div class="cards">${g.hand.length ? g.hand.map((s, i) => seedCard(s, i, { selected: i === g.selected, act: 'seed', mini: true })).join('') : `<span class="muted">${g.drawPile.length ? 'Hand empty. You draw again tomorrow morning.' : 'No seeds left this week. Compost or harvest instead.'}</span>`}</div>
+      <div class="cards">${g.hand.length ? g.hand.map((s, i) => seedCard(s, i, { selected: i === g.selected, act: 'seed', mini: true })).join('') : '<span class="muted">Hand empty. You draw again tomorrow morning.</span>'}</div>
       ${firstDay(g) && g.hand.length ? '<p class="hint keys-only">Press 1–9 or click to choose a seed, then E to plant it</p>' : ''}
+      <button type="button" class="redraw" data-act="redraw" ${g.redraws > 0 && g.hand.length ? '' : 'disabled'} aria-label="Redraw your hand"
+        ${tip('Redraw', g.redraws > 0 ? 'Tip your hand back into the pile and draw a fresh one. Once a day, free.' : 'Used today. A fresh redraw comes with the morning.', 'Q')}>↻</button>
       <button type="button" class="deck" data-act="pouch" aria-label="Seed pile: ${g.drawPile.length} left. Open the Pouch"
-        ${tip('Seed pile', `${g.drawPile.length} seed${g.drawPile.length === 1 ? '' : 's'} left to draw this week. Opens your Pouch.`, 'P')}>
+        ${tip('Seed pile', `${g.drawPile.length} seed${g.drawPile.length === 1 ? '' : 's'} left before the pile is reshuffled from your Pouch. Opens your Pouch.`, 'P')}>
         <span class="back" aria-hidden="true"></span><b>${g.drawPile.length}</b></button>
     </div>`;
 }
 
 // ---------------------------------------------------------------- overlays
-
-function patternTable(g: Game, highlight?: string) {
-  return `<table class="patterns">${[...PATTERN_ORDER].reverse().map(id => {
-    const b = patternBase(id, g.levels[id]);
-    // The rule shows on the matched row; the others keep theirs in the hover card.
-    const hl = id === highlight;
-    return `<tr class="${hl ? 'hl' : ''}" ${tip(PATTERNS[id].name, PATTERNS[id].rule)}><td>${PATTERNS[id].name}${hl ? `<small>${PATTERNS[id].rule}</small>` : ''}</td>
-      <td class="lv">${g.levels[id] > 1 ? `Lv ${g.levels[id]}` : ''}</td><td class="y">${b.yield}</td><td>×</td><td class="q">${b.quality}</td></tr>`;
-  }).join('')}</table>`;
-}
-
-/** "+9 Yield" → { amount: '+9', kind: 'y' }. Lines that change nothing (a retrigger) give null. */
-function lineDelta(text: string): { amount: string; kind: 'y' | 'q' } | null {
-  const m = /([+×][\d.]+) (Yield|Quality)/.exec(text);
-  return m ? { amount: m[1], kind: m[2] === 'Yield' ? 'y' : 'q' } : null;
-}
-
-/**
- * The Yield × Quality boxes. While counting (`step` given) they show the running totals, a box
- * bumps when its number changes, and a caption names the line just counted. Once the total lands
- * the full breakdown is one click away. Every state has the same height, so nothing jumps.
- */
-function scoreBox(res: ScoreResult | null, g: Game, step?: number) {
-  if (!res) return `<div class="scorebox empty"><div class="pattern">Select produce to see the pattern</div>
-    <div class="yq"><span class="y">0</span><span class="x">×</span><span class="q">0</span></div>
-    <div class="caption">&nbsp;</div><div class="total">&nbsp;</div></div>`;
-  const counting = step !== undefined && step <= res.lines.length;
-  const done = step === undefined || !counting;
-  const line = counting && step > 0 ? res.lines[step - 1] : null;
-  const prev = line ? res.lines[step! - 2] : null;
-  const y = line ? line.yield : done ? res.yield : 0, q = line ? line.quality : done ? res.quality : 0;
-  const bumpY = !!line && (!prev || prev.yield !== line.yield);
-  const bumpQ = !!line && (!prev || prev.quality !== line.quality);
-  const caption = line ? `<b>${line.source}</b> ${line.text}`
-    : '&nbsp;';
-  const breakdown = step !== undefined && done
-    ? `<details class="breakdown"><summary>Breakdown</summary><ol class="lines">${res.lines.map(l => `<li><b>${l.source}</b> ${l.text}</li>`).join('')}</ol></details>`
-    : '';
-  return `<div class="scorebox ${done && step !== undefined ? 'done' : ''}">
-    <div class="pattern">${PATTERNS[res.pattern].name} <small>Lv ${g.levels[res.pattern]}</small></div>
-    <div class="yq"><span class="y ${bumpY ? 'bump' : ''}">${fmt(y)}</span><span class="x">×</span><span class="q ${bumpQ ? 'bump' : ''}">${fmt(q)}</span></div>
-    <div class="caption" aria-live="off">${done && step !== undefined ? breakdown : caption}</div>
-    <div class="total">${done && step !== undefined ? '= ' + fmt(res.total) : step === undefined ? '= ' + fmt(res.total) : '&nbsp;'}</div>
-  </div>`;
-}
-
-/** The charms in play, so each one can light up on the lines it adds. */
-function charmStrip(g: Game, lit?: CharmId) {
-  const charms = omenActive(g, 'taxCollector') ? [] : g.charms;
-  if (!charms.length) return '';
-  return `<div class="charm-strip">${charms.map(c =>
-    `<span class="chip ${c === lit ? 'lit' : ''}" ${tip(CHARMS[c].name, CHARMS[c].text)}>${CHARMS[c].glyph} ${CHARMS[c].name}</span>`).join('')}</div>`;
-}
 
 function sortBar() {
   return `<div class="sorts"><span>Sort by</span>${(Object.keys(SORTS) as SortMode[]).map(m => {
@@ -407,58 +309,43 @@ function sortBar() {
   }).join('')}</div>`;
 }
 
+/** One order on the bin's board, with a button that fills it when the picked produce matches. */
+function orderRow(o: Order, i: number, ready: boolean) {
+  return `<li class="order ${o.filled ? 'filled' : ''} ${ready ? 'ready' : ''}" ${orderTip(o)}>
+    ${orderSwatch(o)}<span class="body"><b>${orderTitle(o)}</b><small>${orderRule(o)}</small></span>
+    ${o.filled ? '<span class="done">Filled</span>'
+      : `<button data-act="fill" data-i="${i}" ${ready ? 'class="primary"' : 'disabled'}>Fill · $${o.reward}${o.seed ? ' ✿' : ''}</button>`}
+  </li>`;
+}
+
 function shipModal(g: Game) {
-  const ani = anim && g.lastResult === anim.res ? anim : null;
-  const preview = ani ? null : shipPreview(g);
-  const res = ani ? ani.res : preview;
-  const busy = animating();
-  const cleared = g.weekCleared;
-  const line = ani && ani.step >= 1 && ani.step <= ani.res.lines.length ? ani.res.lines[ani.step - 1] : null;
-  // The tally already holds this shipment; while it is being counted, show the week before it.
-  const tally = busy ? g.weekScore - ani!.res.total : g.weekScore;
-
-  let cards: string;
-  if (ani) {
-    // The shipped produce stays on the table while it scores, in the order it was picked.
-    const delta = line ? lineDelta(line.text) : null;
-    const played = ani.res.shipped.map(p => {
-      const now = !!line && line.uid === p.uid;
-      const pop = now ? `<span class="pop ${delta?.kind ?? 'again'}">${delta?.amount ?? 'again'}</span>` : '';
-      return `<div class="played-card">${produceCard(p, {
-        extra: `${ani.res.scoringUids.includes(p.uid) ? 'scored' : 'idle'} ${now ? 'counting' : ''}`,
-      })}${pop}</div>`;
-    }).join('');
-    const rest = sortProduce(g.basket, sortMode()).map(p => produceCard(p, { act: busy || cleared ? undefined : 'pick', dim: true })).join('');
-    cards = `<div class="cards played" aria-label="Shipped">${played}</div>
-      ${rest ? `<div class="cards rest">${rest}</div>` : ''}`;
-  } else {
-    const scoringUids = res?.scoringUids ?? [];
-    cards = `<div class="cards">${g.basket.length ? sortProduce(g.basket, sortMode()).map(p => {
-      const order = g.shipSel.indexOf(p.uid) + 1;
-      return produceCard(p, { order: order || undefined, act: cleared ? undefined : 'pick', scoring: scoringUids.includes(p.uid) });
-    }).join('') : '<span class="muted">Your basket is empty.</span>'}</div>`;
-  }
-
-  return `<div class="modal ship ${busy ? 'busy' : ''}">
+  const sel = selectedProduce(g);
+  const coins = saleTotal(sel, g.charms);
+  const ready = fillable(g);
+  const first = ready.length ? g.orders[ready[0]] : null;
+  const cards = g.basket.length ? sortProduce(g.basket, sortMode()).map(p => {
+    const order = g.shipSel.indexOf(p.uid) + 1;
+    return produceCard(p, salePrice(p, g.charms), { order: order || undefined, act: 'pick' });
+  }).join('') : '<span class="muted">Your basket is empty. Harvest something first.</span>';
+  const sell = `<button ${first ? '' : 'class="primary"'} data-act="sellProduce" ${sel.length ? '' : 'disabled'}>${sel.length ? `Sell ${sel.length} for $${coins}` : 'Sell'}${first ? '' : ' <kbd>Enter</kbd>'}</button>`;
+  return `<div class="modal ship">
     <div class="kicker">The Shipping Bin</div>
-    <h2>Choose up to five</h2>
-    <p class="muted">Shipments left <b>${g.shipmentsLeft}</b> · Week tally <b>${fmt(tally)}</b> / ${fmt(g.quota)}
-      ${omenActive(g, 'locusts') && g.shipmentsToday === 0 ? ' · <em class="bad">The Locusts will devour this shipment</em>' : ''}</p>
+    <h2>Sell, or fill an order</h2>
+    <p class="muted">Pick produce to sell it for coins, or pick exactly what an order asks for: orders pay more.</p>
     <div class="ship-grid">
       <div>
-        ${g.basket.length > 1 && !busy ? sortBar() : '<div class="sorts"></div>'}
-        ${cards}
-        ${charmStrip(g, line?.charm)}
-        ${scoreBox(res, g, ani ? ani.step : undefined)}
-        ${cleared && !busy ? '<p class="good">Quota met! Sleep to meet the Traveling Cart.</p>' : ''}
+        ${g.basket.length > 1 ? sortBar() : '<div class="sorts"></div>'}
+        <div class="cards">${cards}</div>
         <div class="actions">
-          ${busy
-            ? '<button data-act="skipScore">Skip to total <kbd>Enter</kbd></button>'
-            : `<button class="primary" data-act="ship" ${!preview || cleared || g.shipmentsLeft <= 0 ? 'disabled' : ''}>Ship <kbd>Enter</kbd></button>`}
-          <button data-act="close" ${busy ? 'disabled' : ''}>Leave <kbd>Esc</kbd></button>
+          ${first ? `<button class="primary" data-act="fill" data-i="${ready[0]}">Fill: ${orderTitle(first)} · $${first.reward} <kbd>Enter</kbd></button>` : ''}
+          ${sell}
+          <button data-act="close">Leave <kbd>Esc</kbd></button>
         </div>
       </div>
-      <div class="side">${patternTable(g, res?.pattern)}</div>
+      <div class="side">
+        <div class="label">This week's orders</div>
+        <ul class="order-rows">${g.orders.map((o, i) => orderRow(o, i, ready.includes(i))).join('')}</ul>
+      </div>
     </div>
   </div>`;
 }
@@ -467,25 +354,24 @@ function compostModal(g: Game) {
   return `<div class="modal compost">
     <div class="kicker">The Compost Heap</div>
     <h2>Rot is a kind of wealth</h2>
-    <p class="muted">Charges left this week <b>${g.compostLeft}</b>. Each seed or produce you compost becomes one fertiliser. Composted seeds are replaced from the pile; they return to your Pouch next week.</p>
+    <p class="muted">Charges left this week <b>${g.compostLeft}</b>. Each seed or produce you compost becomes one fertiliser. A composted seed is replaced from the pile, and stays in your Pouch.</p>
     <h4>Seed hand</h4>
     <div class="cards">${g.hand.map((s, i) => seedCard(s, i, { act: 'compostSeed' })).join('') || '<span class="muted">No seeds.</span>'}</div>
     <h4>Basket</h4>
-    <div class="cards">${g.basket.map(p => produceCard(p, { act: 'compostProduce' })).join('') || '<span class="muted">Empty.</span>'}</div>
+    <div class="cards">${g.basket.map(p => produceCard(p, salePrice(p, g.charms), { act: 'compostProduce' })).join('') || '<span class="muted">Empty.</span>'}</div>
     <div class="actions"><button data-act="close">Done <kbd>Esc</kbd></button></div>
   </div>`;
 }
 
 function sleepModal(g: Game) {
   const dry = g.plots.filter(p => p.crop && !p.crop.ripe && !p.watered).length;
-  const last = g.dayInWeek >= weekDays(g);
-  const warn = last && !g.weekCleared
-    ? `<p class="bad">This is the last day of the week. Sleeping now without meeting the quota ends the run.</p>` : '';
+  const last = g.dayInWeek >= TUNING.weekDays;
+  const open = g.orders.filter(o => !o.filled).length;
   return `<div class="modal small">
     <div class="kicker">The Farmhouse</div>
-    <h2>${g.weekCleared ? 'Sleep, and meet the Cart' : 'End the day?'}</h2>
+    <h2>${last ? 'Sleep, and meet the Cart' : 'End the day?'}</h2>
     ${dry ? `<p>${dry} unwatered crop${dry > 1 ? 's' : ''} will not grow tonight.</p>` : ''}
-    ${warn}
+    ${last && open ? `<p class="muted">${open} order${open > 1 ? 's' : ''} still open. Unfilled orders lapse quietly; a new board comes with the week.</p>` : ''}
     <div class="actions"><button class="primary" data-act="sleep">Sleep <kbd>Enter</kbd></button><button data-act="close">Stay up <kbd>Esc</kbd></button></div>
   </div>`;
 }
@@ -494,7 +380,7 @@ function restartModal() {
   return `<div class="modal small">
     <div class="kicker">A fresh almanac</div>
     <h2>Abandon this farm?</h2>
-    <p>Your saved run is replaced. This cannot be undone.</p>
+    <p>Your saved farm is replaced by a new one. This cannot be undone.</p>
     <div class="actions"><button class="primary" data-act="close">Keep farming <kbd>Esc</kbd></button><button data-act="newRun">Start over</button></div>
   </div>`;
 }
@@ -517,7 +403,7 @@ function farmerModal() {
   return `<div class="modal farmer">
     <div class="kicker">The Farmer</div>
     <h2>Who tends this farm?</h2>
-    <p class="muted">Looks only: the almanac keeps them for every run.</p>
+    <p class="muted">Looks only: the almanac keeps them for every farm.</p>
     <canvas id="farmer-preview" width="${PORTRAIT_W * 4}" height="${PORTRAIT_H * 4}" role="img"
       aria-label="Your farmer from the front, the side and behind"></canvas>
     <div class="looks">${PART_ORDER.map(lookRow).join('')}</div>
@@ -531,12 +417,12 @@ function helpModal() {
     <h2>The Almanac's Instructions</h2>
     <div class="cols">
       <div>
-        <p>Each week has a <b>Quota</b>. Meet it with shipments before the week's last night or the run ends.</p>
-        <p><b>Seeds are cards.</b> Each morning you draw up to ${TUNING.handSize} from your Pouch. Plant them, water them daily, and harvest when ripe.</p>
-        <p><b>Produce is your hand.</b> At the Shipping Bin, pick up to 5. Matching crops form a <b>pattern</b> (Pair, Trio, Three Sisters, Rainbow...). Score = <span class="y">Yield</span> × <span class="q">Quality</span>.</p>
-        <p><b>Every step and action spends daylight.</b> Lay out your farm so the well, bin and plots are close together.</p>
+        <p><b>Seeds are cards.</b> Each morning you draw up to ${TUNING.handSize} from your Pouch, and once a day you may redraw the hand for free. Plant them, water them daily, and harvest when ripe.</p>
+        <p><b>Sell anything</b> at the Shipping Bin. Better quality fetches more.</p>
+        <p><b>Orders</b> come with each week: a few requests, such as three Carrots or the Three Sisters. Fill one at the bin for more than the produce would sell for. Unfilled orders simply lapse.</p>
+        <p><b>Every step and action spends daylight.</b> When the sun sets you head home to sleep.</p>
         <p><b>Compost</b> spare seeds or produce for fertiliser. Fertilised soil grows Silver, then Gold, produce.</p>
-        <p>Between weeks, the <b>Traveling Cart</b> sells Charms, Fixtures and Packs.</p>
+        <p>Each weekend the <b>Traveling Cart</b> calls, selling Charms, Sprinklers and Packs.</p>
         <p class="keys-only"><b>Hover</b> any card, charm, number or button to read what it does.</p>
       </div>
       <table class="keys touch-only">
@@ -544,7 +430,7 @@ function helpModal() {
         <tr><td>Big button</td><td>Till, plant, water, harvest, use. It names what it will do.</td></tr>
         <tr><td>Small buttons</td><td>Fertilise, place a fixture, un-till, when you can</td></tr>
         <tr><td>Seed cards</td><td>Tap to select</td></tr>
-        <tr><td>☰ Almanac</td><td>Quota, charms, forecasts, basket, pouch</td></tr>
+        <tr><td>☰ Almanac</td><td>Charms, forecasts, basket, pouch</td></tr>
       </table>
       <table class="keys keys-only">
         <tr><td><kbd>WASD</kbd> / arrows</td><td>Walk</td></tr>
@@ -553,15 +439,16 @@ function helpModal() {
         <tr><td><kbd>R</kbd></td><td>Place a fixture</td></tr>
         <tr><td><kbd>U</kbd></td><td>Un-till an empty plot</td></tr>
         <tr><td><kbd>1</kbd>–<kbd>9</kbd> / <kbd>Tab</kbd></td><td>Select seed</td></tr>
+        <tr><td><kbd>Q</kbd></td><td>Redraw your hand, once a day</td></tr>
         <tr><td><kbd>Z</kbd> / <kbd>X</kbd></td><td>Use forecast</td></tr>
-        <tr><td><kbd>P</kbd></td><td>Pouch &amp; pattern levels</td></tr>
+        <tr><td><kbd>P</kbd></td><td>Seed Pouch</td></tr>
         <tr><td><kbd>C</kbd></td><td>Dress your farmer</td></tr>
         <tr><td><kbd>M</kbd></td><td>Sound on / off</td></tr>
         <tr><td><kbd>N</kbd></td><td>Music on / off</td></tr>
         <tr><td><kbd>Esc</kbd></td><td>Close</td></tr>
       </table>
     </div>
-    <div class="actions"><button class="primary" data-act="close">Understood <kbd>Esc</kbd></button><button data-act="restart">New run</button></div>
+    <div class="actions"><button class="primary" data-act="close">Understood <kbd>Esc</kbd></button><button data-act="restart">New farm</button></div>
   </div>`;
 }
 
@@ -570,33 +457,27 @@ function pouchModal(g: Game) {
   const sorted = [...g.pouch].sort((a, b) => order.indexOf(a.crop) - order.indexOf(b.crop));
   return `<div class="modal pouch">
     <div class="kicker">Your Seed Pouch · ${g.pouch.length} seeds</div>
-    <h2>Pouch &amp; Almanac</h2>
-    <div class="ship-grid">
-      <div class="cards wrap">${sorted.map((s, i) => seedCard(s, i)).join('')}</div>
-      <div class="side">${patternTable(g)}</div>
-    </div>
+    <h2>Your Seed Pouch</h2>
+    <div class="cards wrap">${sorted.map((s, i) => seedCard(s, i)).join('')}</div>
     <div class="actions"><button class="primary" data-act="close">Close <kbd>Esc</kbd></button></div>
   </div>`;
 }
 
 function introScreen(g: Game) {
-  const omen = OMENS[g.omen];
   return `<div class="modal intro">
     <div class="kicker">Almanac for the Year</div>
     <h1>Yield</h1>
-    <p class="lede">Seeds are cards. Produce is your hand. The bin keeps the score.</p>
+    <p class="lede">Seeds are cards. The field is yours. Grow what you like.</p>
     <div class="cols">
       <ul>
-        <li>Walk the farm, <b>till</b>, <b>plant</b>, <b>water</b>, and <b>harvest</b><span class="keys-only"> (E)</span>. Every step costs daylight.</li>
-        <li>Ship produce at the bin in <b>patterns</b>: Pairs, Trios, Three Sisters, Rainbows.</li>
-        <li>Meet each week's <b>Quota</b> within ${TUNING.weekDays} days and ${TUNING.shipments} shipments.</li>
-        <li>Buy <b>Charms</b> at the Traveling Cart and break the numbers.</li>
+        <li>Walk the farm, <b>till</b>, <b>plant</b>, <b>water</b>, and <b>harvest</b><span class="keys-only"> (E)</span>. Every step spends daylight.</li>
+        <li><b>Sell</b> anything at the Shipping Bin. Better soil grows better produce, and better produce fetches more.</li>
+        <li>Fill the week's <b>orders</b> for a little extra, and now and then a new seed.</li>
+        <li>Each weekend the <b>Traveling Cart</b> calls with Charms, Sprinklers and seeds.</li>
       </ul>
       <div class="omen-card">
-        <div class="kicker">This season's omen</div>
-        <div class="omen-glyph">${omen.glyph}</div>
-        <h3>${omen.name}</h3>
-        <p>${omen.text}</p>
+        <div class="kicker">This week's orders</div>
+        <ul class="order-list">${g.orders.map(o => `<li class="order" ${orderTip(o)}>${orderSwatch(o)}<span class="nm">${orderTitle(o)}</span> <b>$${o.reward}</b></li>`).join('')}</ul>
       </div>
     </div>
     <div class="actions"><button class="primary" data-act="begin">Begin the Spring <kbd>Enter</kbd></button><button data-act="farmer">Your farmer <kbd>C</kbd></button>${muteButton()}</div>
@@ -610,9 +491,8 @@ export const armedSell = () => armed;
 export function armSell(i: number) { armed = i; }
 
 function shopScreen(g: Game) {
-  const p = g.payout;
-  const nextSeason = g.week === 3;
-  const nextQuota = nextSeason ? quotaFor(g.season + 1, 1) : quotaFor(g.season, g.week + 1);
+  const p = g.summary;
+  const nextSeason = g.week >= TUNING.weeksPerSeason;
   const items = g.shop.map((it, i) => {
     const price = it.sold ? 'Sold' : `$${it.cost}`;
     const act = it.sold ? undefined : 'buy';
@@ -634,26 +514,23 @@ function shopScreen(g: Game) {
     return charmCard(c, i, { act: 'sell', armed: armed === i, price: armed === i ? `Sell for $${value}?` : `Sell $${value}`, key: `⇧${i + 1}` });
   });
   return `<div class="modal shop">
-    <div class="kicker">Between weeks</div>
+    <div class="kicker">The weekend</div>
     <h2>The Traveling Cart</h2>
     ${p ? `<div class="payout">
-      <span class="coin"><b>+$${p.base}</b><small>Week reward</small></span>
-      ${p.shipments ? `<span class="coin"><b>+$${p.shipments}</b><small>Unused shipments</small></span>` : ''}
-      ${p.interest ? `<span class="coin" ${tip('Interest', `$1 for every $5 you held, up to $${interestCap(g)}.`)}><b>+$${p.interest}</b><small>Interest</small></span>` : ''}
+      <span class="coin"><b>$${p.earned}</b><small>Earned this week</small></span>
+      <span class="coin"><b>${p.filled} of ${p.orders}</b><small>Orders filled</small></span>
     </div>` : ''}
     <div class="purse">Purse <b>$${g.money}</b></div>
     <div class="cards shelf">${items.join('')}</div>
     <div class="actions">
-      <button data-act="reroll" ${g.money < g.rerollCost ? 'disabled' : ''}>Reroll charms $${g.rerollCost} <kbd>R</kbd></button>
-      <button class="primary" data-act="leave">${nextSeason ? 'Into the next season' : 'Next week'} · quota ${fmt(nextQuota)} <kbd>Enter</kbd></button>
+      <button class="primary" data-act="leave">${nextSeason ? `On into ${SEASON_NAMES[g.season % 4]}` : 'On to next week'} <kbd>Enter</kbd></button>
     </div>
     <h4>Your charms</h4>
     <div class="cards">${owned.length ? owned.join('') : '<span class="muted">None yet.</span>'}</div>
   </div>`;
 }
-const PACKS: Record<'seed' | 'almanac' | 'forecast', [string, string, string]> = {
+const PACKS: Record<'seed' | 'forecast', [string, string, string]> = {
   seed: ['✿', 'Seed Packet', 'Choose 1 of 3 seeds for your Pouch'],
-  almanac: ['☉', 'Almanac Pack', 'Choose 1 of 3 patterns to level up'],
   forecast: ['☂', 'Forecast Pack', 'Choose 1 of 2 forecasts'],
 };
 
@@ -661,38 +538,12 @@ function packScreen(g: Game) {
   const pk = g.pack!;
   let cards = '';
   if (pk.seeds) cards = pk.seeds.map((s, i) => seedCard(s, i, { act: 'choose', key: i + 1 })).join('');
-  if (pk.patterns) cards = pk.patterns.map((id, i) => {
-    const now = patternBase(id, g.levels[id]), next = patternBase(id, g.levels[id] + 1);
-    return card('page', '', `
-      <span class="num">${roman(g.levels[id] + 1)}</span><span class="glyph">☉</span>
-      <span class="name">${PATTERNS[id].name}</span><span class="text">${PATTERNS[id].rule}</span>
-      <span class="text"><span class="y">${now.yield}→${next.yield}</span> × <span class="q">${now.quality}→${next.quality}</span></span>
-      ${keyBadge(i + 1)}`, 'choose', `data-i="${i}"`);
-  }).join('');
   if (pk.forecasts) cards = pk.forecasts.map((f, i) => forecastCard(f, i, { act: 'choose', key: String(i + 1) })).join('');
   const title = PACKS[pk.kind][1];
   return `<div class="modal pack">
     <div class="kicker">Opened</div><h2>${title}</h2><p class="muted">Choose one.</p>
     <div class="cards">${cards}</div>
     <div class="actions"><button data-act="skip">Skip <kbd>Esc</kbd></button></div>
-  </div>`;
-}
-
-function endScreen(g: Game, won: boolean) {
-  return `<div class="modal end ${won ? 'won' : 'lost'}">
-    <div class="kicker">${won ? 'The almanac records' : 'The almanac records, sadly'}</div>
-    <h1>${won ? 'Spring is in the cellar' : 'The quota went unmet'}</h1>
-    <p class="lede">${won ? 'You survived the first season and its omen. The year goes on, and the numbers only grow.' : `Your farm fell short in Season ${roman(g.season)}, ${isOmenWeek(g) ? 'the Omen Week' : 'Week ' + roman(g.week)}.`}</p>
-    <div class="tallies big">
-      <div><span>Best shipment</span><b>${fmt(g.stats.bestShipment)}</b></div>
-      <div><span>Total shipped</span><b>${fmt(g.stats.totalShipped)}</b></div>
-      <div><span>Days farmed</span><b>${g.dayCount}</b></div>
-      <div><span>Charms</span><b>${g.charms.length}</b></div>
-    </div>
-    <div class="actions">
-      ${won ? '<button class="primary" data-act="continue">Continue to the Cart (endless) <kbd>Enter</kbd></button>' : ''}
-      <button ${won ? '' : 'class="primary"'} data-act="newRun">New run${won ? '' : ' <kbd>Enter</kbd>'}</button>
-    </div>
   </div>`;
 }
 
@@ -703,7 +554,7 @@ function controlKey(el: HTMLElement): string | null {
   return ['act', 'i', 'uid', 'sort', 'part', 'v'].filter(k => btn.dataset[k] !== undefined)
     .map(k => `[data-${k}="${btn.dataset[k]}"]`).join('');
 }
-/** Keyboard focus only: a card focused by a mouse click must not keep Enter from shipping. */
+/** Keyboard focus only: a card focused by a mouse click must not keep Enter from selling. */
 function keyboardFocused(el: Element) {
   try { return el.matches(':focus-visible'); } catch { return true; }
 }
@@ -712,8 +563,6 @@ function renderOverlay(g: Game) {
   let html = '';
   if (g.modal === 'farmer') html = farmerModal();
   else if (g.phase === 'intro') html = introScreen(g);
-  else if (g.phase === 'victory') html = endScreen(g, true);
-  else if (g.phase === 'gameover') html = endScreen(g, false);
   else if (g.phase === 'shop') html = g.pack ? packScreen(g) : shopScreen(g);
   else if (g.modal === 'ship') html = shipModal(g);
   else if (g.modal === 'compost') html = compostModal(g);
@@ -723,7 +572,7 @@ function renderOverlay(g: Game) {
   else if (g.modal === 'restart') html = restartModal();
   const ov = $('overlay');
   // The panel is rebuilt on every render. Its entrance must play only when a different screen
-  // appears, or it blinks out on each click and each counted score line.
+  // appears, or it blinks out on each click.
   const screen = !html ? '' : g.modal === 'farmer' || g.phase === 'farm' ? String(g.modal) : g.phase === 'shop' && g.pack ? 'pack' : g.phase;
   const same = !!html && ov.dataset.screen === screen;
   if (!same) armed = -1;

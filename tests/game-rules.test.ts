@@ -2,11 +2,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   FIELD, SPAWN, basketSize, buy, choosePack, clockText, compostProduce, compostSeed,
-  continueFromVictory, dayLength, facingTile, fertilise, fixtureAt, handSize, interact,
-  interestCap, leaveShop, move, newRun, placeFixture, plotAt, reroll, selectSeed, sellCharm,
-  previewAction, ship, shipPreview, skipPack, sleep, tileAt, toggleShip, untill, useForecast, type Game,
+  dayLength, facingTile, fertilise, fillOrder, fillable, fixtureAt, handSize, interact,
+  leaveShop, move, newRun, placeFixture, plotAt, redrawHand, selectSeed, selectedProduce, sellCharm,
+  sellSelected, previewAction, skipPack, sleep, tileAt, toggleShip, untill, useForecast, type Game,
 } from '../src/game';
-import { TUNING, type CropId, type Edition } from '../src/data';
+import { CHARMS, TUNING, type CropId, type Edition } from '../src/data';
 
 const fx = FIELD.x0, fy = FIELD.y0;
 const lastText = (g: Game) => g.log[g.log.length - 1]?.text ?? '';
@@ -44,18 +44,13 @@ describe('map and derived values', () => {
     g.minutes = 19 * 60; expect(clockText(g)).toBe('1:00 am');
   });
 
-  it('charms change day length, hand size, basket size, interest cap and shipments', () => {
+  it('charms change day length, hand size and basket size', () => {
     const g = farm();
     expect(dayLength(g)).toBe(TUNING.dayMinutes);
-    expect(interestCap(g)).toBe(5);
-    g.charms = ['earlyRiser', 'crowsBargain', 'bigBasket', 'speculator', 'nightMarket'];
-    expect(dayLength(g)).toBe(TUNING.dayMinutes + 300);
+    g.charms = ['earlyRiser', 'bigBasket'];
+    expect(dayLength(g)).toBe(TUNING.dayMinutes + 120);
     expect(handSize(g)).toBe(TUNING.handSize + 1);
     expect(basketSize(g)).toBe(TUNING.basketSize + 4);
-    expect(interestCap(g)).toBe(10);
-    g.phase = 'shop';
-    leaveShop(g);
-    expect(g.shipmentsLeft).toBe(TUNING.shipments + 1);
   });
 
   it('facingTile follows every direction', () => {
@@ -88,7 +83,6 @@ describe('the last action of the day lands before nightfall', () => {
     expect(p.crop!.age).toBe(1);
     expect(p.watered).toBe(false);
     expect(g.can).toBe(TUNING.canMax - 1);
-    expect(g.wateredToday).toBe(0);
   });
 
   it('a planted seed leaves the hand before the morning draw', () => {
@@ -101,13 +95,12 @@ describe('the last action of the day lands before nightfall', () => {
     expect(g.hand).not.toContain(seed);
   });
 
-  it('a harvested crop is gone before the crows arrive', () => {
+  it('a crop harvested at dusk is in the basket by morning', () => {
     const g = dusk();
-    g.week = 3; g.omen = 'crows';
     planted(g, 'carrot').crop!.ripe = true;
     interact(g);
+    expect(g.dayInWeek).toBe(2);
     expect(g.basket).toHaveLength(1);
-    expect(g.log.map(l => l.text).join(' ')).not.toContain('Crows ate');
   });
 
   it('a watered regrowing crop grows the night it is harvested', () => {
@@ -189,15 +182,6 @@ describe('interact', () => {
     g.modal = null; g.player = { x: 8, y: 4, facing: 'up' }; interact(g); expect(g.modal).toBe('compost');
   });
 
-  it('the bin refuses once the quota is met', () => {
-    const g = farm();
-    g.weekCleared = true;
-    g.player = { x: 6, y: 4, facing: 'up' };
-    interact(g);
-    expect(g.modal).toBeNull();
-    expect(lastText(g)).toMatch(/quota is met/);
-  });
-
   it('refills at the well or pond, but not when full', () => {
     const g = farm();
     g.player = { x: 16, y: 4, facing: 'up' };
@@ -245,17 +229,17 @@ describe('interact', () => {
     expect(lastText(g)).toMatch(/No seed selected/);
   });
 
-  it('watering: empty can, drought cost, then ripeness report', () => {
+  it('watering: empty can, its cost, then ripeness report', () => {
     const g = farm();
     const p = planted(g, 'kale');
     faceField(g);
     g.can = 0;
     interact(g);
     expect(lastText(g)).toMatch(/can is empty/);
-    g.can = 5; g.week = 3; g.omen = 'drought';
+    g.can = 5;
     interact(g);
     expect(p.watered).toBe(true);
-    expect(g.minutes).toBe(TUNING.waterCost * 2);
+    expect(g.minutes).toBe(TUNING.waterCost);
     interact(g);
     expect(lastText(g)).toBe('Kale: ripe in 2 days.');
     p.crop!.age = 1;
@@ -313,6 +297,24 @@ describe('harvest', () => {
     expect(extraPotato).toBe(true);
     expect(saved).toBe(true);
   });
+
+  it('Lucky Clover sometimes lifts a harvest a quality, but never past Iridium', () => {
+    let lifted = false, plain = false;
+    for (let s = 1; s < 40 && !(lifted && plain); s++) {
+      const g = farm(s);
+      g.charms = ['luckyClover'];
+      planted(g, 'kale').crop!.ripe = true;
+      faceField(g); interact(g);
+      if (g.basket[0].quality === 1) { lifted = true; expect(lastText(g)).toMatch(/Lucky Clover/); }
+      else plain = true;
+    }
+    expect(lifted && plain).toBe(true);
+    const g = farm();
+    g.charms = ['luckyClover'];
+    planted(g, 'kale', 'iridium').crop!.ripe = true;
+    faceField(g); interact(g);
+    expect(g.basket[0].quality).toBe(3);
+  });
 });
 
 describe('fertilise, fixtures, seeds', () => {
@@ -359,18 +361,13 @@ describe('forecasts', () => {
     expect(g.log).toHaveLength(0);
   });
 
-  it('rain waters every tilled plot, except in a drought', () => {
+  it('rain waters every tilled plot', () => {
     const g = farm();
     const p = planted(g, 'kale');
     g.forecasts = ['rain'];
     useForecast(g, 0);
     expect(p.watered).toBe(true);
-    const d = farm();
-    const q = planted(d, 'kale');
-    d.week = 3; d.omen = 'drought'; d.forecasts = ['rain'];
-    useForecast(d, 0);
-    expect(q.watered).toBe(false);
-    expect(d.forecasts).toHaveLength(0);
+    expect(g.forecasts).toHaveLength(0);
   });
 
   it('heatwave grows crops and can ripen them; long day adds daylight', () => {
@@ -407,51 +404,84 @@ describe('forecasts', () => {
   });
 });
 
-describe('shipping and compost', () => {
-  it('toggles selection, capped at five, and previews', () => {
+describe('the shipping bin and compost', () => {
+  it('picks any amount of produce, in order, and ignores produce that is not in the basket', () => {
     const g = farm();
-    produce(g, 'kale', 6);
+    produce(g, 'kale', 12);
     for (const p of g.basket) toggleShip(g, p.uid);
-    expect(g.shipSel).toHaveLength(5);
+    expect(g.shipSel).toHaveLength(12);
     toggleShip(g, g.basket[0].uid);
-    expect(g.shipSel).toHaveLength(4);
-    expect(shipPreview(g)!.pattern).toBe('quartet');
+    expect(selectedProduce(g)).toEqual(g.basket.slice(1));
+    toggleShip(g, 99_999);
+    expect(g.shipSel).toHaveLength(11);
   });
 
-  it('refuses to ship with nothing selected, no shipments, or a cleared week', () => {
+  it('sells the picked produce at its price, quality included, and counts it for the week', () => {
     const g = farm();
-    expect(ship(g)).toBeNull();
-    produce(g, 'kale', 1); toggleShip(g, g.basket[0].uid);
-    g.shipmentsLeft = 0; expect(ship(g)).toBeNull();
-    g.shipmentsLeft = 2; g.weekCleared = true; expect(ship(g)).toBeNull();
-  });
-
-  it('Golden Hoe pays for gold produce; the Locusts eat the first shipment of a day', () => {
-    const g = farm();
-    g.charms = ['goldenHoe'];
-    produce(g, 'kale', 2, 2);
-    g.basket.forEach(p => toggleShip(g, p.uid));
+    produce(g, 'carrot', 1, 0); // $3
+    produce(g, 'carrot', 1, 1); // $3 × 1.5, rounded up: $5
+    produce(g, 'radish', 1, 2); // $1 × 2: $2
+    produce(g, 'kale', 1, 3);   // $2 × 3: $6
+    expect(sellSelected(g)).toBe(0); // nothing picked
     const money = g.money;
-    ship(g);
-    expect(g.money).toBe(money + 2);
-    const l = farm();
-    l.week = 3; l.omen = 'locusts';
-    produce(l, 'kale', 2);
-    l.basket.forEach(p => toggleShip(l, p.uid));
-    expect(ship(l)!.total).toBe(0);
-    produce(l, 'kale', 2);
-    l.basket.forEach(p => toggleShip(l, p.uid));
-    expect(ship(l)!.total).toBeGreaterThan(0);
+    g.basket.slice(0, 4).forEach(p => toggleShip(g, p.uid));
+    expect(sellSelected(g)).toBe(16);
+    expect(g.money).toBe(money + 16);
+    expect(g.weekEarned).toBe(16);
+    expect(g.stats.earned).toBe(16);
+    expect(g.basket).toHaveLength(0);
+    expect(g.shipSel).toHaveLength(0);
+    expect(g.cues).toContain('sell');
+    expect(lastText(g)).toBe('Sold 4 produce for $16.');
   });
 
-  it('a Golden Hoe shipment with no gold produce pays nothing extra', () => {
+  it('charms raise prices: Roots, Fruit, and Gold-or-better with the Golden Hoe', () => {
     const g = farm();
-    g.charms = ['goldenHoe'];
-    produce(g, 'kale', 2, 0);
+    g.charms = ['rootCellar', 'sweetTooth', 'goldenHoe'];
+    produce(g, 'radish', 1, 0);   // 1 + 1 root
+    produce(g, 'squash', 1, 0);   // 4 + 1 fruit
+    produce(g, 'kale', 1, 2);     // 4 + 1 gold
+    produce(g, 'kale', 1, 1);     // 3, Silver gets nothing
     g.basket.forEach(p => toggleShip(g, p.uid));
-    const money = g.money;
-    ship(g);
-    expect(g.money).toBe(money);
+    expect(sellSelected(g)).toBe(2 + 5 + 5 + 3);
+  });
+
+  it('fills an order with exactly the produce it asks for, paying its reward and any seed', () => {
+    const g = farm();
+    g.orders = [
+      { kind: 'crop', crop: 'kale', count: 2, minQuality: 0, reward: 16, seed: 'cabbage', filled: false },
+      { kind: 'family', family: 'Greens', count: 2, minQuality: 1, reward: 30, filled: false },
+    ];
+    produce(g, 'kale', 3);
+    toggleShip(g, g.basket[0].uid);
+    expect(fillable(g)).toEqual([]);
+    expect(fillOrder(g, 0)).toBe(false);
+    expect(g.cues).toContain('deny');
+    toggleShip(g, g.basket[1].uid);
+    expect(fillable(g)).toEqual([0]); // the Greens order wants Silver
+    const money = g.money, pouch = g.pouch.length;
+    expect(fillOrder(g, 0)).toBe(true);
+    expect(g.money).toBe(money + 16);
+    expect(g.orders[0].filled).toBe(true);
+    expect(g.basket).toHaveLength(1);
+    expect(g.pouch).toHaveLength(pouch + 1);
+    expect(g.pouch[g.pouch.length - 1].crop).toBe('cabbage');
+    expect(g.stats.ordersFilled).toBe(1);
+    expect(g.cues).toContain('order');
+    expect(lastText(g)).toBe('Order filled: 2 Kale. +$16, and a Cabbage seed for your Pouch.');
+    expect(fillOrder(g, 5)).toBe(false); // no such order
+  });
+
+  it('a filled order cannot be filled twice; one without a seed says so plainly', () => {
+    const g = farm();
+    g.orders = [{ kind: 'sisters', count: 3, minQuality: 0, reward: 36, filled: false }];
+    for (const c of ['corn', 'bean', 'squash'] as const) produce(g, c, 1);
+    g.basket.forEach(p => toggleShip(g, p.uid));
+    fillOrder(g, 0);
+    expect(lastText(g)).toBe('Order filled: Three Sisters. +$36.');
+    for (const c of ['corn', 'bean', 'squash'] as const) produce(g, c, 1);
+    g.basket.forEach(p => toggleShip(g, p.uid));
+    expect(fillOrder(g, 0)).toBe(false);
   });
 
   it('compost uses charges, makes fertiliser and redraws seeds', () => {
@@ -469,60 +499,72 @@ describe('shipping and compost', () => {
     expect(g.basket).toHaveLength(0);
     expect(g.shipSel).toHaveLength(0);
     compostProduce(g, 12345); // no such produce
-    expect(g.compostedTotal).toBe(2);
+    expect(g.fertiliser).toBe(2);
+    expect(g.compostLeft).toBe(TUNING.compostCharges - 2);
     g.compostLeft = 0;
     compostSeed(g, 0); expect(lastText(g)).toMatch(/No compost charges/);
     compostProduce(g, 1); expect(lastText(g)).toMatch(/No compost charges/);
   });
 });
 
+describe('the seed hand', () => {
+  it('redraws once a day for free, and the morning brings a fresh redraw', () => {
+    const g = farm();
+    const before = g.hand.map(s => s.uid);
+    const pile = g.drawPile.length;
+    redrawHand(g);
+    expect(g.hand).toHaveLength(TUNING.handSize);
+    expect(g.drawPile).toHaveLength(pile);
+    expect(new Set([...g.hand, ...g.drawPile].map(s => s.uid)).size).toBe(g.pouch.length);
+    expect(g.hand.map(s => s.uid)).not.toEqual(before);
+    expect(g.redraws).toBe(0);
+    expect(g.minutes).toBe(0);
+    expect(g.cues).toContain('redraw');
+    redrawHand(g);
+    expect(lastText(g)).toMatch(/redrawn today already/);
+    sleep(g);
+    expect(g.redraws).toBe(TUNING.redraws);
+  });
+
+  it('will not redraw an empty hand', () => {
+    const g = farm();
+    g.hand = [];
+    redrawHand(g);
+    expect(lastText(g)).toMatch(/hand is empty/);
+    expect(g.redraws).toBe(TUNING.redraws);
+  });
+
+  it('reshuffles the Pouch when the pile runs out, leaving out the seeds in hand', () => {
+    const g = farm();
+    g.drawPile = [];
+    const kept = g.hand.slice(0, 3);
+    g.hand = [...kept];
+    sleep(g);
+    expect(g.hand).toHaveLength(TUNING.handSize);
+    const uids = g.hand.map(s => s.uid);
+    expect(new Set(uids).size).toBe(uids.length);
+    expect(g.drawPile).toHaveLength(g.pouch.length - TUNING.handSize);
+  });
+
+  it('draws what it can when the Pouch is smaller than a hand', () => {
+    const g = farm();
+    g.pouch = g.pouch.slice(0, 2);
+    g.drawPile = [];
+    g.hand = [];
+    sleep(g);
+    expect(g.hand).toHaveLength(2);
+  });
+});
+
 describe('night and week end', () => {
-  it("Crow's Bargain eats one crop a night, and reports it", () => {
-    const g = farm();
-    g.charms = ['crowsBargain'];
-    planted(g, 'kale');
-    sleep(g);
-    expect(plotAt(g, fx, fy)!.crop).toBeNull();
-    expect(g.log.some(l => l.text.includes('Crows ate your Kale'))).toBe(true);
-  });
-
-  it('clearing the omen week of season one is a victory; continuing opens the cart', () => {
-    const g = farm();
-    g.week = 3;
-    g.weekCleared = true;
-    sleep(g);
-    expect(g.phase).toBe('victory');
-    continueFromVictory(g);
-    expect(g.phase).toBe('shop');
-  });
-
-  it('later omen weeks go straight to the cart', () => {
-    const g = farm();
-    g.season = 2; g.week = 3; g.weekCleared = true;
-    sleep(g);
-    expect(g.phase).toBe('shop');
-  });
-
-  it('the omen pool refills after every omen has been seen', () => {
-    const g = farm();
-    const seen = new Set<string>();
-    for (let i = 0; i < 7; i++) {
-      seen.add(g.omen);
-      g.week = 3; g.phase = 'shop';
-      leaveShop(g);
-    }
-    expect(seen.size).toBe(5);
-    expect(g.season).toBe(8);
-  });
-
   it('a season turn with one crop says "crop", with none says nothing', () => {
     const g = farm();
     planted(g, 'kale');
-    g.week = 3; g.phase = 'shop';
+    g.week = TUNING.weeksPerSeason; g.phase = 'shop';
     leaveShop(g);
     expect(lastText(g)).toBe('The season turns. 1 crop withered.');
     const before = g.log.length;
-    g.week = 3; g.phase = 'shop';
+    g.week = TUNING.weeksPerSeason; g.phase = 'shop';
     leaveShop(g);
     expect(g.log).toHaveLength(before);
   });
@@ -531,27 +573,27 @@ describe('night and week end', () => {
 describe('the traveling cart', () => {
   function cart(money = 100) {
     const g = farm();
-    g.weekCleared = true;
+    g.dayInWeek = TUNING.weekDays;
     sleep(g);
     g.money = money;
     return g;
   }
 
-  it('stocks two charms, a fixture and two packs', () => {
+  it('stocks two charms, a Sprinkler and two packs', () => {
     const g = cart();
     expect(g.shop.map(s => s.kind)).toEqual(['charm', 'charm', 'fixture', 'pack', 'pack']);
-    expect(g.payout).not.toBeNull();
+    expect(g.shop[2].id).toBe('sprinkler');
+    expect(g.shop.slice(3).every(s => s.id === 'seed' || s.id === 'forecast')).toBe(true);
+    expect(g.summary).not.toBeNull();
   });
 
-  it('reroll costs money, climbs in price and keeps non-charm stock', () => {
-    const g = cart(2);
-    const fixture = g.shop[2];
-    reroll(g);
-    expect(g.money).toBe(0);
-    expect(g.rerollCost).toBe(TUNING.rerollBase + 1);
-    expect(g.shop).toContain(fixture);
-    reroll(g); // cannot afford
-    expect(g.rerollCost).toBe(TUNING.rerollBase + 1);
+  it('never offers a charm you own', () => {
+    const g = farm();
+    g.charms = ['earlyRiser', 'seedMaker', 'bigBasket', 'goldenHoe', 'rootCellar'];
+    g.dayInWeek = TUNING.weekDays;
+    sleep(g);
+    const offered = g.shop.filter(s => s.kind === 'charm').map(s => s.id);
+    expect(offered.sort()).toEqual(['luckyClover', 'sweetTooth']);
   });
 
   it('buy handles sold, unaffordable, full slots, charms, fixtures and every pack', () => {
@@ -559,18 +601,18 @@ describe('the traveling cart', () => {
     expect(buy(g, 99)).toBeNull();
     expect(buy(g, 0)).toBe('Not enough money.');
     g.money = 100;
-    g.charms = ['greenThumb', 'monoculture', 'rootCellar', 'sweetTooth', 'earlyRiser'];
-    g.shop[0] = { kind: 'charm', id: 'nightMarket', cost: 7, sold: false };
+    g.charms = ['seedMaker', 'bigBasket', 'rootCellar', 'sweetTooth', 'earlyRiser'];
+    g.shop[0] = { kind: 'charm', id: 'luckyClover', cost: 7, sold: false };
     expect(buy(g, 0)).toMatch(/slots are full/);
     g.charms = [];
     expect(buy(g, 0)).toBeNull();
-    expect(g.charms).toEqual(['nightMarket']);
+    expect(g.charms).toEqual(['luckyClover']);
     expect(buy(g, 0)).toBeNull(); // already sold
     g.shop[2] = { kind: 'fixture', id: 'sprinkler', cost: 6, sold: false };
     buy(g, 2);
     expect(g.fixtureInv).toEqual(['sprinkler']);
 
-    for (const kind of ['seed', 'almanac', 'forecast'] as const) {
+    for (const kind of ['seed', 'forecast'] as const) {
       g.shop[3] = { kind: 'pack', id: kind, cost: 3, sold: false };
       buy(g, 3);
       expect(g.pack!.kind).toBe(kind);
@@ -616,12 +658,12 @@ describe('the traveling cart', () => {
 
   it('sells charms for half, ignoring empty slots', () => {
     const g = cart(0);
-    g.charms = ['nightMarket'];
+    g.charms = ['luckyClover'];
     sellCharm(g, 5);
     expect(g.charms).toHaveLength(1);
     sellCharm(g, 0);
     expect(g.charms).toHaveLength(0);
-    expect(g.money).toBe(3);
+    expect(g.money).toBe(Math.floor(CHARMS.luckyClover.cost / 2));
   });
 });
 
@@ -630,8 +672,7 @@ describe('previewAction', () => {
   const cases: [string, (g: Game) => void, string | null][] = [
     ['grass beside the path', g => { g.player = { x: 2, y: 4, facing: 'down' }; }, null],
     ['the door', g => { g.player = { ...SPAWN, facing: 'up' }; }, 'Sleep'],
-    ['the bin', g => { g.player = { x: 6, y: 4, facing: 'up' }; }, 'Ship produce'],
-    ['the bin, quota met', g => { g.player = { x: 6, y: 4, facing: 'up' }; g.weekCleared = true; }, 'Quota met: sleep to meet the Cart'],
+    ['the bin', g => { g.player = { x: 6, y: 4, facing: 'up' }; }, 'Sell produce'],
     ['the compost heap', g => { g.player = { x: 8, y: 4, facing: 'up' }; }, 'Compost'],
     ['the well, can full', g => { g.player = { x: 16, y: 4, facing: 'up' }; }, 'The can is full'],
     ['the well, can low', g => { g.player = { x: 16, y: 4, facing: 'up' }; g.can = 2; }, 'Refill the can'],
@@ -641,7 +682,6 @@ describe('previewAction', () => {
     ['an empty plot', g => { faceField(g); plotAt(g, fx, fy)!.tilled = true; }, 'Plant '],
     ['an empty plot, no seeds', g => { faceField(g); plotAt(g, fx, fy)!.tilled = true; g.hand = []; }, 'No seed in hand'],
     ['a dry crop', g => { faceField(g); planted(g, 'kale'); }, 'Water Kale'],
-    ['a dry crop in the Drought', g => { faceField(g); planted(g, 'kale'); g.week = 3; g.omen = 'drought'; }, 'Water Kale'],
     ['a dry crop, can empty', g => { faceField(g); planted(g, 'kale'); g.can = 0; }, 'Can empty: refill at the well'],
     ['a watered crop', g => { faceField(g); planted(g, 'kale').watered = true; }, 'Kale: ripe in 2 days'],
     ['a watered crop, one day left', g => { faceField(g); const p = planted(g, 'kale'); p.watered = true; p.crop!.age = 1; }, 'Kale: ripe in 1 day'],

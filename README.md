@@ -1,12 +1,12 @@
 # Yield
 
-A walkable farming roguelike: Stardew-style days in the field, Balatro-style scoring at the shipping bin. Drawn in a folk-almanac style, entirely on canvas and DOM with no image assets.
+A cozy, walkable farming game where your seeds are a deck of cards. Plant, tend and harvest, sell at the bin, and fill the week's orders. There is no losing. Drawn in a folk-almanac style, entirely on canvas and DOM with no image assets.
 
 **[Play it in your browser](https://coliver.github.io/farmgame/)**
 
-![The farm in week two of spring: a field of strawberries, corn, carrots and squash, some ripe, with the farmer among the rows; the week's quota, the clock and the charms around it, and a hand of seed cards below.](docs/screenshot.webp)
+![The farm in week two of spring: a field of strawberries, corn, carrots, kale and squash, some ripe, with the farmer among the rows and a sprinkler; the week's three orders (one ticked off), the clock and the charms around it, and a hand of seed cards below.](docs/screenshot.webp)
 
-Full design: [GDD.md](GDD.md). This repository holds the playable prototype.
+Design, roadmap and the reasons Yield moved from a roguelike to a cozy game: [GDD.md](GDD.md). This repository holds the playable prototype.
 
 ## Quick start
 
@@ -31,20 +31,19 @@ Every push to `main` runs the tests, builds the game and publishes it to GitHub 
 
 ## How to play
 
-1. **Seeds are cards.** Each morning you draw up to 6 from your Seed Pouch. Walk to the field, till a plot, plant a seed and water it every day it is growing.
-2. **Daylight is limited.** Walking and farm actions move the clock. At sunset the day ends. You can also sleep early at the farmhouse door. A tag at the tile you face says what `E` will do there and how many minutes it costs.
-3. **Ship in patterns.** Harvested produce goes into your Basket. At the Shipping Bin choose up to 5: Pair, Trio, Three Sisters, Rainbow, Bumper Crop and so on. Score = **Yield × Quality**. Sort the cards by harvest order, crop, family, quality or yield; scoring still follows the order you pick them.
-4. **Meet the Quota.** Each week gives you 5 days and 4 shipments. Miss the quota by the last night, or spend the last shipment short of it, and the run ends.
-5. **Visit the Traveling Cart.** Between weeks, buy Charms, Fixtures, Seed Packets, Almanac Packs and Forecast Packs.
-6. **Survive the Omen.** The third week of each season adds a hazard, announced at the start of the season.
+1. **Seeds are cards.** Each morning you draw up to 7 from your Seed Pouch. Once a day you can redraw the whole hand for free, and when the pile runs out it is reshuffled from the Pouch. Walk to the field, till a plot, plant a seed and water it every day it is growing.
+2. **Daylight sets the pace.** Walking and farm actions move the clock. At sunset you head home to sleep; you can also sleep early at the farmhouse door. A tag at the tile you face says what `E` will do there and how many minutes it costs.
+3. **Sell anything.** Harvested produce goes into your Basket. At the Shipping Bin, pick any produce and sell it. Each crop has a price; Silver sells for 1.5×, Gold 2×, Iridium 3×. Sort the cards by harvest order, crop, family, quality or price.
+4. **Fill orders.** Each week posts three orders, such as "3 Carrots", "4 Roots, Silver or better", "Three Sisters" or "4 different crops". Pick exactly what one asks for and fill it at the bin for about four times what the produce would sell for, and sometimes a new seed. Unfilled orders lapse quietly at the end of the week.
+5. **Visit the Traveling Cart.** Every week runs 5 days; then the Cart calls with Charms, a Sprinkler, Seed Packets and Forecast Packs.
 
 **Compost** unwanted seeds or produce (4 charges a week) for fertiliser. Fertilised soil grows Silver, then Gold, produce.
 
-Clearing the first season's Omen Week wins. Play then continues endlessly with rising quotas.
+Seasons last three weeks. When a season turns, crops in the ground wither (season-specific crops and dormancy are planned next). The farm goes on for as long as you like.
 
 ### Saving
 
-The run saves automatically after every action, so you can close or reload the page and pick up where you left off. One run is kept, in the browser's local storage. It belongs to that browser and address: another browser, or the dev server on a different port, starts its own. **New run** in the left panel abandons it.
+The farm saves automatically after every action, so you can close or reload the page and pick up where you left off. One farm is kept, in the browser's local storage. It belongs to that browser and address: another browser, or the dev server on a different port, starts its own. **New farm** (in Help, or the touch menu) starts over. Saves from the earlier quota version can't be read and start a new farm.
 
 ### Controls
 
@@ -56,12 +55,13 @@ The run saves automatically after every action, so you can close or reload the p
 | `R` | Place the next Fixture on the plot you face |
 | `U` | Turn the empty tilled plot you face back to grass |
 | `1`–`9`, `Tab` / `Shift+Tab` | Select a seed (or click it) |
+| `Q` | Redraw your seed hand, once a day |
 | `Z` / `X` | Use Forecast slot 1 / 2 (or click it). Hard Frost asks for a second press before it removes a seed |
-| `P` | Seed Pouch and pattern levels |
-| `C` | Dress your farmer: skin, hair, hair style, hat, smock, trousers (looks only, remembered between runs) |
+| `P` | Seed Pouch |
+| `C` | Dress your farmer: skin, hair, hair style, hat, smock, trousers (looks only, remembered between farms) |
 | `H` | Help |
 | `M` | Sound on / off (remembered between visits) |
-| `Enter` (main or numpad) | Confirm: begin, ship, sleep, continue, leave the Cart, start a new run after a loss |
+| `Enter` (main or numpad) | Confirm: begin, sleep, leave the Cart; at the bin, fill the order the picked produce matches, or sell it |
 | `Esc` | Close a panel, or skip a pack |
 
 At the Traveling Cart:
@@ -70,7 +70,6 @@ At the Traveling Cart:
 |---|---|
 | `1`–`5` | Buy that shelf item (or choose from an open pack: `1`–`3`) |
 | `Shift`+`1`–`5` | Sell that charm. Press twice: the first press asks, the second sells |
-| `R` | Reroll the charms |
 | `Enter` | Leave for the next week |
 
 #### On a phone or tablet
@@ -81,25 +80,25 @@ Touch screens (detected with the CSS `pointer: coarse` media query) get a landsc
 - **The big button on the right** does what `E` does, and names it ("Water Kale, 10 min").
 - **Fertilise, Place and Un-till** buttons appear above it when there is something for them to do.
 - **Seed cards** in the top left: tap to select.
-- **☰ Almanac** opens a drawer with the quota, omen, charms, forecasts (tap to use), fixtures, basket, pouch and help.
+- **☰ Almanac** opens a drawer with the charms, forecasts (tap to use), fixtures, basket, pouch and help. The week's orders stay in the top bar.
 
 On any panel, `Tab` moves between its buttons and cards, and `Enter` or `Space` presses the one in focus. On the farm, `Tab` cycles the seed hand instead.
 
 ## Prototype contents
 
-10 crops · 10 shipping patterns · 19 Charms · 6 Forecasts · 4 seed editions · 2 Fixtures (Sprinkler, Scarecrow) · 5 Omens · pattern levelling · the Cart · synthesised sound effects · autosave.
+10 crops · 4 kinds of order · 7 Charms · 6 Forecasts · 4 seed editions · the Sprinkler · the Cart · synthesised sound and music · autosave.
 
-**Not built yet:** music, season-specific crop lists, Greenhouse and other later fixtures, Starting Farms, difficulty levels and the Codex. Balance is untuned.
+**Planned next:** season-specific crops that go dormant out of season, gentle weather and events, permanent heirlooms in place of Charms, farm expansion and decorations, and an Almanac collection book. Prices are a first pass, set with a simulated player; from Summer on, coins pile up faster than the Cart can take them until there is more to buy.
 
 ## Code map
 
 | File | Contents |
 |---|---|
-| [src/data.ts](src/data.ts) | All content and tuning numbers (`TUNING`, `QUOTAS`) |
-| [src/scoring.ts](src/scoring.ts) | Pattern detection and Yield × Quality. Pure functions |
+| [src/data.ts](src/data.ts) | All content and tuning numbers (`TUNING`, crop prices) |
+| [src/orders.ts](src/orders.ts) | Sale prices and the weekly order board. Pure functions |
 | [src/game.ts](src/game.ts) | Run state and rules. No DOM |
 | [src/render.ts](src/render.ts) | Canvas drawing |
-| [src/ui.ts](src/ui.ts) | DOM panels, overlays and the score animation |
+| [src/ui.ts](src/ui.ts) | DOM panels and overlays |
 | [src/audio.ts](src/audio.ts) | Sound effects, synthesised with Web Audio (no audio files) |
 | [src/save.ts](src/save.ts) | Autosave to local storage |
 | [src/sort.ts](src/sort.ts) | Sort orders for produce at the Shipping Bin |
@@ -114,9 +113,9 @@ Tests use Vitest. Browser-facing files run under jsdom with a stubbed canvas, so
 
 | File | Covers |
 |---|---|
-| [tests/scoring.test.ts](tests/scoring.test.ts) | Patterns, quality tiers, Charm effects, quota scaling |
-| [tests/game.test.ts](tests/game.test.ts) | Core farming, week and Omen flow |
-| [tests/game-rules.test.ts](tests/game-rules.test.ts) | Edge cases for every rule, Forecasts and the Cart |
+| [tests/orders.test.ts](tests/orders.test.ts) | Sale prices, filling orders, and the weekly board |
+| [tests/game.test.ts](tests/game.test.ts) | Core farming, the week and the Cart |
+| [tests/game-rules.test.ts](tests/game-rules.test.ts) | Edge cases for every rule: selling, orders, the seed hand, Forecasts and the Cart |
 | [tests/render.test.ts](tests/render.test.ts) | Canvas renderer |
 | [tests/audio.test.ts](tests/audio.test.ts) | Synth, mute preference and sound cues |
 | [tests/ui.test.ts](tests/ui.test.ts) | Panels, modals and screens |
@@ -124,7 +123,7 @@ Tests use Vitest. Browser-facing files run under jsdom with a stubbed canvas, so
 | [tests/touch.test.ts](tests/touch.test.ts) | Reading the joystick as a direction, turn or walk |
 | [tests/touch-main.test.ts](tests/touch-main.test.ts) | Starting on a touch screen: the touch layout and the joystick |
 | [tests/save.test.ts](tests/save.test.ts) | Saving, restoring and rejecting bad saves |
-| [tests/resume.test.ts](tests/resume.test.ts) | Starting the game with a saved run |
+| [tests/resume.test.ts](tests/resume.test.ts) | Starting the game with a saved farm |
 | [tests/sort.test.ts](tests/sort.test.ts) | Sort orders and the remembered choice |
 
 ## License
