@@ -37,6 +37,7 @@ function refresh() {
     if (c === 'rain') view.rainAt = performance.now();
     if (c === 'newDay') view.dawnAt = performance.now();
     if (c === 'crows') view.crowsAt = performance.now();
+    if (c === 'victory') celebrate();
     play(c, c === 'step' ? footing() : 1);
   }
   renderAll(g);
@@ -289,7 +290,7 @@ coarse?.addEventListener?.('change', useTouch);
 function scoreSound(run: Game, res: ScoreResult, step: number) {
   if (step > res.lines.length) {
     play(res.total > 0 ? 'total' : 'deny');
-    if (run.weekCleared) play('quotaMet');
+    if (run.weekCleared) { play('quotaMet'); celebrate(); }
     return;
   }
   const line = res.lines[step - 1], prev = res.lines[step - 2];
@@ -353,6 +354,22 @@ document.addEventListener('click', e => {
 function startNewRun() {
   g = newRun(); clearAnim(); play('open');
   view.fromX = g.player.x; view.fromY = g.player.y; view.act = null;
+}
+
+/** The week's quota is met: a shower of leaves and petals falls across the screen. */
+function celebrate() {
+  if (calm) return;
+  const box = document.createElement('div');
+  box.className = 'confetti';
+  const colors = ['#c08a2e', '#9c3b2a', '#7d8f5a', '#e9a6a0', '#ffd36b', '#34466b'];
+  for (let i = 0; i < 36; i++) {
+    const leaf = document.createElement('i');
+    leaf.style.cssText = `left:${Math.random() * 100}%;background:${colors[i % colors.length]};` +
+      `animation-delay:${Math.random() * 0.6}s;animation-duration:${1.6 + Math.random() * 1.2}s;--sway:${(Math.random() - 0.5) * 160}px;--spin:${(Math.random() - 0.5) * 1080}deg`;
+    box.appendChild(leaf);
+  }
+  document.body.appendChild(box);
+  setTimeout(() => box.remove(), 3200);
 }
 
 function flash(text: string) {
