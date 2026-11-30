@@ -12,6 +12,7 @@ export interface Voice {
   dur: number;
   gain: number;
   q?: number;        // noise only: band-pass sharpness (default 1)
+  attack?: number;   // seconds to full gain (default 8 ms)
 }
 
 const tone = (wave: OscillatorType, freq: number, dur: number, gain: number, at = 0, to?: number): Voice =>
@@ -99,7 +100,7 @@ export function schedule(ctx: BaseAudioContext, out: AudioNode, v: Voice, t0: nu
   const start = t0 + v.at, end = start + v.dur;
   const env = ctx.createGain();
   env.gain.setValueAtTime(0.0001, start);
-  env.gain.linearRampToValueAtTime(v.gain, start + 0.008);
+  env.gain.linearRampToValueAtTime(v.gain, start + (v.attack ?? 0.008));
   env.gain.exponentialRampToValueAtTime(0.0001, end);
   env.connect(out);
 
@@ -182,6 +183,31 @@ export interface Scene { active: boolean; day: number; season: number }
 let bed: { gain: GainNode; level: number } | null = null;
 let nextCall = 0;
 
+// A slow folk tune that makes itself up as it goes: a chord each bar, a bass note, and a few plucked
+// notes walking the D-dorian scale. Sparse by day, sparser at dusk, silent off the farm.
+const BAR = 2.6;
+const SCALE = [146.8, 164.8, 174.6, 196, 220, 246.9, 261.6, 293.7, 329.6, 349.2, 392, 440];
+const CHORDS = [[0, 2, 4], [3, 5, 7], [4, 6, 8], [1, 3, 5]]; // Dm, G, Am, Em as scale steps
+let nextBar = 0, bar = 0, step = 7;
+
+function musicBar(at: number, dusk: boolean): Voice[] {
+  const chord = CHORDS[[0, 1, 0, 2, 0, 1, 3, 2][bar++ % 8]];
+  const out: Voice[] = [
+    { ...tone('sine', SCALE[chord[0]] / 2, BAR * 0.95, 0.07, at), attack: 0.08 },
+    { ...tone('triangle', SCALE[chord[1]], BAR * 0.9, 0.018, at + 0.05), attack: 0.6 },
+    { ...tone('triangle', SCALE[chord[2]], BAR * 0.9, 0.015, at + 0.1), attack: 0.6 },
+  ];
+  const notes = dusk ? 1 + Math.floor(Math.random() * 2) : 2 + Math.floor(Math.random() * 3);
+  for (let i = 0; i < notes; i++) {
+    // walk toward a chord tone more often than not, so the tune sits on its harmony
+    step = Math.max(4, Math.min(SCALE.length - 1, step + Math.round((Math.random() - 0.5) * 4)));
+    if (Math.random() < 0.5) { const c = chord[Math.floor(Math.random() * 3)] + 7; if (c < SCALE.length) step = c; }
+    const t = at + (i * BAR) / notes + (i ? (Math.random() - 0.5) * 0.12 : 0);
+    out.push(tone('triangle', SCALE[step], 0.7, 0.04, t), tone('sine', SCALE[step] * 2, 0.35, 0.012, t));
+  }
+  return out;
+}
+
 /** A bird: a few quick whistled sweeps, each one different. */
 function birdCall(): Voice[] {
   const base = 2400 + Math.random() * 1400, n = 2 + Math.floor(Math.random() * 4);
@@ -224,6 +250,11 @@ export function ambience(s: Scene) {
   }
   const level = !s.active ? 0 : s.season === 3 ? 0.07 : 0.04;
   if (level !== bed.level) { bed.gain.gain.setTargetAtTime(level, now, 0.6); bed.level = level; }
+  if (s.active && now + 0.15 >= nextBar) {
+    const at = Math.max(now + 0.05, nextBar);
+    for (const v of musicBar(at, s.day > 0.78)) schedule(ac, master!, v, 0);
+    nextBar = at + BAR;
+  } else if (!s.active) nextBar = 0;
   if (!s.active || s.season === 3 || now < nextCall) return;
   const dusk = s.day > 0.78;
   const voices = dusk ? cricket() : birdCall();

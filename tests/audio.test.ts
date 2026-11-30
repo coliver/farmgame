@@ -135,10 +135,9 @@ describe('ambience', () => {
     play('select');
     const before = log.starts.length;
     ambience({ active: true, day: 0.2, season: 0 });
-    expect(log.starts.length).toBeGreaterThan(before + 2); // the bed, its swell and a bird
+    expect(log.starts.length).toBeGreaterThan(before + 6); // the bed, its swell, a bar of the tune and a bird
     const after = log.starts.length;
     ambience({ active: false, day: 0.2, season: 0 });
-    ambience({ active: true, day: 0.9, season: 3 });
     expect(log.starts.length).toBe(after);
   });
 });
