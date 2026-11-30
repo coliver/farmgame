@@ -4,8 +4,28 @@
 const T = 40; // tile size, kept equal to render.TILE
 
 export const POND = { x: 14 * T, y: T, w: 4 * T, h: 2 * T };
-export const CHIMNEY = { x: 146, y: 30, w: 12 };
-export const WINDOW = { x: T + 20, y: T + 80, w: 18, h: 16 };
+export const CHIMNEY = { x: 160, y: 34, w: 13 };
+export const WINDOWS = [{ x: 62, y: 120, w: 20, h: 18 }, { x: 162, y: 120, w: 20, h: 18 }];
+
+/** The pond's shore: an irregular loop inside its four-by-two tiles, shared by the plate and the water. */
+const SHORE = [[566, 80], [572, 56], [598, 44], [636, 48], [672, 42], [704, 50], [716, 74], [708, 100], [676, 114], [634, 108], [598, 116], [572, 104]];
+const PC = { x: 640, y: 79 };
+export function pondPath(ctx: CanvasRenderingContext2D, inset = 0) {
+  const k = 1 - inset / 60;
+  const pts = SHORE.map(([x, y]) => [PC.x + (x - PC.x) * k, PC.y + (y - PC.y) * k]);
+  const mid = (i: number) => {
+    const a = pts[i % pts.length], b = pts[(i + 1) % pts.length];
+    return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  };
+  ctx.beginPath();
+  const m0 = mid(0);
+  ctx.moveTo(m0[0], m0[1]);
+  for (let i = 1; i <= pts.length; i++) {
+    const p = pts[i % pts.length], m = mid(i);
+    ctx.quadraticCurveTo(p[0], p[1], m[0], m[1]);
+  }
+  ctx.closePath();
+}
 const RAIN_MS = 1800;
 const DAWN_MS = 900;
 
@@ -40,7 +60,7 @@ function ripple(ctx: CanvasRenderingContext2D, x: number, y: number, len: number
 function drawPond(ctx: CanvasRenderingContext2D, a: Ambience) {
   const { t } = a;
   ctx.save();
-  ctx.beginPath(); ctx.rect(POND.x + 1, POND.y + 1, POND.w - 2, POND.h - 2); ctx.clip();
+  pondPath(ctx, 1); ctx.clip();
   if (a.season === 3) {
     // winter: the pond skins over with ice, scored with a few cracks
     ctx.fillStyle = 'rgba(226,236,245,0.72)'; ctx.fillRect(POND.x, POND.y, POND.w, POND.h);
@@ -63,7 +83,7 @@ function drawPond(ctx: CanvasRenderingContext2D, a: Ambience) {
   if (!a.calm) {
     const cycle = Math.floor(t / 3700), q = (t % 3700) / 1400;
     if (q < 1 && hash(cycle, 5) > 0.35) {
-      const fx = POND.x + 24 + hash(cycle, 6) * (POND.w - 48), fy = POND.y + 18 + hash(cycle, 7) * (POND.h - 36);
+      const fx = POND.x + 40 + hash(cycle, 6) * (POND.w - 80), fy = POND.y + 30 + hash(cycle, 7) * (POND.h - 60);
       for (const off of [0, 0.3]) {
         const k = q - off;
         if (k <= 0) continue;
@@ -218,13 +238,15 @@ export function drawAir(ctx: CanvasRenderingContext2D, a: Ambience) {
 export function drawLights(ctx: CanvasRenderingContext2D, a: Ambience) {
   const dusk = Math.max(0, (a.day - 0.7) / 0.3);
   if (dusk > 0) {
-    const cx = WINDOW.x + WINDOW.w / 2, cy = WINDOW.y + WINDOW.h / 2;
     const flick = a.calm ? 1 : 0.9 + 0.1 * Math.sin(a.t / 90) * Math.sin(a.t / 230);
-    const grd = ctx.createRadialGradient(cx, cy, 2, cx, cy, 46);
-    grd.addColorStop(0, `rgba(255,205,110,${0.55 * dusk * flick})`);
-    grd.addColorStop(1, 'rgba(255,205,110,0)');
-    ctx.fillStyle = grd; ctx.fillRect(cx - 46, cy - 46, 92, 92);
-    ctx.fillStyle = `rgba(255,214,120,${0.8 * dusk})`; ctx.fillRect(WINDOW.x, WINDOW.y, WINDOW.w, WINDOW.h);
+    for (const w of WINDOWS) {
+      const cx = w.x + w.w / 2, cy = w.y + w.h / 2;
+      const grd = ctx.createRadialGradient(cx, cy, 2, cx, cy, 44);
+      grd.addColorStop(0, `rgba(255,205,110,${0.5 * dusk * flick})`);
+      grd.addColorStop(1, 'rgba(255,205,110,0)');
+      ctx.fillStyle = grd; ctx.fillRect(cx - 44, cy - 44, 88, 88);
+      ctx.fillStyle = `rgba(255,214,120,${0.8 * dusk})`; ctx.fillRect(w.x + 2, w.y + 2, w.w - 4, w.h - 4);
+    }
     // fireflies over the grass in the warm seasons
     if (!a.calm && a.season < 3) {
       for (let i = 0; i < 12; i++) {

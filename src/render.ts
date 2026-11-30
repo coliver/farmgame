@@ -1,6 +1,6 @@
 // Canvas renderer: woodcut / almanac look, everything drawn procedurally.
 import { CROPS, type CropId, type Family } from './data';
-import { CHIMNEY, drawAir, drawLights, drawWorld, wind, type Ambience, type Season } from './ambient';
+import { CHIMNEY, WINDOWS, drawAir, pondPath, drawLights, drawWorld, wind, type Ambience, type Season } from './ambient';
 import { FIELD, H, MAP, W, dayLength, facingTile, plotAt, type Cue, type Dir, type Game, type Growing } from './game';
 
 export const TILE = 40;
@@ -65,7 +65,7 @@ function buildBackground(scale: number, season: number): HTMLCanvasElement {
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const t = MAP[y * W + x];
     const px = x * TILE, py = y * TILE;
-    if (t === 'grass' || t === 'tree' || t === 'house' || t === 'door') {
+    if (t === 'grass' || t === 'tree' || t === 'house' || t === 'door' || t === 'pond') {
       ctx.fillStyle = pal.grass; ctx.fillRect(px, py, TILE, TILE);
       ctx.strokeStyle = pal.ink; ctx.lineWidth = 1;
       for (let k = 0; k < 4; k++) {
@@ -102,8 +102,6 @@ function buildBackground(scale: number, season: number): HTMLCanvasElement {
         ctx.beginPath(); ctx.ellipse(px + 6 + hash(x, y, 31) * 28, py + 6 + hash(x, y, 32) * 28, 2.6, 1.8, 0, 0, Math.PI * 2);
         ctx.fill(); ctx.stroke();
       }
-    } else if (t === 'pond') {
-      ctx.fillStyle = C.pond; ctx.fillRect(px, py, TILE, TILE);
     }
   }
 
@@ -113,17 +111,11 @@ function buildBackground(scale: number, season: number): HTMLCanvasElement {
   ctx.strokeStyle = C.ink; ctx.lineWidth = 2; ctx.strokeRect(fx - 3, fy - 3, fw + 6, fh + 6);
   ctx.lineWidth = 1; ctx.strokeRect(fx - 7, fy - 7, fw + 14, fh + 14);
 
-  // lily pads; the moving water is drawn each frame by the ambient layer
-  for (const [lx, ly, r] of [[14 * TILE + 26, TILE + 58, 7], [14 * TILE + 38, TILE + 66, 5], [17 * TILE + 14, TILE + 20, 6]]) {
-    ctx.fillStyle = '#6f8350'; ctx.strokeStyle = C.ink; ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(lx, ly); ctx.arc(lx, ly, r, 0.5, Math.PI * 2 - 0.1); ctx.closePath(); ctx.fill(); ctx.stroke();
-  }
-  ctx.strokeStyle = C.ink; ctx.lineWidth = 2; ctx.strokeRect(14 * TILE, TILE, 4 * TILE, 2 * TILE);
-
-  drawHouse(ctx);
+  drawPondBed(ctx, season);
+  drawHouse(ctx, season);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const t = MAP[y * W + x];
-    if (t === 'tree') drawTree(ctx, x * TILE, y * TILE, hash(x, y, 3), pal.leaves, season === 3);
+    if (t === 'tree') drawTree(ctx, x * TILE, y * TILE, x, y, pal.leaves, season);
     if (t === 'bin') drawBin(ctx, x * TILE, y * TILE);
     if (t === 'compost') drawCompost(ctx, x * TILE, y * TILE);
     if (t === 'well') drawWell(ctx, x * TILE, y * TILE);
@@ -131,55 +123,241 @@ function buildBackground(scale: number, season: number): HTMLCanvasElement {
   return c;
 }
 
-function drawTree(ctx: CanvasRenderingContext2D, px: number, py: number, r: number, leaves: string[], snow: boolean) {
-  const cx = px + TILE / 2, cy = py + TILE / 2 - 2;
-  ctx.fillStyle = 'rgba(52,40,28,0.18)';
-  ctx.beginPath(); ctx.ellipse(cx + 3, cy + 17, 14, 4, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = C.ink; ctx.fillRect(cx - 2, cy + 6, 4, 12);
-  ctx.fillStyle = leaves[Math.floor(r * leaves.length)];
+/** Circles as one path, for a canopy that fills and clips as a single shape. */
+function blobPath(ctx: CanvasRenderingContext2D, blobs: number[][], grow = 0) {
   ctx.beginPath();
-  ctx.arc(cx - 6, cy + 2, 10, 0, Math.PI * 2);
-  ctx.arc(cx + 6, cy + 1, 11, 0, Math.PI * 2);
-  ctx.arc(cx, cy - 7, 11, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = C.ink; ctx.lineWidth = 1.5; ctx.stroke();
-  hatch(ctx, cx - 4, cy - 2, 18, 14, 4, 'rgba(43,33,24,0.45)');
-  if (snow) {
-    ctx.fillStyle = '#fbf6ea'; ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.ellipse(cx, cy - 14, 8, 3.5, 0, Math.PI, Math.PI * 2); ctx.fill(); ctx.stroke();
-    ctx.beginPath(); ctx.ellipse(cx + 8, cy - 7, 5, 2.5, 0, Math.PI, Math.PI * 2); ctx.fill(); ctx.stroke();
+  for (const [x, y, r] of blobs) { ctx.moveTo(x + r + grow, y); ctx.arc(x, y, r + grow, 0, Math.PI * 2); }
+}
+
+/**
+ * A tree on its tile: a broadleaf with a lumpy, shaded crown, or now and then a pine. Size, lean and
+ * shape come from the tile, so the woods are varied but the same every visit. Broadleaves go bare
+ * in winter; pines stay green under snow.
+ */
+function drawTree(ctx: CanvasRenderingContext2D, px: number, py: number, tx: number, ty: number, leaves: string[], season: number) {
+  const s = 0.88 + hash(tx, ty, 1) * 0.3;
+  const cx = px + TILE / 2 + (hash(tx, ty, 2) - 0.5) * 6, base = py + TILE - 3;
+  const pine = hash(tx, ty, 4) < 0.28;
+  ctx.fillStyle = 'rgba(52,40,28,0.2)';
+  ctx.beginPath(); ctx.ellipse(cx + 4, base, 15 * s, 4.5 * s, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = C.ink; ctx.lineWidth = 1.3;
+
+  if (pine) {
+    ctx.fillStyle = '#5a3e28'; ctx.fillRect(cx - 2, base - 8 * s, 4, 8 * s); ctx.strokeRect(cx - 2, base - 8 * s, 4, 8 * s);
+    const green = season === 2 ? '#56704a' : '#4b6845';
+    for (let i = 0; i < 3; i++) {
+      const w = (15 - i * 4) * s, bot = base - (6 + i * 9) * s, top = bot - 15 * s;
+      ctx.fillStyle = green;
+      ctx.beginPath(); ctx.moveTo(cx - w, bot);
+      ctx.quadraticCurveTo(cx - w / 2, bot - 3, cx, bot + 1); ctx.quadraticCurveTo(cx + w / 2, bot - 3, cx + w, bot);
+      ctx.lineTo(cx, top); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.save(); ctx.clip();
+      ctx.fillStyle = 'rgba(20,30,18,0.28)'; ctx.fillRect(cx + 1, top, w, bot - top + 2);
+      if (season === 3) { ctx.fillStyle = '#fbf6ea'; ctx.fillRect(cx - w, top, w * 2, 4 * s); }
+      ctx.restore();
+    }
+    return;
+  }
+
+  // trunk, flared at the root
+  const trunkTop = base - 16 * s;
+  ctx.fillStyle = '#6b4a2e';
+  ctx.beginPath();
+  ctx.moveTo(cx - 5 * s, base); ctx.quadraticCurveTo(cx - 2 * s, base - 4, cx - 2.2 * s, trunkTop);
+  ctx.lineTo(cx + 2.2 * s, trunkTop); ctx.quadraticCurveTo(cx + 2 * s, base - 4, cx + 5 * s, base);
+  ctx.closePath(); ctx.fill(); ctx.stroke();
+
+  if (season === 3) {
+    // bare boughs with a little snow
+    ctx.lineCap = 'round';
+    for (const [dx, dy, w] of [[-9, -16, 2.2], [8, -18, 2.2], [-3, -24, 1.8], [-14, -22, 1.2], [13, -25, 1.2], [3, -27, 1.2]]) {
+      ctx.lineWidth = w * s;
+      line(ctx, cx, trunkTop + 4, cx + dx * s, trunkTop + dy * s * 0.7);
+    }
+    ctx.lineCap = 'butt';
+    ctx.fillStyle = '#fbf6ea';
+    for (const [dx, dy] of [[-9, -16], [8, -18], [-3, -24]]) {
+      ctx.beginPath(); ctx.ellipse(cx + dx * s, trunkTop + dy * s * 0.7, 3, 1.4, 0, 0, Math.PI * 2); ctx.fill();
+    }
+    return;
+  }
+
+  // a crown of six lobes around a centre, each lobe a little different
+  const ccx = cx, ccy = trunkTop - 6 * s;
+  const blobs: number[][] = [[ccx, ccy, 11 * s]];
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2 + hash(tx, ty, 5) * 2;
+    const d = (8 + hash(tx, ty, 10 + i) * 3) * s;
+    blobs.push([ccx + Math.cos(a) * d * 1.1, ccy + Math.sin(a) * d * 0.8, (6.5 + hash(tx, ty, 20 + i) * 3) * s]);
+  }
+  const fill = leaves[Math.floor(hash(tx, ty, 3) * leaves.length)];
+  ctx.fillStyle = C.ink; blobPath(ctx, blobs, 1.4); ctx.fill('nonzero');
+  ctx.fillStyle = fill; blobPath(ctx, blobs); ctx.fill('nonzero');
+  ctx.save();
+  blobPath(ctx, blobs); ctx.clip('nonzero');
+  // shade the lower right, light the upper left, and hatch the shadow like an engraving
+  ctx.fillStyle = 'rgba(30,24,14,0.28)';
+  ctx.beginPath(); ctx.ellipse(ccx + 8 * s, ccy + 8 * s, 15 * s, 11 * s, -0.5, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = 'rgba(255,248,210,0.22)';
+  ctx.beginPath(); ctx.ellipse(ccx - 6 * s, ccy - 7 * s, 8 * s, 5 * s, -0.5, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(30,24,14,0.4)'; ctx.lineWidth = 0.8;
+  for (let i = 0; i < 5; i++) line(ctx, ccx + (i * 4 - 2) * s, ccy + 14 * s, ccx + (i * 4 + 8) * s, ccy + 2 * s);
+  // a few leaf ticks so the crown reads as foliage, not a cloud
+  ctx.strokeStyle = 'rgba(30,24,14,0.45)'; ctx.lineWidth = 1;
+  for (let i = 0; i < 5; i++) {
+    const lx = ccx + (hash(tx, ty, 30 + i) - 0.5) * 20 * s, ly = ccy + (hash(tx, ty, 40 + i) - 0.5) * 16 * s;
+    ctx.beginPath(); ctx.arc(lx, ly, 2.5 * s, 0.2, Math.PI - 0.2); ctx.stroke();
+  }
+  ctx.restore();
+  if (season === 2 && hash(tx, ty, 50) < 0.5) {
+    // a few fallen leaves at the foot
+    for (let i = 0; i < 3; i++) {
+      ctx.fillStyle = leaves[i % leaves.length];
+      ctx.beginPath(); ctx.ellipse(cx - 10 + hash(tx, ty, 51 + i) * 20, base - 1 + hash(tx, ty, 54 + i) * 3, 2, 1, i, 0, Math.PI * 2); ctx.fill();
+    }
   }
 }
 
-function drawHouse(ctx: CanvasRenderingContext2D) {
-  const x = 1 * TILE, y = 1 * TILE, w = 4 * TILE, h = 3 * TILE;
-  ctx.fillStyle = '#d8c39a'; ctx.fillRect(x + 6, y + 40, w - 12, h - 40);
-  ctx.strokeStyle = C.ink; ctx.lineWidth = 2; ctx.strokeRect(x + 6, y + 40, w - 12, h - 40);
-  // timber frame
-  ctx.lineWidth = 1.5;
-  line(ctx, x + 6, y + 70, x + w - 6, y + 70);
-  for (const dx of [40, 120]) line(ctx, x + dx, y + 40, x + dx, y + h);
-  // chimney, its foot hidden by the roof
-  ctx.fillStyle = '#8a5a3c'; ctx.strokeStyle = C.ink; ctx.lineWidth = 1.5;
-  ctx.fillRect(CHIMNEY.x, CHIMNEY.y, CHIMNEY.w, 30); ctx.strokeRect(CHIMNEY.x, CHIMNEY.y, CHIMNEY.w, 30);
-  ctx.fillStyle = C.ink; ctx.fillRect(CHIMNEY.x - 2, CHIMNEY.y - 3, CHIMNEY.w + 4, 4);
-  // roof
-  ctx.fillStyle = C.madder;
-  ctx.beginPath(); ctx.moveTo(x - 2, y + 44); ctx.lineTo(x + w / 2, y + 2); ctx.lineTo(x + w + 2, y + 44); ctx.closePath();
-  ctx.fill(); ctx.lineWidth = 2; ctx.stroke();
-  ctx.save(); ctx.clip();
-  ctx.strokeStyle = 'rgba(43,33,24,0.5)'; ctx.lineWidth = 1;
-  for (let i = 0; i < 8; i++) line(ctx, x, y + 10 + i * 5, x + w, y + 10 + i * 5);
+/** The pond: a muddy bank, deeper water in the middle, reeds, stones and lily pads. */
+function drawPondBed(ctx: CanvasRenderingContext2D, season: number) {
+  ctx.save();
+  pondPath(ctx, -5); ctx.fillStyle = C.ink; ctx.fill();
+  pondPath(ctx, -3.5); ctx.fillStyle = '#a8946a'; ctx.fill();
+  pondPath(ctx); ctx.fillStyle = C.ink; ctx.fill();
+  pondPath(ctx, 1); ctx.fillStyle = '#6f86a3'; ctx.fill();
+  pondPath(ctx, 12); ctx.fillStyle = C.pond; ctx.fill();
+  pondPath(ctx, 24); ctx.fillStyle = '#4e6383'; ctx.fill();
   ctx.restore();
-  // window
-  ctx.fillStyle = C.ochre; ctx.fillRect(x + 20, y + 80, 18, 16);
-  ctx.strokeStyle = C.ink; ctx.strokeRect(x + 20, y + 80, 18, 16);
-  line(ctx, x + 29, y + 80, x + 29, y + 96);
-  // door at tile (3,3)
-  const dx = 3 * TILE + 8, dy = 3 * TILE + 2;
-  ctx.fillStyle = '#6b4a2e'; ctx.fillRect(dx, dy, 24, 36);
-  ctx.strokeRect(dx, dy, 24, 36);
-  ctx.fillStyle = C.ochre; ctx.beginPath(); ctx.arc(dx + 19, dy + 20, 2, 0, Math.PI * 2); ctx.fill();
+  // stones on the bank
+  for (const [x, y, r] of [[568, 96, 4], [575, 104, 3], [706, 54, 3.5], [690, 113, 3]]) {
+    ctx.fillStyle = '#b5ab98'; ctx.strokeStyle = C.ink; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.ellipse(x, y, r, r * 0.7, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  }
+  // reeds and cattails at the shallow ends
+  const reed = season === 3 ? '#a59a72' : season === 2 ? '#9a8a4a' : '#5f7446';
+  for (const [rx, ry, n] of [[574, 62, 5], [712, 88, 4], [600, 114, 3]]) {
+    for (let i = 0; i < n; i++) {
+      const x = rx + (i - n / 2) * 3, h = 12 + hash(rx, i, 60) * 9, lean = (hash(rx, i, 61) - 0.5) * 5;
+      ctx.strokeStyle = reed; ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.moveTo(x, ry); ctx.quadraticCurveTo(x, ry - h / 2, x + lean, ry - h); ctx.stroke();
+      if (i % 2 === 0) {
+        ctx.fillStyle = '#6b4a2e'; ctx.strokeStyle = C.ink; ctx.lineWidth = 0.8;
+        ctx.beginPath(); ctx.ellipse(x + lean * 0.8, ry - h + 3, 1.8, 3.5, lean * 0.05, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      }
+    }
+  }
+  if (season === 3) return;
+  // lily pads, one in flower
+  for (const [lx, ly, r] of [[612, 92, 7], [624, 99, 5], [684, 62, 6], [660, 96, 4.5]]) {
+    ctx.fillStyle = '#6f8350'; ctx.strokeStyle = C.ink; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(lx, ly); ctx.arc(lx, ly, r, 0.5, Math.PI * 2 - 0.1); ctx.closePath(); ctx.fill(); ctx.stroke();
+  }
+  ctx.fillStyle = '#f0b8c0';
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2;
+    ctx.beginPath(); ctx.ellipse(612 + Math.cos(a) * 2.5, 90 + Math.sin(a) * 1.6, 2.4, 1.3, a, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.fillStyle = '#ffd36b'; ctx.beginPath(); ctx.arc(612, 90, 1.3, 0, Math.PI * 2); ctx.fill();
+}
+
+/**
+ * The farmhouse fills tiles (1,1)–(4,3) with its door on (3,3): a half-timbered cottage on a stone
+ * footing under a shingled hip roof, two shuttered windows with flower boxes, a lantern by the door.
+ */
+function drawHouse(ctx: CanvasRenderingContext2D, season: number) {
+  const L = 50, R = 190, eave = 98, sill = 148, foot = 160;
+  // shadow cast to the lower right
+  ctx.fillStyle = 'rgba(52,40,28,0.2)';
+  ctx.beginPath(); ctx.moveTo(R, eave); ctx.lineTo(R + 12, eave + 10); ctx.lineTo(R + 12, foot + 4); ctx.lineTo(L + 10, foot + 4); ctx.lineTo(L, foot); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = C.ink;
+  // stone footing
+  ctx.fillStyle = '#b3a68c'; ctx.lineWidth = 1.5;
+  ctx.fillRect(L - 2, sill, R - L + 4, foot - sill); ctx.strokeRect(L - 2, sill, R - L + 4, foot - sill);
+  ctx.lineWidth = 0.8; ctx.strokeStyle = 'rgba(43,33,24,0.55)';
+  line(ctx, L - 2, sill + 6, R + 2, sill + 6);
+  for (let x = L + 4, k = 0; x < R; x += 14, k++) {
+    line(ctx, x + (k % 2) * 7, sill, x + (k % 2) * 7, sill + 6);
+    line(ctx, x + 7 - (k % 2) * 7, sill + 6, x + 7 - (k % 2) * 7, foot);
+  }
+  // plaster walls and timber frame
+  ctx.fillStyle = '#ead9b2'; ctx.strokeStyle = C.ink; ctx.lineWidth = 2;
+  ctx.fillRect(L, eave, R - L, sill - eave); ctx.strokeRect(L, eave, R - L, sill - eave);
+  ctx.fillStyle = '#5a3e28';
+  const beam = (x: number, y: number, w: number, h: number) => { ctx.fillRect(x, y, w, h); ctx.lineWidth = 1; ctx.strokeRect(x, y, w, h); };
+  beam(L, 110, R - L, 4);
+  for (const x of [L, 96, 120, R - 4]) beam(x, eave, 4, sill - eave);
+  ctx.lineWidth = 3; ctx.strokeStyle = '#5a3e28';
+  line(ctx, 98, 112, 118, 146); line(ctx, 98, 146, 118, 112);
+  ctx.lineWidth = 1; ctx.strokeStyle = C.ink;
+  // windows: glass, mullions, shutters, a box of flowers
+  for (const w of WINDOWS) {
+    ctx.fillStyle = '#34466b'; ctx.fillRect(w.x, w.y, w.w, w.h);
+    ctx.fillStyle = 'rgba(239,227,200,0.35)'; ctx.fillRect(w.x + 2, w.y + 2, 5, 5);
+    ctx.lineWidth = 2; ctx.strokeRect(w.x, w.y, w.w, w.h);
+    ctx.lineWidth = 1; line(ctx, w.x + w.w / 2, w.y, w.x + w.w / 2, w.y + w.h); line(ctx, w.x, w.y + w.h / 2, w.x + w.w, w.y + w.h / 2);
+    ctx.fillStyle = '#5d7393';
+    for (const sx of [w.x - 7, w.x + w.w + 1]) {
+      ctx.fillRect(sx, w.y - 1, 6, w.h + 2); ctx.strokeRect(sx, w.y - 1, 6, w.h + 2);
+      line(ctx, sx + 1, w.y + 5, sx + 5, w.y + 5); line(ctx, sx + 1, w.y + 12, sx + 5, w.y + 12);
+    }
+    ctx.fillStyle = '#6b4a2e'; ctx.fillRect(w.x - 2, w.y + w.h, w.w + 4, 5); ctx.strokeRect(w.x - 2, w.y + w.h, w.w + 4, 5);
+    for (let i = 0; i < 4; i++) {
+      ctx.fillStyle = '#5f7446'; ctx.beginPath(); ctx.arc(w.x + 2 + i * 5.3, w.y + w.h - 1, 2.6, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = i % 2 ? '#e9a6a0' : '#ffd36b'; ctx.beginPath(); ctx.arc(w.x + 2 + i * 5.3, w.y + w.h - 2.5, 1.5, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  // door with an arched head, planks, a step and a lantern
+  const dx = 128, dw = 24, dtop = 118;
+  ctx.fillStyle = '#6b4a2e'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(dx, sill); ctx.lineTo(dx, dtop + 8); ctx.arc(dx + dw / 2, dtop + 8, dw / 2, Math.PI, 0); ctx.lineTo(dx + dw, sill); ctx.closePath();
+  ctx.fill(); ctx.stroke();
+  ctx.lineWidth = 0.8; ctx.strokeStyle = 'rgba(20,14,8,0.6)';
+  for (const x of [dx + 6, dx + 12, dx + 18]) line(ctx, x, dtop + 2, x, sill);
+  ctx.strokeStyle = C.ink; ctx.fillStyle = C.ochre;
+  ctx.beginPath(); ctx.arc(dx + 19, 134, 1.8, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#c9bea6'; ctx.lineWidth = 1.2;
+  ctx.fillRect(dx - 4, sill, dw + 8, 6); ctx.strokeRect(dx - 4, sill, dw + 8, 6);
+  ctx.fillStyle = C.ink; ctx.fillRect(156, 118, 1.5, 6);
+  ctx.fillStyle = '#ffd36b'; ctx.fillRect(154, 123, 6, 7); ctx.strokeRect(154, 123, 6, 7);
+  // eave shadow on the wall
+  ctx.fillStyle = 'rgba(43,33,24,0.25)'; ctx.fillRect(L, eave, R - L, 5);
+  // chimney behind the ridge
+  ctx.fillStyle = '#9a8a74'; ctx.lineWidth = 1.5;
+  ctx.fillRect(CHIMNEY.x, CHIMNEY.y, CHIMNEY.w, 26); ctx.strokeRect(CHIMNEY.x, CHIMNEY.y, CHIMNEY.w, 26);
+  ctx.lineWidth = 0.8; line(ctx, CHIMNEY.x, CHIMNEY.y + 8, CHIMNEY.x + CHIMNEY.w, CHIMNEY.y + 8);
+  line(ctx, CHIMNEY.x + 6, CHIMNEY.y, CHIMNEY.x + 6, CHIMNEY.y + 8);
+  ctx.fillStyle = C.ink; ctx.fillRect(CHIMNEY.x - 2, CHIMNEY.y - 3, CHIMNEY.w + 4, 4);
+  // hip roof: a trapezoid of shingle rows, ridge on top, overhanging the walls
+  const rl = 38, rr = 202, ridgeL = 66, ridgeR = 174, top = 46, bot = 102;
+  ctx.fillStyle = C.madder; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(rl, bot); ctx.lineTo(ridgeL, top); ctx.lineTo(ridgeR, top); ctx.lineTo(rr, bot); ctx.closePath();
+  ctx.fill(); ctx.stroke();
+  ctx.save(); ctx.clip();
+  ctx.strokeStyle = 'rgba(43,33,24,0.55)'; ctx.lineWidth = 1;
+  for (let row = 0, y = top + 8; y < bot + 6; y += 8, row++) {
+    ctx.fillStyle = row % 2 ? '#a8432f' : '#93372a';
+    ctx.fillRect(rl, y - 8, rr - rl, 8);
+    ctx.beginPath();
+    for (let x = rl + (row % 2) * 5; x < rr; x += 10) { ctx.moveTo(x + 10, y); ctx.arc(x + 5, y, 5, 0, Math.PI); }
+    ctx.stroke();
+  }
+  // light falls on the left of the roof
+  ctx.fillStyle = 'rgba(255,240,200,0.12)';
+  ctx.beginPath(); ctx.moveTo(rl, bot); ctx.lineTo(ridgeL, top); ctx.lineTo(ridgeL + 30, top); ctx.lineTo(rl + 40, bot); ctx.closePath(); ctx.fill();
+  ctx.restore();
+  ctx.strokeStyle = C.ink; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(rl, bot); ctx.lineTo(ridgeL, top); ctx.lineTo(ridgeR, top); ctx.lineTo(rr, bot); ctx.closePath(); ctx.stroke();
+  if (season === 3) {
+    // winter: snow lies on the upper roof and along the ridge
+    ctx.save();
+    ctx.beginPath(); ctx.moveTo(rl, bot); ctx.lineTo(ridgeL, top); ctx.lineTo(ridgeR, top); ctx.lineTo(rr, bot); ctx.closePath(); ctx.clip();
+    ctx.fillStyle = '#fbf6ea'; ctx.strokeStyle = 'rgba(43,33,24,0.5)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(rl, top);
+    for (let x = rl; x <= rr; x += 12) ctx.quadraticCurveTo(x + 6, top + 26 + hash(x, 0, 70) * 8, x + 12, top + 20);
+    ctx.lineTo(rr, top); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.restore();
+  }
+  ctx.lineWidth = 4; ctx.strokeStyle = C.ink; line(ctx, ridgeL, top, ridgeR, top);
 }
 
 function drawBin(ctx: CanvasRenderingContext2D, px: number, py: number) {
