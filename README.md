@@ -4,6 +4,8 @@ A walkable farming roguelike: Stardew-style days in the field, Balatro-style sco
 
 **[Play it in your browser](https://coliver.github.io/farmgame/)**
 
+![The farm in week two of spring: a field of strawberries, corn, carrots and squash, some ripe, with the farmer among the rows; the week's quota, the clock and the charms around it, and a hand of seed cards below.](docs/screenshot.webp)
+
 Full design: [GDD.md](GDD.md). This repository holds the playable prototype.
 
 ## Quick start
