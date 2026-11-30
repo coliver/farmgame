@@ -568,6 +568,30 @@ function drawSoil(ctx: CanvasRenderingContext2D, px: number, py: number, x: numb
   ctx.beginPath(); ctx.roundRect(px + 2, py + 2, TILE - 4, TILE - 4, 5); ctx.stroke();
 }
 
+const icons = new Map<CropId, string | null>();
+/**
+ * A crop's ripe plant drawn once into a small image, for the cards: the hand shows what each seed
+ * will grow into. Null where the canvas cannot be read back (the tests' fake DOM).
+ */
+export function cropIcon(id: CropId): string | null {
+  if (icons.has(id)) return icons.get(id)!;
+  let url: string | null = null;
+  try {
+    const c = document.createElement('canvas');
+    c.width = 96; c.height = 96;
+    const ctx = c.getContext('2d')!;
+    ctx.fillStyle = 'rgba(91,67,48,0.85)'; ctx.strokeStyle = C.ink; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.ellipse(48, 84, 26, 7, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.translate(48, 84); ctx.scale(2.1, 2.1);
+    const def = CROPS[id];
+    drawPlant(ctx, def.family, def.id, def.color, true);
+    url = c.toDataURL?.() || null;
+    if (url && !url.startsWith('data:image/png')) url = null;
+  } catch { url = null; }
+  icons.set(id, url);
+  return url;
+}
+
 /** A small glyph with an ink outline, legible over any soil, grass or crop. */
 function inkedGlyph(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, size: number, fill: string, align: CanvasTextAlign) {
   ctx.font = `${size}px serif`; ctx.textAlign = align;

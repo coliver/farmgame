@@ -4,6 +4,7 @@ import {
   QUALITY_NAME, SEASON_NAMES, TUNING, quotaFor, type CharmId, type CropId, type ForecastId,
 } from './data';
 import { isMuted } from './audio';
+import { cropIcon } from './render';
 import { SORTS, sortMode, sortProduce, type SortMode } from './sort';
 import {
   H, W, basketSize, clockText, dayLength, facingTile, interestCap, isOmenWeek, omenActive,
@@ -75,6 +76,11 @@ function card(cls: string, attrs: string, inner: string, act?: string, data = ''
     ? `<button type="button" class="card ${cls}" data-act="${act}" ${data} ${attrs}>${inner}</button>`
     : `<div class="card ${cls}" ${attrs}>${inner}</div>`;
 }
+/** The card's picture: the ripe crop where it can be drawn, else a plain coloured orb. */
+const orb = (id: CropId) => {
+  const url = cropIcon(id);
+  return url ? `<span class="orb art" style="background-image:url(${url})"></span>` : '<span class="orb"></span>';
+};
 const keyBadge = (k?: string | number) => (k === undefined || k === '' ? '' : `<span class="key">${k}</span>`);
 
 /** Seeds already shown in the hand: a newly drawn one is dealt in, the rest sit still. */
@@ -90,7 +96,7 @@ function seedCard(s: Seed, i: number, opts: { selected?: boolean; act?: string; 
   const key = opts.key ?? (opts.act === 'seed' && i < 9 ? i + 1 : undefined);
   return card(`seed ed-${s.edition} ${opts.selected ? 'sel' : ''} ${opts.mini ? 'mini' : ''}${deal ? ' deal' : ''}`,
     `style="--c:${c.color}${deal ? `;--d:${dealing++}` : ''}" title="${title}" ${opts.act === 'seed' ? `aria-pressed="${!!opts.selected}"` : ''}`, `
-    <span class="orb"></span>
+    ${orb(c.id)}
     <span class="name ${c.name.length > 8 ? 'long' : ''}">${c.name}</span>
     <span class="meta"><span>◷${c.days}d</span><span class="yv">Y${c.yield}</span></span>
     <span class="fam">${c.family}${c.regrow ? ' · regrows' : ''}</span>
@@ -104,7 +110,7 @@ function produceCard(p: Produce, opts: { order?: number; act?: string; scoring?:
   return card(`produce q${p.quality} ${opts.order ? 'sel' : ''} ${opts.scoring ? 'scoring' : ''} ${opts.dim ? 'dim' : ''} ${opts.extra ?? ''}`,
     `style="--c:${c.color}" title="${c.name} · ${QUALITY_NAME[p.quality]} · ${c.family}" data-uid="${p.uid}"
      ${opts.act === 'pick' ? `aria-pressed="${!!opts.order}"` : ''}`, `
-    <span class="orb"></span>
+    ${orb(c.id)}
     <span class="name ${c.name.length > 8 ? 'long' : ''}">${c.name}</span>
     <span class="stars">${stars(p.quality) || '&nbsp;'}</span>
     <span class="meta"><span class="yv">Y${c.yield}</span><span>${c.family}</span></span>
