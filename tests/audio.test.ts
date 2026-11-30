@@ -54,8 +54,8 @@ describe('synth', () => {
   it('transposes by the pitch factor', async () => {
     const log = fakeAudio();
     const { play } = await import('../src/audio');
-    play('chip', 2);
-    expect(log.freqs).toEqual([784]);
+    play('select', 2);
+    expect(log.freqs).toEqual([1320]);
   });
 
   it('mutes, silences ringing sounds, and remembers the choice', async () => {
@@ -108,18 +108,19 @@ describe('cues', () => {
     expect(heard(g, () => interact(g))).toEqual(['deny']);
   });
 
-  it('sounds the night: a new day, or the end of the run', () => {
+  it('sounds the night: a new day, or the Cart at the end of the week', () => {
     const g = farm();
     expect(heard(g, () => sleep(g))).toEqual(['newDay']);
     g.dayInWeek = 5;
-    expect(heard(g, () => sleep(g))).toEqual(['gameOver']);
+    expect(heard(g, () => sleep(g))).toEqual(['cart']);
   });
 
-  it('refuses a sixth shipping pick and an unaffordable purchase', () => {
+  it('picks as much produce as you like at the bin, and refuses an unaffordable purchase', () => {
     const g = farm();
-    g.shipSel = [1, 2, 3, 4, 5];
-    expect(heard(g, () => toggleShip(g, 6))).toEqual(['deny']);
+    g.basket = Array.from({ length: 7 }, (_, i) => ({ uid: i + 1, crop: 'radish' as const, quality: 0 as const }));
+    for (let u = 1; u <= 7; u++) expect(heard(g, () => toggleShip(g, u))).toEqual(['select']);
     expect(heard(g, () => toggleShip(g, 5))).toEqual(['deselect']);
+    expect(heard(g, () => toggleShip(g, 99))).toEqual([]);
     g.money = 0;
     g.shop = [{ kind: 'fixture', id: 'sprinkler', cost: 5, sold: false }];
     expect(heard(g, () => buy(g, 0))).toEqual(['deny']);

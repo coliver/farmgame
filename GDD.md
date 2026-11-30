@@ -1,5 +1,7 @@
 # Yield — Game Design Document
 
+> **Out of date (2026-11-30).** Yield has moved from a roguelike to a cozy farming game: quotas, losing, Omens and poker-style scoring are gone, replaced by selling and weekly orders. This document still describes the earlier design and will be rewritten. The README describes the game as it plays now.
+
 *A walkable farming roguelike. Stardew-style days in the field, Balatro-style scoring at the shipping bin.*
 
 Version 0.1 · 2026-11-29

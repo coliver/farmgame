@@ -1,10 +1,9 @@
 // Run state and all rules that mutate it. No DOM here.
 import {
-  CROPS, CHARMS, FIXTURES, FORECASTS, OMENS, PATTERN_ORDER, STARTING_POUCH, TUNING, quotaFor,
-  type CharmId, type CropId, type Edition, type FixtureId, type ForecastId,
-  type OmenId, type PatternId, type Quality,
+  CROPS, CHARMS, FIXTURES, FORECASTS, STARTING_POUCH, TUNING,
+  type CharmId, type CropId, type Edition, type FixtureId, type ForecastId, type Quality,
 } from './data';
-import { scoreShipment, type Produce, type ScoreResult } from './scoring';
+import { fills, makeOrders, orderTitle, saleTotal, type Order, type Produce } from './orders';
 
 // ---------------------------------------------------------------- map
 
@@ -42,22 +41,23 @@ export interface Growing { seed: Seed; age: number; target: number; ripe: boolea
 export interface Plot { tilled: boolean; richness: 0 | 1 | 2; watered: boolean; crop: Growing | null }
 export interface PlacedFixture { id: FixtureId; x: number; y: number }
 
-export type Phase = 'intro' | 'farm' | 'shop' | 'victory' | 'gameover';
+export type Phase = 'intro' | 'farm' | 'shop';
 export type Modal = null | 'ship' | 'compost' | 'sleep' | 'help' | 'pouch' | 'restart' | 'farmer';
 export type Dir = 'up' | 'down' | 'left' | 'right';
 
 export interface ShopItem { kind: 'charm' | 'fixture' | 'pack'; id: string; cost: number; sold: boolean }
-export type PackKind = 'seed' | 'almanac' | 'forecast';
-export interface PackChoice { kind: PackKind; seeds?: Seed[]; patterns?: PatternId[]; forecasts?: ForecastId[] }
+export type PackKind = 'seed' | 'forecast';
+export interface PackChoice { kind: PackKind; seeds?: Seed[]; forecasts?: ForecastId[] }
 
-export interface Payout { base: number; shipments: number; interest: number }
+/** The week just ended, shown at the Traveling Cart. */
+export interface WeekSummary { earned: number; filled: number; orders: number }
 
 /** Something audible that happened. The rules only name it; the entry point plays and clears it. */
 export type Cue =
   | 'step' | 'till' | 'untill' | 'plant' | 'water' | 'refill' | 'harvest' | 'fertilise' | 'place' | 'compost'
-  | 'forecast' | 'rain' | 'select' | 'deselect' | 'open' | 'deny'
-  | 'newDay' | 'crows' | 'cart' | 'victory' | 'gameOver'
-  | 'coin' | 'pack' | 'choose' | 'reroll' | 'ship';
+  | 'forecast' | 'rain' | 'select' | 'deselect' | 'open' | 'deny' | 'redraw'
+  | 'newDay' | 'cart'
+  | 'coin' | 'pack' | 'choose' | 'sell' | 'order';
 
 export interface Game {
   seed: number;
@@ -67,23 +67,16 @@ export interface Game {
   modal: Modal;
 
   season: number;
-  week: number;          // 1..3, 3 is the Omen week
+  week: number;          // 1..weeksPerSeason
   dayInWeek: number;
   dayCount: number;
   minutes: number;
   extraDaylight: number;
-  omen: OmenId;
-  omenPool: OmenId[];
 
-  quota: number;
-  weekScore: number;
-  weekCleared: boolean;
-  shipmentsLeft: number;
-  shipmentsToday: number;
+  orders: Order[];       // this week's board
+  weekEarned: number;
+  redraws: number;       // free hand redraws left today
   compostLeft: number;
-  wateredToday: number;
-  lastPattern: PatternId | null;
-  lastResult: ScoreResult | null;
 
   money: number;
   pouch: Seed[];
@@ -96,8 +89,6 @@ export interface Game {
   forecasts: ForecastId[];
   fixtureInv: FixtureId[];
   fixtures: PlacedFixture[];
-  levels: Record<PatternId, number>;
-  compostedTotal: number;
   fertiliser: number;
   can: number;
 
@@ -105,14 +96,12 @@ export interface Game {
   player: { x: number; y: number; facing: Dir };
 
   shop: ShopItem[];
-  rerollCost: number;
   pack: PackChoice | null;
-  payout: Payout | null;
+  summary: WeekSummary | null;
 
   log: { text: string; tone: 'info' | 'good' | 'bad'; at: number }[];
-  stats: { bestShipment: number; totalShipped: number };
+  stats: { earned: number; ordersFilled: number };
   cues: Cue[];
-  doomed: boolean;       // out of shipments with the quota unmet; the run ends once the score is shown
 }
 
 // ---------------------------------------------------------------- rng
@@ -136,16 +125,18 @@ function shuffle<T>(g: Game, arr: T[]): T[] {
 
 // ---------------------------------------------------------------- derived values
 
-export const isOmenWeek = (g: Game) => g.week === 3;
-export const omenActive = (g: Game, o: OmenId) => isOmenWeek(g) && g.omen === o;
-export const activeCharms = (g: Game): CharmId[] => (omenActive(g, 'taxCollector') ? [] : g.charms);
-const hasCharm = (g: Game, c: CharmId) => activeCharms(g).includes(c);
-export const dayLength = (g: Game) =>
-  TUNING.dayMinutes + (hasCharm(g, 'earlyRiser') ? 120 : 0) + (hasCharm(g, 'crowsBargain') ? 180 : 0) + g.extraDaylight;
-export const weekDays = (g: Game) => (omenActive(g, 'earlyFrost') ? 3 : TUNING.weekDays);
+const hasCharm = (g: Game, c: CharmId) => g.charms.includes(c);
+export const dayLength = (g: Game) => TUNING.dayMinutes + (hasCharm(g, 'earlyRiser') ? 120 : 0) + g.extraDaylight;
 export const handSize = (g: Game) => TUNING.handSize + (hasCharm(g, 'bigBasket') ? 1 : 0);
 export const basketSize = (g: Game) => TUNING.basketSize + (hasCharm(g, 'bigBasket') ? 4 : 0);
-export const interestCap = (g: Game) => (hasCharm(g, 'speculator') ? 10 : 5);
+/** The produce picked at the bin, in the order it was picked. */
+export const selectedProduce = (g: Game): Produce[] =>
+  g.shipSel.map(u => g.basket.find(p => p.uid === u)).filter((p): p is Produce => !!p);
+/** Orders the produce picked at the bin would fill, as indexes into the board. */
+export const fillable = (g: Game): number[] => {
+  const sel = selectedProduce(g);
+  return g.orders.flatMap((o, i) => (fills(o, sel) ? [i] : []));
+};
 export const clockText = (g: Game) => {
   const m = 6 * 60 + g.minutes;
   const h = Math.floor(m / 60), mm = m % 60;
@@ -185,21 +176,17 @@ export function newRun(seed = Date.now() >>> 0): Game {
   const g: Game = {
     seed, rngState: seed, nextUid: 1, phase: 'intro', modal: null,
     season: 1, week: 1, dayInWeek: 1, dayCount: 1, minutes: 0, extraDaylight: 0,
-    omen: 'drought', omenPool: [],
-    quota: 0, weekScore: 0, weekCleared: false, shipmentsLeft: 0, shipmentsToday: 0,
-    compostLeft: 0, wateredToday: 0, lastPattern: null, lastResult: null,
+    orders: [], weekEarned: 0, redraws: 0, compostLeft: 0,
     money: TUNING.startMoney, pouch: [], drawPile: [], hand: [], selected: 0,
     basket: [], shipSel: [], charms: [], forecasts: [], fixtureInv: [], fixtures: [],
-    levels: Object.fromEntries(PATTERN_ORDER.map(p => [p, 1])) as Record<PatternId, number>,
-    compostedTotal: 0, fertiliser: 0, can: TUNING.canMax,
+    fertiliser: 0, can: TUNING.canMax,
     plots: Array.from({ length: W * H }, () => ({ tilled: false, richness: 0 as const, watered: false, crop: null })),
     player: { ...SPAWN, facing: 'down' },
-    shop: [], rerollCost: TUNING.rerollBase, pack: null, payout: null,
-    log: [], stats: { bestShipment: 0, totalShipped: 0 }, doomed: false, cues: [],
+    shop: [], pack: null, summary: null,
+    log: [], stats: { earned: 0, ordersFilled: 0 }, cues: [],
   };
   g.pouch = STARTING_POUCH.map(crop => newSeed(g, crop, 'none'));
   g.forecasts = ['rain'];
-  startSeason(g);
   startWeek(g);
   return g;
 }
@@ -207,36 +194,48 @@ function newSeed(g: Game, crop: CropId, edition: Edition): Seed {
   return { uid: g.nextUid++, crop, edition };
 }
 
-function startSeason(g: Game) {
-  if (g.omenPool.length === 0) g.omenPool = shuffle(g, Object.keys(OMENS) as OmenId[]);
-  g.omen = g.omenPool.shift()!;
-}
-
 function startWeek(g: Game) {
-  g.quota = quotaFor(g.season, g.week);
-  g.weekScore = 0;
-  g.weekCleared = false;
-  g.shipmentsLeft = TUNING.shipments + (hasCharm(g, 'nightMarket') ? 1 : 0);
+  g.orders = makeOrders(g.pouch, () => rand(g));
+  g.weekEarned = 0;
   g.compostLeft = TUNING.compostCharges;
   g.dayInWeek = 1;
   g.drawPile = shuffle(g, g.pouch);
   g.hand = [];
-  g.lastResult = null;
   morning(g);
 }
 
 function morning(g: Game) {
   g.minutes = 0;
   g.extraDaylight = 0;
-  g.shipmentsToday = 0;
-  g.wateredToday = 0;
+  g.redraws = TUNING.redraws;
   g.player = { ...SPAWN, facing: 'down' };
   drawToHand(g);
   if (g.selected < 0 || g.selected >= g.hand.length) g.selected = g.hand.length ? 0 : -1;
 }
 
+/** Fill the hand. An empty pile is reshuffled from the Pouch (less the seeds in hand), so seeds never run out. */
 function drawToHand(g: Game) {
-  while (g.hand.length < handSize(g) && g.drawPile.length) g.hand.push(g.drawPile.shift()!);
+  while (g.hand.length < handSize(g)) {
+    if (!g.drawPile.length) {
+      const inHand = new Set(g.hand.map(s => s.uid));
+      g.drawPile = shuffle(g, g.pouch.filter(s => !inHand.has(s.uid)));
+      if (!g.drawPile.length) return;
+    }
+    g.hand.push(g.drawPile.shift()!);
+  }
+}
+
+/** Once a day, for free: the hand goes back into the pile and a fresh one is drawn. */
+export function redrawHand(g: Game) {
+  if (g.redraws <= 0) { deny(g, 'You have redrawn today already. A fresh redraw comes with the morning.', 'info'); return; }
+  if (!g.hand.length) { deny(g, 'Your hand is empty.', 'info'); return; }
+  g.drawPile = shuffle(g, [...g.drawPile, ...g.hand]);
+  g.hand = [];
+  g.redraws--;
+  drawToHand(g);
+  g.selected = g.hand.length ? 0 : -1;
+  cue(g, 'redraw');
+  say(g, 'You tip the seeds back into the pile and draw a fresh hand.');
 }
 
 // ---------------------------------------------------------------- time
@@ -276,10 +275,7 @@ export function interact(g: Game) {
   const { x, y } = facingTile(g);
   const t = tileAt(x, y);
   if (t === 'door') { g.modal = 'sleep'; cue(g, 'open'); return; }
-  if (t === 'bin') {
-    if (g.weekCleared) { deny(g, 'The quota is met. Sleep to meet the Traveling Cart.', 'info'); return; }
-    g.modal = 'ship'; g.shipSel = []; g.lastResult = null; cue(g, 'open'); return;
-  }
+  if (t === 'bin') { g.modal = 'ship'; g.shipSel = []; cue(g, 'open'); return; }
   if (t === 'compost') { g.modal = 'compost'; cue(g, 'open'); return; }
   if (t === 'well' || t === 'pond') {
     if (g.can >= TUNING.canMax) { deny(g, 'The watering can is already full.', 'info'); return; }
@@ -313,8 +309,7 @@ export function interact(g: Game) {
   }
   if (!plot.watered) {
     if (g.can <= 0) { deny(g, 'The can is empty. Refill it at the well.'); return; }
-    const cost = TUNING.waterCost * (omenActive(g, 'drought') ? 2 : 1);
-    spend(g, cost, () => { plot.watered = true; g.can--; g.wateredToday++; cue(g, 'water'); });
+    spend(g, TUNING.waterCost, () => { plot.watered = true; g.can--; cue(g, 'water'); });
     return;
   }
   const left = plot.crop.target - plot.crop.age;
@@ -342,7 +337,7 @@ export function previewAction(g: Game): ActionPreview | null {
     ({ label, minutes: null, kind, endsDay: false });
 
   if (t === 'door') return say('Sleep');
-  if (t === 'bin') return g.weekCleared ? say('Quota met: sleep to meet the Cart') : say('Ship produce');
+  if (t === 'bin') return say('Sell produce');
   if (t === 'compost') return say('Compost');
   if (t === 'well' || t === 'pond') return g.can >= TUNING.canMax ? say('The can is full') : go('Refill the can', TUNING.refillCost);
   const plot = plotAt(g, x, y);
@@ -360,7 +355,7 @@ export function previewAction(g: Game): ActionPreview | null {
   }
   if (!plot.watered) {
     return g.can <= 0 ? say('Can empty: refill at the well', 'blocked')
-      : go(`Water ${name}`, TUNING.waterCost * (omenActive(g, 'drought') ? 2 : 1));
+      : go(`Water ${name}`, TUNING.waterCost);
   }
   const left = plot.crop.target - plot.crop.age;
   return say(`${name}: ripe in ${left} day${left === 1 ? '' : 's'}`);
@@ -375,9 +370,12 @@ function harvest(g: Game, plot: Plot) {
   if (crop.seed.edition === 'twin') count++;
   if (def.id === 'potato' && rand(g) < 0.25) count++;
   count = Math.min(count, room);
-  const quality: Quality = crop.seed.edition === 'iridium' ? 3 : plot.richness;
+  let quality: Quality = crop.seed.edition === 'iridium' ? 3 : plot.richness;
+  const lucky = quality < 3 && hasCharm(g, 'luckyClover') && rand(g) < 0.25;
+  if (lucky) quality = (quality + 1) as Quality;
   for (let i = 0; i < count; i++) g.basket.push({ uid: g.nextUid++, crop: def.id, quality });
   let msg = `Harvested ${count > 1 ? count + '× ' : ''}${def.name}.`;
+  if (lucky) msg += ' Lucky Clover: a quality higher!';
   if (crop.seed.edition === 'gold') { g.money += 2; msg += ' +$2'; cue(g, 'coin'); }
   if (hasCharm(g, 'seedMaker') && rand(g) < 1 / 3) {
     g.pouch.push(newSeed(g, def.id, 'none'));
@@ -441,7 +439,6 @@ export function useForecast(g: Game, slot: number) {
   const consume = () => { g.forecasts.splice(slot, 1); cue(g, f === 'rain' ? 'rain' : 'forecast'); say(g, `${FORECASTS[f].name} used.`, 'good'); };
   switch (f) {
     case 'rain':
-      if (omenActive(g, 'drought')) { deny(g, 'The Drought swallows the clouds. Nothing happens.'); g.forecasts.splice(slot, 1); return; }
       for (let i = 0; i < g.plots.length; i++) if (g.plots[i].tilled) g.plots[i].watered = true;
       return consume();
     case 'heatwave':
@@ -462,58 +459,51 @@ export function useForecast(g: Game, slot: number) {
   }
 }
 
-// ---------------------------------------------------------------- shipping & compost
+// ---------------------------------------------------------------- the shipping bin & compost
 
 export function toggleShip(g: Game, uid: number) {
   const i = g.shipSel.indexOf(uid);
   if (i >= 0) { g.shipSel.splice(i, 1); cue(g, 'deselect'); }
-  else if (g.shipSel.length < 5) { g.shipSel.push(uid); cue(g, 'select'); }
-  else cue(g, 'deny');
-  g.lastResult = null;
+  else if (g.basket.some(p => p.uid === uid)) { g.shipSel.push(uid); cue(g, 'select'); }
 }
 
-export function shipPreview(g: Game): ScoreResult | null {
-  const sel = g.shipSel.map(u => g.basket.find(p => p.uid === u)!).filter(Boolean);
-  return scoreShipment(sel, scoreCtx(g, true));
-}
-
-function scoreCtx(g: Game, preview: boolean) {
-  return {
-    charms: activeCharms(g), levels: g.levels, lastPattern: g.lastPattern,
-    isLastShipment: g.shipmentsLeft === 1, compostedTotal: g.compostedTotal,
-    wateredToday: g.wateredToday,
-    zeroed: omenActive(g, 'locusts') && g.shipmentsToday === 0,
-    rng: () => rand(g), preview,
-  };
-}
-
-export function ship(g: Game): ScoreResult | null {
-  if (g.shipmentsLeft <= 0 || g.weekCleared) return null;
-  const sel = g.shipSel.map(u => g.basket.find(p => p.uid === u)!).filter(Boolean);
-  const res = scoreShipment(sel, scoreCtx(g, false));
-  if (!res) return null;
+/** Take the picked produce out of the basket. */
+function takeSelected(g: Game): Produce[] {
+  const sel = selectedProduce(g);
   g.basket = g.basket.filter(p => !g.shipSel.includes(p.uid));
   g.shipSel = [];
-  g.shipmentsLeft--;
-  g.shipmentsToday++;
-  cue(g, 'ship');
-  g.lastPattern = res.pattern;
-  g.lastResult = res;
-  g.weekScore += res.total;
-  g.stats.bestShipment = Math.max(g.stats.bestShipment, res.total);
-  g.stats.totalShipped += res.total;
-  if (hasCharm(g, 'goldenHoe')) {
-    const gold = sel.filter(p => p.quality >= 2).length;
-    if (gold) { g.money += gold; say(g, `Golden Hoe: +$${gold}`, 'good'); }
-  }
-  if (g.weekScore >= g.quota) {
-    g.weekCleared = true;
-    say(g, 'Quota met! Keep farming, then sleep to meet the Traveling Cart.', 'good');
-  } else if (g.shipmentsLeft === 0) {
-    g.doomed = true;
-    say(g, 'No shipments left this week, and the quota is unmet.', 'bad');
-  }
-  return res;
+  return sel;
+}
+
+function earn(g: Game, coins: number) {
+  g.money += coins;
+  g.weekEarned += coins;
+  g.stats.earned += coins;
+}
+
+/** Sell the picked produce. Returns the coins it fetched, 0 if nothing was picked. */
+export function sellSelected(g: Game): number {
+  if (!g.shipSel.length) return 0;
+  const sold = takeSelected(g);
+  const coins = saleTotal(sold, g.charms);
+  earn(g, coins);
+  cue(g, 'sell');
+  say(g, `Sold ${sold.length} produce for $${coins}.`, 'good');
+  return coins;
+}
+
+/** Fill order `i` with the picked produce, if it fills it exactly. */
+export function fillOrder(g: Game, i: number): boolean {
+  const o = g.orders[i];
+  if (!o || !fills(o, selectedProduce(g))) { deny(g, 'That produce does not fill this order.', 'info'); return false; }
+  takeSelected(g);
+  o.filled = true;
+  earn(g, o.reward);
+  g.stats.ordersFilled++;
+  if (o.seed) g.pouch.push(newSeed(g, o.seed, 'none'));
+  cue(g, 'order');
+  say(g, `Order filled: ${orderTitle(o)}. +$${o.reward}${o.seed ? `, and a ${CROPS[o.seed].name} seed for your Pouch` : ''}.`, 'good');
+  return true;
 }
 
 export function compostSeed(g: Game, i: number) {
@@ -521,7 +511,7 @@ export function compostSeed(g: Game, i: number) {
   const s = g.hand[i];
   if (!s) return;
   g.hand.splice(i, 1);
-  g.compostLeft--; g.compostedTotal++; g.fertiliser++;
+  g.compostLeft--; g.fertiliser++;
   cue(g, 'compost');
   drawToHand(g);
   g.selected = Math.min(Math.max(g.selected, 0), g.hand.length - 1);
@@ -534,7 +524,7 @@ export function compostProduce(g: Game, uid: number) {
   if (i < 0) return;
   const [p] = g.basket.splice(i, 1);
   g.shipSel = g.shipSel.filter(u => u !== uid);
-  g.compostLeft--; g.compostedTotal++; g.fertiliser++;
+  g.compostLeft--; g.fertiliser++;
   cue(g, 'compost');
   say(g, `Composted ${CROPS[p.crop].name}. +1 fertiliser.`, 'good');
 }
@@ -550,21 +540,6 @@ export function sleep(g: Game) {
       if (p.crop.age >= p.crop.target) p.crop.ripe = true;
     }
   }
-  // crows
-  let eat = (omenActive(g, 'crows') ? 2 : 0) + (hasCharm(g, 'crowsBargain') ? 1 : 0);
-  const exposed = g.plots
-    .map((p, i) => ({ p, x: i % W, y: Math.floor(i / W) }))
-    .filter(({ p, x, y }) => p.crop && !g.fixtures.some(f => f.id === 'scarecrow' && Math.max(Math.abs(f.x - x), Math.abs(f.y - y)) <= 2));
-  const eaten: string[] = [];
-  for (const { p } of shuffle(g, exposed)) {
-    if (eat-- <= 0) break;
-    eaten.push(CROPS[p.crop!.seed.crop].name);
-    p.crop = null;
-  }
-  if (eaten.length) {
-    cue(g, 'crows');
-    say(g, `Crows ate your ${eaten.join(' and ')} in the night.`, 'bad');
-  }
   // dry out, then sprinklers
   for (const p of g.plots) p.watered = false;
   for (const f of g.fixtures) {
@@ -576,27 +551,18 @@ export function sleep(g: Game) {
   }
   g.dayCount++;
 
-  if (g.weekCleared) { endWeek(g); return; }
-  if (g.dayInWeek >= weekDays(g)) { g.phase = 'gameover'; cue(g, 'gameOver'); return; }
+  if (g.dayInWeek >= TUNING.weekDays) { endWeek(g); return; }
   g.dayInWeek++;
   cue(g, 'newDay');
   morning(g);
 }
 
 function endWeek(g: Game) {
-  const base = TUNING.weekReward[g.week - 1];
-  const shipments = g.shipmentsLeft;
-  const interest = Math.min(Math.floor(g.money / 5), interestCap(g));
-  g.payout = { base, shipments, interest };
-  g.money += base + shipments + interest;
-  g.rerollCost = TUNING.rerollBase;
+  g.summary = { earned: g.weekEarned, filled: g.orders.filter(o => o.filled).length, orders: g.orders.length };
   rollShop(g);
-  // Clearing the first season's Omen week wins the prototype; play continues endlessly after.
-  g.phase = g.season === 1 && g.week === 3 ? 'victory' : 'shop';
-  cue(g, g.phase === 'victory' ? 'victory' : 'cart');
+  g.phase = 'shop';
+  cue(g, 'cart');
 }
-
-export function continueFromVictory(g: Game) { g.phase = 'shop'; cue(g, 'cart'); }
 
 // ---------------------------------------------------------------- the traveling cart
 
@@ -605,8 +571,8 @@ function rollShop(g: Game) {
   const charms: ShopItem[] = [];
   const pool = (Object.keys(CHARMS) as CharmId[]).filter(c => !ownedOrShown.has(c));
   for (const c of shuffle(g, pool).slice(0, 2)) charms.push({ kind: 'charm', id: c, cost: CHARMS[c].cost, sold: false });
-  const fx = pick(g, Object.keys(FIXTURES) as FixtureId[]);
-  const packs = (['seed', 'almanac', 'forecast'] as PackKind[]);
+  const fx: FixtureId = 'sprinkler';
+  const packs = (['seed', 'forecast'] as PackKind[]);
   const p1 = pick(g, packs), p2 = pick(g, packs);
   g.shop = [
     ...charms,
@@ -614,17 +580,6 @@ function rollShop(g: Game) {
     { kind: 'pack', id: p1, cost: TUNING.packCost[p1], sold: false },
     { kind: 'pack', id: p2, cost: TUNING.packCost[p2], sold: false },
   ];
-}
-
-export function reroll(g: Game) {
-  if (g.money < g.rerollCost) return;
-  cue(g, 'reroll');
-  g.money -= g.rerollCost;
-  g.rerollCost++;
-  const keep = g.shop.filter(s => s.kind !== 'charm');
-  const pool = (Object.keys(CHARMS) as CharmId[]).filter(c => !g.charms.includes(c));
-  const charms = shuffle(g, pool).slice(0, 2).map(c => ({ kind: 'charm' as const, id: c, cost: CHARMS[c].cost, sold: false }));
-  g.shop = [...charms, ...keep];
 }
 
 export function buy(g: Game, i: number): string | null {
@@ -648,17 +603,15 @@ function openPack(g: Game, kind: PackKind): PackChoice {
       newSeed(g, pick(g, Object.keys(CROPS) as CropId[]), rand(g) < 0.35 ? pick(g, eds) : 'none'));
     return { kind, seeds };
   }
-  if (kind === 'almanac') return { kind, patterns: shuffle(g, PATTERN_ORDER).slice(0, 3) };
   return { kind, forecasts: shuffle(g, Object.keys(FORECASTS) as ForecastId[]).slice(0, 2) };
 }
 
 export function choosePack(g: Game, i: number): string | null {
   const pk = g.pack;
   if (!pk) return null;
-  const options = pk.seeds ?? pk.patterns ?? pk.forecasts ?? [];
+  const options = pk.seeds ?? pk.forecasts ?? [];
   if (i < 0 || i >= options.length) return null;
   if (pk.seeds) g.pouch.push(pk.seeds[i]);
-  if (pk.patterns) g.levels[pk.patterns[i]]++;
   if (pk.forecasts) {
     if (g.forecasts.length >= TUNING.forecastSlots) { cue(g, 'deny'); return 'Forecast slots are full.'; }
     g.forecasts.push(pk.forecasts[i]);
@@ -679,15 +632,14 @@ export function sellCharm(g: Game, i: number) {
 
 export function leaveShop(g: Game) {
   g.pack = null;
-  g.payout = null;
+  g.summary = null;
   g.week++;
-  if (g.week > 3) {
+  if (g.week > TUNING.weeksPerSeason) {
     g.season++;
     g.week = 1;
     let withered = 0;
     for (const p of g.plots) if (p.crop) { p.crop = null; withered++; }
     if (withered) say(g, `The season turns. ${withered} crop${withered > 1 ? 's' : ''} withered.`, 'bad');
-    startSeason(g);
   }
   g.phase = 'farm';
   cue(g, 'newDay');

@@ -70,7 +70,7 @@ describe('motion', () => {
     expect(actFor('water')).toBe('water');
     expect(actFor('harvest')).toBe('harvest');
     expect(actFor('select')).toBeNull();
-    expect(actFor('ship')).toBeNull();
+    expect(actFor('sell')).toBeNull();
   });
 
   it('draws every pose through its whole length, in every facing', () => {

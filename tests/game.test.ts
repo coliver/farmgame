@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
-  FIELD, W, activeCharms, buy, choosePack, interact, leaveShop, newRun, plotAt, ship, sleep,
-  toggleShip, weekDays, type Game,
+  FIELD, W, fillOrder, interact, leaveShop, newRun, plotAt, sellSelected, sleep, toggleShip, type Game,
 } from '../src/game';
-import type { CropId } from '../src/data';
+import { TUNING, type CropId } from '../src/data';
 
 const fx = FIELD.x0, fy = FIELD.y0;
 
@@ -72,65 +71,41 @@ describe('farming verbs', () => {
   });
 });
 
-describe('weeks, omens and the cart', () => {
-  it('meeting the quota sends you to the cart at night, then week 2', () => {
+describe('weeks, orders and the cart', () => {
+  it('a week always runs its five days, then the Cart calls with a summary, then week 2', () => {
     const g = farm();
-    g.basket = Array.from({ length: 5 }, (_, i) => ({ uid: 500 + i, crop: 'cabbage' as const, quality: 2 as const }));
-    g.basket.forEach(p => toggleShip(g, p.uid));
-    const res = ship(g)!;
-    expect(res.pattern).toBe('bumper');
-    expect(g.weekCleared).toBe(true);
-    const money = g.money;
+    g.basket = [{ uid: 500, crop: 'cabbage', quality: 2 }];
+    toggleShip(g, 500);
+    const coins = sellSelected(g);
+    for (let d = 1; d < TUNING.weekDays; d++) { sleep(g); expect(g.phase).toBe('farm'); }
     sleep(g);
     expect(g.phase).toBe('shop');
-    expect(g.money).toBeGreaterThan(money);
+    expect(g.summary).toEqual({ earned: coins, filled: 0, orders: g.orders.length });
     leaveShop(g);
     expect(g.week).toBe(2);
-    expect(g.quota).toBe(300);
     expect(g.phase).toBe('farm');
+    expect(g.summary).toBeNull();
+    expect(g.weekEarned).toBe(0);
   });
 
-  it('sleeping through the last day without the quota ends the run', () => {
+  it('there is no losing: a week with nothing shipped still ends at the Cart', () => {
     const g = farm();
-    for (let d = 0; d < weekDays(g); d++) sleep(g);
-    expect(g.phase).toBe('gameover');
+    for (let d = 0; d < TUNING.weekDays; d++) sleep(g);
+    expect(g.phase).toBe('shop');
+    expect(g.summary!.earned).toBe(0);
   });
 
-  it('running out of shipments without the quota dooms the run', () => {
+  it('a new week brings a fresh board, and a filled order counts in the summary', () => {
     const g = farm();
-    g.shipmentsLeft = 1;
-    g.basket = [{ uid: 1, crop: 'radish', quality: 0 }];
-    toggleShip(g, 1);
-    ship(g);
-    expect(g.doomed).toBe(true);
-  });
-
-  it('Early Frost shortens the omen week to 3 days', () => {
-    const g = farm();
-    g.week = 3; g.omen = 'earlyFrost';
-    expect(weekDays(g)).toBe(3);
-  });
-
-  it('the Tax Collector disables charms', () => {
-    const g = farm();
-    g.charms = ['greenThumb'];
-    g.week = 3; g.omen = 'taxCollector';
-    expect(activeCharms(g)).toEqual([]);
-  });
-
-  it('crows eat unprotected crops; a scarecrow protects its radius', () => {
-    const g = farm();
-    g.week = 3; g.omen = 'crows';
-    const near = plantAt(g, 'kale', fx, fy);
-    const near2 = plantAt(g, 'kale', fx + 1, fy);
-    g.fixtures.push({ id: 'scarecrow', x: fx, y: fy + 1 });
-    const far1 = plantAt(g, 'kale', FIELD.x1, FIELD.y1);
-    const far2 = plantAt(g, 'kale', FIELD.x1 - 1, FIELD.y1);
-    sleep(g);
-    expect(near.crop).not.toBeNull();
-    expect(near2.crop).not.toBeNull();
-    expect(far1.crop).toBeNull();
-    expect(far2.crop).toBeNull();
+    g.orders = [{ kind: 'crop', crop: 'kale', count: 2, minQuality: 0, reward: 16, filled: false }];
+    g.basket = [{ uid: 1, crop: 'kale', quality: 0 }, { uid: 2, crop: 'kale', quality: 0 }];
+    toggleShip(g, 1); toggleShip(g, 2);
+    fillOrder(g, 0);
+    for (let d = 0; d < TUNING.weekDays; d++) sleep(g);
+    expect(g.summary).toEqual({ earned: 16, filled: 1, orders: 1 });
+    leaveShop(g);
+    expect(g.orders.length).toBe(TUNING.orders);
+    expect(g.orders.every(o => !o.filled)).toBe(true);
   });
 
   it('sprinklers water adjacent tilled plots each morning', () => {
@@ -143,10 +118,10 @@ describe('weeks, omens and the cart', () => {
     expect(g.plots[(fy + 1) * W + fx + 3].watered).toBe(false);
   });
 
-  it('the season turns after the omen week and crops wither', () => {
+  it('the season turns after its last week and crops wither', () => {
     const g = farm();
     plantAt(g, 'kale');
-    g.week = 3;
+    g.week = TUNING.weeksPerSeason;
     g.phase = 'shop';
     leaveShop(g);
     expect(g.season).toBe(2);
@@ -155,13 +130,4 @@ describe('weeks, omens and the cart', () => {
     expect(plotAt(g, fx, fy)!.tilled).toBe(true);
   });
 
-  it('almanac pack levels a pattern', () => {
-    const g = farm();
-    g.money = 100;
-    g.shop = [{ kind: 'pack', id: 'almanac', cost: 4, sold: false }];
-    buy(g, 0);
-    const target = g.pack!.patterns![0];
-    choosePack(g, 0);
-    expect(g.levels[target]).toBe(2);
-  });
 });
