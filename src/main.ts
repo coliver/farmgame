@@ -1,9 +1,9 @@
 import './style.css';
-import { play, toggleMuted } from './audio';
+import { ambience, play, toggleMuted } from './audio';
 import {
   buy, choosePack, compostProduce, compostSeed, continueFromVictory, fertilise, interact,
   leaveShop, move, newRun, placeFixture, reroll, say, selectSeed, sellCharm, ship, skipPack,
-  facingTile, plotAt, sleep, toggleShip, untill, useForecast, walkable, type Dir, type Game,
+  dayLength, facingTile, plotAt, sleep, toggleShip, untill, useForecast, walkable, type Dir, type Game,
 } from './game';
 import { CH, CW, actFor, draw, type View } from './render';
 import { loadGame, saveGame } from './save';
@@ -346,6 +346,7 @@ let lastToast = 0;
 function frame(now: number) {
   if (farming() && held.length && now - lastStep >= STEP_MS) tryStep(held[0], now);
   draw(ctx, g, view, now, SCALE);
+  ambience({ active: farming(), day: g.minutes / dayLength(g), season: (g.season - 1) % 4 });
   if (now - lastToast > 200) { renderToasts(g); lastToast = now; }
   requestAnimationFrame(frame);
 }

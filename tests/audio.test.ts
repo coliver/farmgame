@@ -10,6 +10,7 @@ function fakeAudio() {
     setValueAtTime: (v: number) => onSet?.(v),
     linearRampToValueAtTime: () => {},
     exponentialRampToValueAtTime: () => {},
+    setTargetAtTime: () => {},
   });
   const node = () => ({ connect: (n: unknown) => n });
   const source = () => ({ ...node(), start: (t: number) => log.starts.push(t), stop: () => {} });
@@ -122,5 +123,22 @@ describe('cues', () => {
     g.money = 0;
     g.shop = [{ kind: 'fixture', id: 'sprinkler', cost: 5, sold: false }];
     expect(heard(g, () => buy(g, 0))).toEqual(['deny']);
+  });
+});
+
+describe('ambience', () => {
+  it('waits for a sound to open the context, then calls by day and falls quiet off the farm', async () => {
+    const log = fakeAudio();
+    const { ambience, play } = await import('../src/audio');
+    ambience({ active: true, day: 0.2, season: 0 });
+    expect(log.contexts).toBe(0);
+    play('select');
+    const before = log.starts.length;
+    ambience({ active: true, day: 0.2, season: 0 });
+    expect(log.starts.length).toBeGreaterThan(before + 2); // the bed, its swell and a bird
+    const after = log.starts.length;
+    ambience({ active: false, day: 0.2, season: 0 });
+    ambience({ active: true, day: 0.9, season: 3 });
+    expect(log.starts.length).toBe(after);
   });
 });

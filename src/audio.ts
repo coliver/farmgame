@@ -173,3 +173,60 @@ function context(): AudioContext | null {
   if (ac.state === 'suspended') void ac.resume();
   return ac;
 }
+
+// ---------------------------------------------------------------- the farm's own sound
+
+/** What the ambience needs to know each frame: whether the farm is on screen, the hour, the season. */
+export interface Scene { active: boolean; day: number; season: number }
+
+let bed: { gain: GainNode; level: number } | null = null;
+let nextCall = 0;
+
+/** A bird: a few quick whistled sweeps, each one different. */
+function birdCall(): Voice[] {
+  const base = 2400 + Math.random() * 1400, n = 2 + Math.floor(Math.random() * 4);
+  const out: Voice[] = [];
+  let at = 0;
+  for (let i = 0; i < n; i++) {
+    const up = Math.random() < 0.5, d = 0.04 + Math.random() * 0.06;
+    const f = base * (0.9 + Math.random() * 0.25);
+    out.push(tone('sine', f, d, 0.03 + Math.random() * 0.02, at, f * (up ? 1.35 : 0.72)));
+    at += d + 0.02 + Math.random() * 0.06;
+  }
+  return out;
+}
+
+/** A cricket: three trains of tiny pulses. */
+const cricket = (): Voice[] =>
+  [0, 0.28, 0.56].flatMap(k => [0, 0.03, 0.06, 0.09].map(j => tone('sine', 4300 + Math.random() * 300, 0.02, 0.018, k + j)));
+
+/**
+ * Called every frame. Once a sound has opened the audio context, a low wind bed breathes under the
+ * farm, birds call by day and crickets at dusk (none in winter). It all falls away off the farm.
+ */
+export function ambience(s: Scene) {
+  if (!ac || muted) return;
+  const now = ac.currentTime;
+  if (!bed) {
+    const src = ac.createBufferSource();
+    src.buffer = noiseBuffer(ac); src.loop = true;
+    const lp = ac.createBiquadFilter();
+    lp.type = 'lowpass'; lp.frequency.value = 420;
+    const gain = ac.createGain();
+    gain.gain.value = 0;
+    // a slow swell, so the wind gusts rather than hisses
+    const lfo = ac.createOscillator(), depth = ac.createGain();
+    lfo.frequency.value = 0.09; depth.gain.value = 0.02;
+    lfo.connect(depth); depth.connect(gain.gain);
+    src.connect(lp); lp.connect(gain); gain.connect(master!);
+    src.start(); lfo.start();
+    bed = { gain, level: -1 };
+  }
+  const level = !s.active ? 0 : s.season === 3 ? 0.07 : 0.04;
+  if (level !== bed.level) { bed.gain.gain.setTargetAtTime(level, now, 0.6); bed.level = level; }
+  if (!s.active || s.season === 3 || now < nextCall) return;
+  const dusk = s.day > 0.78;
+  const voices = dusk ? cricket() : birdCall();
+  for (const v of voices) schedule(ac, master!, v, now);
+  nextCall = now + (dusk ? 0.9 + Math.random() * 1.4 : 2 + Math.random() * 6);
+}
