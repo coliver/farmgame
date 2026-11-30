@@ -147,6 +147,7 @@ small { font-size: 0.8em; color: var(--ink-2); }
 .omen p, .omen-card p { margin: 2px 0 4px; font-size: 14px; }
 .buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .buttons button { padding: 5px 4px; font-size: 14px; white-space: nowrap; }
+.buttons .wide { grid-column: span 2; }
 
 /* Plain buttons. Cards and side-panel rows are buttons too, but keep their own look. */
 button:not(.card, .row) {

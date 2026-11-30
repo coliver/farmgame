@@ -1,5 +1,5 @@
 import './style.css';
-import { ambience, play, toggleMuted } from './audio';
+import { ambience, play, toggleMusic, toggleMuted } from './audio';
 import {
   buy, choosePack, compostProduce, compostSeed, continueFromVictory, fertilise, interact,
   leaveShop, move, newRun, placeFixture, reroll, say, selectSeed, sellCharm, ship, skipPack,
@@ -73,6 +73,11 @@ function mute() {
   const off = toggleMuted();
   say(g, off ? 'Sound off.' : 'Sound on.');
   play('select'); // silent when muting
+}
+
+function music() {
+  say(g, toggleMusic() ? 'Music on.' : 'Music off.');
+  play('select');
 }
 
 function after(fn: () => void) {
@@ -186,6 +191,10 @@ window.addEventListener('keydown', e => {
     if (g.modal && !animating()) { closePanel(); refresh(); }
     else if (g.phase === 'shop' && g.pack) { skipPack(g); play('close'); refresh(); }
     else if (g.phase === 'shop' && armedSell() >= 0) { armSell(-1); refresh(); }
+    return;
+  }
+  if (e.code === 'KeyN') {
+    if (!e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) { music(); refresh(); }
     return;
   }
   if (e.code === 'KeyM') {
@@ -321,6 +330,7 @@ document.addEventListener('click', e => {
     case 'help': openPanel('help'); break;
     case 'pouch': openPanel('pouch'); break;
     case 'mute': mute(); break;
+    case 'music': music(); break;
     case 'sort': setSortMode(el.dataset.sort as SortMode); play('select'); break;
     case 'restart': openPanel('restart'); break;
     case 'buy': { const err = buy(g, i); if (err) flash(err); break; }

@@ -3,7 +3,7 @@ import {
   CHARMS, CROPS, EDITION_TEXT, FIXTURES, FORECASTS, OMENS, PATTERNS, PATTERN_ORDER,
   QUALITY_NAME, SEASON_NAMES, TUNING, quotaFor, type CharmId, type CropId, type ForecastId,
 } from './data';
-import { isMuted } from './audio';
+import { isMusicOn, isMuted } from './audio';
 import { cropIcon } from './render';
 import { SORTS, sortMode, sortProduce, type SortMode } from './sort';
 import {
@@ -187,7 +187,8 @@ function renderLeft(g: Game) {
       <button data-act="pouch">Pouch <kbd>P</kbd></button>
       <button data-act="help">Help <kbd>H</kbd></button>
       ${muteButton()}
-      <button data-act="restart">New run</button>
+      <button data-act="music" aria-pressed="${isMusicOn()}">Music ${isMusicOn() ? 'on' : 'off'} <kbd>N</kbd></button>
+      <button data-act="restart" class="wide">New run</button>
     </div>`;
 }
 
@@ -479,6 +480,7 @@ function helpModal() {
         <tr><td><kbd>Z</kbd> / <kbd>X</kbd></td><td>Use forecast</td></tr>
         <tr><td><kbd>P</kbd></td><td>Pouch &amp; pattern levels</td></tr>
         <tr><td><kbd>M</kbd></td><td>Sound on / off</td></tr>
+        <tr><td><kbd>N</kbd></td><td>Music on / off</td></tr>
         <tr><td><kbd>Esc</kbd></td><td>Close</td></tr>
       </table>
     </div>

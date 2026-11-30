@@ -141,3 +141,17 @@ describe('ambience', () => {
     expect(log.starts.length).toBe(after);
   });
 });
+
+describe('music', () => {
+  it('can be switched off on its own, and remembers', async () => {
+    const log = fakeAudio();
+    const audio = await import('../src/audio');
+    audio.play('select');
+    expect(audio.toggleMusic()).toBe(false);
+    const before = log.starts.length;
+    audio.ambience({ active: true, day: 0.5, season: 3 }); // winter: no birds, so only music could sound
+    expect(log.starts.length - before).toBeLessThanOrEqual(2); // just the wind bed and its swell
+    vi.resetModules();
+    expect((await import('../src/audio')).isMusicOn()).toBe(false);
+  });
+});

@@ -79,6 +79,16 @@ export function toggleMuted() {
   return muted;
 }
 
+const MUSIC_KEY = 'yield.music';
+let musicOn = (() => { try { return localStorage.getItem(MUSIC_KEY) !== '0'; } catch { return true; } })();
+export const isMusicOn = () => musicOn;
+/** The tune can be switched off on its own; the farm's birds and wind carry on. */
+export function toggleMusic() {
+  musicOn = !musicOn;
+  try { localStorage.setItem(MUSIC_KEY, musicOn ? '1' : '0'); } catch { /* lasts until reload */ }
+  return musicOn;
+}
+
 // ---------------------------------------------------------------- synthesis
 
 const VOLUME = 0.6;
@@ -250,11 +260,11 @@ export function ambience(s: Scene) {
   }
   const level = !s.active ? 0 : s.season === 3 ? 0.07 : 0.04;
   if (level !== bed.level) { bed.gain.gain.setTargetAtTime(level, now, 0.6); bed.level = level; }
-  if (s.active && now + 0.15 >= nextBar) {
+  if (s.active && musicOn && now + 0.15 >= nextBar) {
     const at = Math.max(now + 0.05, nextBar);
     for (const v of musicBar(at, s.day > 0.78)) schedule(ac, master!, v, 0);
     nextBar = at + BAR;
-  } else if (!s.active) nextBar = 0;
+  } else if (!s.active || !musicOn) nextBar = 0;
   if (!s.active || s.season === 3 || now < nextCall) return;
   const dusk = s.day > 0.78;
   const voices = dusk ? cricket() : birdCall();
