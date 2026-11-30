@@ -335,6 +335,26 @@ button.card .meta, .card .meta { display: flex; }
 .omen-card { border: 1px solid var(--ink); outline: 1px solid var(--ink); outline-offset: -5px; padding: 14px; background: #e9d2bf; }
 .modal.end.won { background: #ecebc8; }
 
+/* The farmer panel: a portrait on a strip of grass, then a row of choices per part. */
+.modal.farmer { max-width: 560px; text-align: center; }
+#farmer-preview {
+  display: block; width: min(100%, 420px); height: auto; margin: 6px auto 12px;
+  background: linear-gradient(180deg, transparent 62%, #d9d3a4 62%);
+  border: 1px solid var(--ink); outline: 1px solid var(--ink); outline-offset: -5px;
+}
+.looks { display: grid; gap: 8px; text-align: left; }
+.look-row { display: grid; grid-template-columns: 96px 1fr; align-items: center; gap: 10px; }
+.look-name { font-family: var(--sc); font-size: 15px; color: var(--ink-2); }
+.look-opts { display: flex; flex-wrap: wrap; gap: 6px; }
+.look-opts button.swatch {
+  width: 30px; height: 30px; padding: 0; border-radius: 50%; background: var(--c);
+}
+.look-opts button.swatch:hover:not(:disabled) { background: var(--c); }
+.look-opts button.swatch.on { box-shadow: 0 0 0 2px var(--parch), 0 0 0 4px var(--ink); }
+.look-opts button.opt { font-size: 14px; padding: 3px 10px; }
+.look-opts button.opt.on, .look-opts button.opt.on:hover { background: var(--ink); color: var(--parch); }
+@media (max-width: 520px) { .look-row { grid-template-columns: 1fr; gap: 4px; } }
+
 .ship-grid { display: grid; grid-template-columns: minmax(0, 1fr) 290px; gap: 18px; align-items: start; }
 .ship .cards { padding-top: 10px; min-height: 130px; }
 .sorts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 8px; } /* room for a lifted card's badge */

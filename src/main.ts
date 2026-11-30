@@ -5,7 +5,8 @@ import {
   leaveShop, move, newRun, placeFixture, reroll, say, selectSeed, sellCharm, ship, skipPack,
   dayLength, facingTile, plotAt, tileAt, sleep, toggleShip, untill, useForecast, walkable, type Dir, type Game,
 } from './game';
-import { CH, CW, actFor, draw, type View } from './render';
+import { CH, CW, actFor, draw, drawPortrait, type View } from './render';
+import { look, randomLook, replaceLook, setLook, type Part } from './farmer';
 import { loadGame, saveGame } from './save';
 import { setSortMode, type SortMode } from './sort';
 import { CROPS } from './data';
@@ -58,10 +59,15 @@ function begin() {
   play('open');
 }
 
-function openPanel(modal: 'help' | 'pouch' | 'restart') {
+function openPanel(modal: 'help' | 'pouch' | 'restart' | 'farmer') {
   g.modal = modal;
   setDrawer(false);
   play('open');
+}
+
+/** The farmer panel opens from the title page or the farm, never over the Cart or an end screen. */
+function openFarmer() {
+  if (g.phase === 'intro' ? !g.modal : farming()) openPanel('farmer');
 }
 
 function closePanel() {
@@ -207,6 +213,14 @@ window.addEventListener('keydown', e => {
     if (!e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) { mute(); refresh(); }
     return;
   }
+  if (g.modal === 'farmer') {
+    if (confirmKey) { closePanel(); refresh(); }
+    return;
+  }
+  if (e.code === 'KeyC' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && (g.phase === 'intro' || farming())) {
+    openFarmer(); refresh();
+    return;
+  }
   if (confirmKey) {
     if (g.phase === 'intro') { begin(); refresh(); }
     else if (g.phase === 'victory') { continueFromVictory(g); refresh(); }
@@ -339,6 +353,9 @@ document.addEventListener('click', e => {
     case 'music': music(); break;
     case 'sort': setSortMode(el.dataset.sort as SortMode); play('select'); break;
     case 'restart': openPanel('restart'); break;
+    case 'farmer': openFarmer(); break;
+    case 'look': if (setLook(el.dataset.part as Part, el.dataset.v ?? '')) play('select'); break;
+    case 'randomLook': replaceLook(randomLook()); play('reroll'); break;
     case 'buy': { const err = buy(g, i); if (err) flash(err); break; }
     case 'choose': { const err = choosePack(g, i); if (err) flash(err); break; }
     case 'skip': skipPack(g); play('close'); break;
@@ -385,7 +402,10 @@ function flash(text: string) {
 let lastToast = 0;
 function frame(now: number) {
   if (farming() && held.length && now - lastStep >= STEP_MS) tryStep(held[0], now);
+  view.look = look();
   draw(ctx, g, view, now, SCALE);
+  const portrait = g.modal === 'farmer' ? document.getElementById('farmer-preview') as HTMLCanvasElement | null : null;
+  if (portrait) drawPortrait(portrait, view.look, now, calm);
   ambience({ active: farming(), day: g.minutes / dayLength(g), season: (g.season - 1) % 4 });
   if (now - lastToast > 200) { renderToasts(g); lastToast = now; }
   requestAnimationFrame(frame);

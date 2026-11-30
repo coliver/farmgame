@@ -2,6 +2,7 @@
 import { CROPS, type CropId, type Family } from './data';
 import { CHIMNEY, WINDOWS, drawAir, pondPath, drawLights, drawWorld, wind, type Ambience, type Season } from './ambient';
 import { FIELD, H, MAP, W, dayLength, facingTile, plotAt, type Cue, type Dir, type Game, type Growing } from './game';
+import { DEFAULT_LOOK, colorOf, type Look } from './farmer';
 
 export const TILE = 40;
 export const CW = W * TILE;
@@ -769,12 +770,21 @@ interface Pose { kind: ActKind; p: number }
 /** Where the farmer's working hand, and the can's spout, ended up this frame. */
 interface Reach { hx: number; hy: number; tipX: number; tipY: number; headX: number; headY: number }
 
-function arm(ctx: CanvasRenderingContext2D, x1: number, y1: number, x2: number, y2: number) {
+/** The farmer's look as colours and shapes, resolved once per drawing. */
+interface Palette { skin: string; hair: string; smock: string; trousers: string; style: string; hat: string }
+function paletteOf(look: Look): Palette {
+  return {
+    skin: colorOf(look, 'skin'), hair: colorOf(look, 'hair'), smock: colorOf(look, 'smock'),
+    trousers: colorOf(look, 'trousers'), style: look.hairStyle, hat: look.hat,
+  };
+}
+
+function arm(ctx: CanvasRenderingContext2D, x1: number, y1: number, x2: number, y2: number, pal: Palette) {
   ctx.lineCap = 'round';
   ctx.strokeStyle = C.ink; ctx.lineWidth = 4.5; line(ctx, x1, y1, x2, y2);
-  ctx.strokeStyle = C.madder; ctx.lineWidth = 2.5; line(ctx, x1, y1, x2, y2);
+  ctx.strokeStyle = pal.smock; ctx.lineWidth = 2.5; line(ctx, x1, y1, x2, y2);
   ctx.lineCap = 'butt';
-  ctx.fillStyle = '#e8c9a0'; ctx.strokeStyle = C.ink; ctx.lineWidth = 1.2;
+  ctx.fillStyle = pal.skin; ctx.strokeStyle = C.ink; ctx.lineWidth = 1.2;
   ctx.beginPath(); ctx.arc(x2, y2, 2.3, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
 }
 
@@ -802,12 +812,14 @@ function drawTool(ctx: CanvasRenderingContext2D, pose: Pose, hx: number, hy: num
 
 /**
  * The farmer. `walk` is 0 at rest or the step's progress (0–1); `lead` alternates the leg that
- * swings forward each step. `pose` is the action being played, if any.
+ * swings forward each step. `pose` is the action being played, if any. `look` is the farmer's
+ * chosen skin, hair, hat and clothes.
  */
 function drawPlayer(
   ctx: CanvasRenderingContext2D, px: number, py: number, facing: Dir, walk: number, lead: number,
-  pose: Pose | null, t: number, calm: boolean,
+  pose: Pose | null, t: number, calm: boolean, look: Look = DEFAULT_LOOK,
 ): Reach {
+  const pal = paletteOf(look);
   const cx = px + TILE / 2, by = py + TILE - 4;
   const swing = walk ? Math.sin(walk * Math.PI) * lead : 0;
   const bob = Math.abs(swing) * 2;
@@ -828,7 +840,7 @@ function drawPlayer(
   for (const [i, x0] of [[-1, cx - 6], [1, cx + 1]]) {
     const dx = sideways ? swing * 3 * i : 0;
     const lift = sideways ? 0 : Math.max(0, swing * i) * 2.5;
-    ctx.fillStyle = C.indigo; ctx.lineWidth = 1.6;
+    ctx.fillStyle = pal.trousers; ctx.lineWidth = 1.6;
     ctx.fillRect(x0 + dx, by - 11, 5, 8 - lift); ctx.strokeRect(x0 + dx, by - 11, 5, 8 - lift);
     // boots, toes pointing the way they walk
     const toe = sideways ? side * 2 : 0;
@@ -848,12 +860,12 @@ function drawPlayer(
     }
   }
   const tooled = pose && (pose.kind === 'till' || pose.kind === 'untill' || pose.kind === 'water' || pose.kind === 'refill');
-  const tool = () => { if (tooled) drawTool(ctx, pose, hx, hy, side); arm(ctx, sx, sy, hx, hy); };
+  const tool = () => { if (tooled) drawTool(ctx, pose, hx, hy, side); arm(ctx, sx, sy, hx, hy, pal); };
 
   if (facing === 'up') tool(); // seen from behind, the body hides the tool
   // smock
   ctx.strokeStyle = C.ink; ctx.lineWidth = 1.8;
-  ctx.fillStyle = C.madder;
+  ctx.fillStyle = pal.smock;
   ctx.beginPath(); ctx.moveTo(cx - 9, by - 9); ctx.lineTo(cx - 8.5, by - 20);
   ctx.quadraticCurveTo(cx - 8, by - 25, cx - 3, by - 25); ctx.lineTo(cx + 3, by - 25);
   ctx.quadraticCurveTo(cx + 8, by - 25, cx + 8.5, by - 20); ctx.lineTo(cx + 9, by - 9); ctx.closePath();
@@ -872,19 +884,19 @@ function drawPlayer(
   // the other arm, only visible from the front or back
   if (!sideways) {
     const ox = cx - side * 9, oy = by - 13 - swing * 2;
-    arm(ctx, cx - side * 7, sy, ox, oy);
+    arm(ctx, cx - side * 7, sy, ox, oy, pal);
   }
-  // head
+  // head, with long hair or a braid falling past it
   ctx.strokeStyle = C.ink; ctx.lineWidth = 1.8;
   const hy0 = by - 30;
-  ctx.fillStyle = facing === 'up' ? '#6b4a2e' : '#e8c9a0';
+  drawFallingHair(ctx, pal, facing, cx, hy0);
+  ctx.strokeStyle = C.ink; ctx.lineWidth = 1.8;
+  ctx.fillStyle = facing === 'up' ? pal.hair : pal.skin;
   ctx.beginPath(); ctx.arc(cx, hy0, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
   ctx.save(); ctx.beginPath(); ctx.arc(cx, hy0, 5.2, 0, Math.PI * 2); ctx.clip();
-  ctx.fillStyle = '#6b4a2e'; // hair under the hat, on the side away from the face
-  if (facing === 'down') { ctx.fillRect(cx - 7, hy0 - 6, 3, 6); ctx.fillRect(cx + 4, hy0 - 6, 3, 6); }
-  if (sideways) ctx.fillRect(facing === 'left' ? cx + 1 : cx - 7, hy0 - 6, 6, 9);
-  // the brim's shadow across the brow
-  ctx.fillStyle = 'rgba(43,33,24,0.25)'; ctx.fillRect(cx - 7, hy0 - 6, 14, 3);
+  drawHeadHair(ctx, pal, facing, cx, hy0);
+  // a brim's or a peak's shadow across the brow
+  if (pal.hat === 'straw' || pal.hat === 'cap') { ctx.fillStyle = 'rgba(43,33,24,0.25)'; ctx.fillRect(cx - 7, hy0 - 6, 14, 3); }
   ctx.restore();
   ctx.fillStyle = C.ink;
   if (facing === 'down') {
@@ -894,17 +906,11 @@ function drawPlayer(
   }
   if (sideways) {
     ctx.fillRect(cx + side * 3 - 0.8, hy0, 1.6, 1.8);
-    ctx.fillStyle = '#e8c9a0'; ctx.lineWidth = 1;
+    ctx.fillStyle = pal.skin; ctx.lineWidth = 1;
     ctx.beginPath(); ctx.arc(cx + side * 6, hy0 + 1.5, 1.4, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); // nose
     ctx.lineWidth = 1.8;
   }
-  // straw hat: a broad brim, a red band, a woven crown
-  ctx.fillStyle = C.ochre;
-  ctx.beginPath(); ctx.ellipse(cx, hy0 - 4, 12, 3.8, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-  ctx.beginPath(); ctx.ellipse(cx, hy0 - 7, 6, 5, 0, Math.PI, Math.PI * 2); ctx.closePath(); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = C.madder; ctx.fillRect(cx - 6, hy0 - 7.5, 12, 2.2);
-  ctx.strokeStyle = 'rgba(43,33,24,0.45)'; ctx.lineWidth = 0.7;
-  for (const d of [-3, 0, 3]) line(ctx, cx + d, hy0 - 8, cx + d * 0.6, hy0 - 11);
+  drawHat(ctx, pal, facing, cx, hy0);
   ctx.strokeStyle = C.ink; ctx.lineWidth = 1.8;
   if (facing !== 'up') tool();
   ctx.restore();
@@ -915,6 +921,139 @@ function drawPlayer(
   const tipX = hx + side * (16 * Math.cos(tilt) + 3 * Math.sin(tilt));
   const tipY = hy - bob + 16 * Math.sin(tilt) - 3 * Math.cos(tilt);
   return { hx, hy: hy - bob, tipX, tipY, headX: cx, headY: by - 40 };
+}
+
+/**
+ * Hair that falls past the head: long hair over the shoulders, or a braid down the back. Drawn
+ * before the head, so the face sits in front of it.
+ */
+function drawFallingHair(ctx: CanvasRenderingContext2D, pal: Palette, facing: Dir, cx: number, hy0: number) {
+  const sideways = facing === 'left' || facing === 'right';
+  const side = facing === 'left' ? -1 : 1;
+  ctx.fillStyle = pal.hair; ctx.strokeStyle = C.ink; ctx.lineWidth = 1.2;
+  if (pal.style === 'long') {
+    ctx.beginPath();
+    if (facing === 'up') ctx.roundRect(cx - 6.5, hy0 - 2, 13, 13, [2, 2, 4, 4]);
+    else if (sideways) ctx.roundRect(side > 0 ? cx - 7.5 : cx + 2, hy0 - 3, 5.5, 13, [2, 2, 3, 3]);
+    else { ctx.roundRect(cx - 7.5, hy0 - 2, 4, 11, 2); ctx.roundRect(cx + 3.5, hy0 - 2, 4, 11, 2); }
+    ctx.fill(); ctx.stroke();
+  } else if (pal.style === 'braid' && facing !== 'down') {
+    // three plaited lobes, tied off with a twist of cloth and a tuft below it
+    const x = facing === 'up' ? cx : cx - side * 5;
+    for (let i = 0; i < 3; i++) {
+      ctx.beginPath(); ctx.ellipse(x + (i % 2 ? 0.6 : -0.6), hy0 + 5 + i * 3.6, 2.3, 2.1, 0, 0, Math.PI * 2);
+      ctx.fill(); ctx.stroke();
+    }
+    ctx.beginPath(); ctx.moveTo(x - 1.8, hy0 + 15.5); ctx.lineTo(x, hy0 + 19); ctx.lineTo(x + 1.8, hy0 + 15.5); ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = pal.smock === C.madder ? C.ochre : C.madder;
+    ctx.fillRect(x - 2, hy0 + 14, 4, 1.8); ctx.strokeRect(x - 2, hy0 + 14, 4, 1.8);
+  }
+}
+
+/** Hair on the head itself, inside its outline: at the temples, behind the ear, over the crown when bare. */
+function drawHeadHair(ctx: CanvasRenderingContext2D, pal: Palette, facing: Dir, cx: number, hy0: number) {
+  if (facing === 'up') return; // seen from behind, the whole head is hair already
+  const sideways = facing === 'left' || facing === 'right';
+  const side = facing === 'left' ? -1 : 1;
+  const shorn = pal.style === 'shorn', long = pal.style === 'long' || pal.style === 'braid';
+  ctx.fillStyle = pal.hair;
+  if (facing === 'down' && !shorn) {
+    const h = long ? 9 : 6;
+    ctx.fillRect(cx - 7, hy0 - 6, 3, h); ctx.fillRect(cx + 4, hy0 - 6, 3, h);
+  }
+  if (sideways) {
+    const w = shorn ? 4 : 6, h = shorn ? 6 : long ? 11 : 9;
+    ctx.fillRect(side > 0 ? cx - 7 : cx + 7 - w, hy0 - 6, w, h);
+  }
+  if (pal.hat === 'none') {
+    // the crown, with a fringe across the brow unless it is cropped close
+    ctx.beginPath(); ctx.ellipse(cx - (sideways ? side : 0), hy0 - 5.2, 7, shorn ? 2.2 : 3.9, 0, 0, Math.PI * 2); ctx.fill();
+    if (!shorn && facing === 'down') {
+      ctx.beginPath(); ctx.moveTo(cx - 4, hy0 - 3); ctx.lineTo(cx - 1, hy0 - 1.2); ctx.lineTo(cx + 2.5, hy0 - 2.8); ctx.lineTo(cx + 1, hy0 - 4); ctx.closePath(); ctx.fill();
+    }
+  }
+}
+
+const CAP = '#6d6250';
+const KERCHIEF = '#3f5f86';
+
+function drawHat(ctx: CanvasRenderingContext2D, pal: Palette, facing: Dir, cx: number, hy0: number) {
+  const sideways = facing === 'left' || facing === 'right';
+  const side = facing === 'left' ? -1 : 1;
+  ctx.strokeStyle = C.ink; ctx.lineWidth = 1.8;
+  if (pal.hat === 'straw') {
+    // a broad brim, a red band, a woven crown
+    ctx.fillStyle = C.ochre;
+    ctx.beginPath(); ctx.ellipse(cx, hy0 - 4, 12, 3.8, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(cx, hy0 - 7, 6, 5, 0, Math.PI, Math.PI * 2); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = pal.smock === C.madder || pal.smock === C.ochre ? C.madder : pal.smock;
+    ctx.fillRect(cx - 6, hy0 - 7.5, 12, 2.2);
+    ctx.strokeStyle = 'rgba(43,33,24,0.45)'; ctx.lineWidth = 0.7;
+    for (const d of [-3, 0, 3]) line(ctx, cx + d, hy0 - 8, cx + d * 0.6, hy0 - 11);
+  } else if (pal.hat === 'cap') {
+    // a soft woollen crown pulled forward, a stiff peak and a button on top
+    const off = sideways ? side : 0;
+    ctx.fillStyle = CAP; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.ellipse(cx + off, hy0 - 4.5, 7, 5, 0, Math.PI, Math.PI * 2); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = 'rgba(239,227,200,0.35)'; ctx.lineWidth = 0.7;
+    for (const d of [-3.5, 0, 3.5]) line(ctx, cx + off + d, hy0 - 5, cx + off + d * 0.7, hy0 - 8.5);
+    ctx.strokeStyle = C.ink; ctx.lineWidth = 1.3; ctx.fillStyle = CAP;
+    if (facing === 'down') {
+      ctx.beginPath(); ctx.ellipse(cx, hy0 - 4.5, 6.5, 2.6, 0, 0, Math.PI); ctx.closePath(); ctx.fill(); ctx.stroke();
+    } else if (sideways) {
+      ctx.beginPath(); ctx.moveTo(cx + side * 4, hy0 - 5.5);
+      ctx.quadraticCurveTo(cx + side * 10, hy0 - 5.5, cx + side * 10.5, hy0 - 3.5); ctx.lineTo(cx + side * 4, hy0 - 3.8); ctx.closePath();
+      ctx.fill(); ctx.stroke();
+    }
+    ctx.beginPath(); ctx.arc(cx + off, hy0 - 9.4, 1.1, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  } else if (pal.hat === 'kerchief') {
+    // a spotted cloth over the crown, knotted at the nape with two loose tails
+    ctx.fillStyle = KERCHIEF; ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    if (facing === 'up') ctx.arc(cx, hy0, 6.4, Math.PI - 0.35, Math.PI * 2 + 0.35);
+    else ctx.arc(cx - (sideways ? side * 0.6 : 0), hy0 - 1.2, 6.4, Math.PI + 0.08, Math.PI * 2 - 0.08);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.save(); ctx.clip();
+    ctx.fillStyle = C.parchment;
+    for (const [dx, dy] of [[-3.5, -3], [0, -5.5], [3.5, -3], [-1.5, -2], [2, -2.2], [-4.5, 0.5], [4.5, 0.5]]) {
+      ctx.beginPath(); ctx.arc(cx + dx, hy0 + dy, 0.6, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+    if (facing !== 'down') {
+      const kx = facing === 'up' ? cx : cx - side * 6.2, ky = facing === 'up' ? hy0 + 4.5 : hy0 - 2;
+      const back = facing === 'up' ? 0 : -side;
+      ctx.fillStyle = KERCHIEF; ctx.lineWidth = 1.1;
+      for (const s of [-1, 1]) {
+        ctx.beginPath(); ctx.moveTo(kx, ky); ctx.lineTo(kx + back * 2 + s * 2.6, ky + 5); ctx.lineTo(kx + back * 3 + s * 0.6, ky + 5.5); ctx.closePath();
+        ctx.fill(); ctx.stroke();
+      }
+      ctx.beginPath(); ctx.arc(kx, ky, 1.7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
+  }
+}
+
+/** The farmer panel's portrait: the farmer from the front, the side and behind, side by side. */
+export const PORTRAIT_W = 3 * 56;
+export const PORTRAIT_H = 64;
+const PORTRAIT_SIDES: Dir[] = ['down', 'right', 'up'];
+const PORTRAIT_STEP_MS = 520;
+
+/** Paints the portrait into `canvas`, which may be any multiple of PORTRAIT_W × PORTRAIT_H. They
+ *  walk on the spot, or stand still for reduced motion. */
+export function drawPortrait(canvas: HTMLCanvasElement, look: Look, t: number, calm: boolean) {
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  const s = canvas.width / PORTRAIT_W;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.setTransform(s, 0, 0, s, 0, 0);
+  const walk = calm ? 0 : (t / PORTRAIT_STEP_MS) % 1;
+  const lead = Math.floor(t / PORTRAIT_STEP_MS) % 2 ? -1 : 1;
+  const slot = PORTRAIT_W / PORTRAIT_SIDES.length;
+  PORTRAIT_SIDES.forEach((facing, i) => {
+    drawPlayer(ctx, i * slot + (slot - TILE) / 2, PORTRAIT_H - TILE, facing, walk, lead, null, t, calm, look);
+  });
 }
 
 /** A small puff of dust, `q` from 0 (just raised) to 1 (gone). */
@@ -1036,6 +1175,8 @@ export interface View {
   act?: Act | null;
   /** Reduced motion: poses still play, but no particles, dust or idle breathing. */
   calm?: boolean;
+  /** The farmer's chosen looks. The default farmer when absent. */
+  look?: Look;
   /** When the last rain forecast fell, and when the current day dawned, for their transitions. */
   rainAt?: number;
   dawnAt?: number;
@@ -1102,7 +1243,7 @@ export function draw(ctx: CanvasRenderingContext2D, g: Game, view: View, t: numb
   }
   const lead = (view.strides ?? 0) % 2 ? -1 : 1;
   const pose = act ? { kind: act.kind, p: ap! } : null;
-  const reach = drawPlayer(ctx, px, py, g.player.facing, k < 1 ? k : 0, lead, pose, t, !!view.calm);
+  const reach = drawPlayer(ctx, px, py, g.player.facing, k < 1 ? k : 0, lead, pose, t, !!view.calm, view.look);
   if (act && !view.calm) drawEffects(ctx, act, ap!, reach);
   drawAir(ctx, amb);
 

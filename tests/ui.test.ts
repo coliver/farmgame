@@ -448,6 +448,25 @@ describe('screens', () => {
     expect($('[data-act=begin]')).not.toBeNull();
   });
 
+  it('the farmer panel, over the intro or the farm, marks the chosen look', () => {
+    const g = newRun(5);
+    renderAll(g);
+    expect($('.modal.intro [data-act=farmer]')).not.toBeNull();
+    open(g, 'farmer');
+    expect($('.modal.intro')).toBeNull();
+    expect($('#overlay')!.dataset.screen).toBe('farmer');
+    expect($('#farmer-preview')).not.toBeNull();
+    expect($$('.look-row')).toHaveLength(6);
+    const pressed = $$('[data-act=look][aria-pressed=true]').map(b => `${b.dataset.part}=${b.dataset.v}`);
+    expect(pressed).toEqual(['skin=wheat', 'hair=brown', 'hairStyle=short', 'hat=straw', 'smock=madder', 'trousers=indigo']);
+    expect($('[data-part=skin][data-v=wheat]')!.textContent).toBe('Wheat');
+    expect($('[data-part=hat][data-v=cap]')!.textContent).toBe('Flat cap');
+    g.phase = 'farm';
+    renderAll(g);
+    expect($('#overlay')!.dataset.screen).toBe('farmer');
+    expect($('#left [data-act=farmer]')).not.toBeNull();
+  });
+
   it('the cart: payout, stock, sold items and owned charms', () => {
     const g = farm();
     g.weekCleared = true;

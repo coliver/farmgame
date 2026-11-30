@@ -55,6 +55,7 @@ The run saves automatically after every action, so you can close or reload the p
 | `1`–`9`, `Tab` / `Shift+Tab` | Select a seed (or click it) |
 | `Z` / `X` | Use Forecast slot 1 / 2 (or click it). Hard Frost asks for a second press before it removes a seed |
 | `P` | Seed Pouch and pattern levels |
+| `C` | Dress your farmer: skin, hair, hair style, hat, smock, trousers (looks only, remembered between runs) |
 | `H` | Help |
 | `M` | Sound on / off (remembered between visits) |
 | `Enter` (main or numpad) | Confirm: begin, ship, sleep, continue, leave the Cart, start a new run after a loss |

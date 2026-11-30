@@ -231,6 +231,38 @@ describe('main', () => {
     click('pouch'); expect(g.modal).toBe('pouch');
   });
 
+  it('the farmer panel opens from the title page or the farm, changes the look and paints the portrait', () => {
+    const g = game();
+    tap('KeyH'); tap('KeyC'); expect(g.modal).toBe('help'); // not over another panel
+    tap('Escape');
+    tap('KeyC'); expect(g.modal).toBe('farmer');
+    click('look', { part: 'hat', v: 'cap' });
+    expect(document.querySelector('[data-part="hat"][data-v="cap"]')!.getAttribute('aria-pressed')).toBe('true');
+    click('look', { part: 'hat', v: 'sombrero' }); // not an option: ignored
+    frame();
+    expect(view().look?.hat).toBe('cap');
+    const reroll = vi.spyOn(audio, 'play');
+    click('randomLook');
+    expect(reroll).toHaveBeenCalledWith('reroll');
+    reroll.mockRestore();
+    tap('KeyE'); expect(g.modal).toBe('farmer'); // farm keys ignored
+    tap('Enter'); expect(g.modal).toBeNull(); // Enter closes it, as Done does
+    click('farmer'); expect(g.modal).toBe('farmer');
+    click('close'); expect(g.modal).toBeNull();
+
+    // On the title page, Enter closes the panel and does not begin the run.
+    click('newRun');
+    const fresh = game();
+    expect(fresh.phase).toBe('intro');
+    tap('KeyC'); expect(fresh.modal).toBe('farmer');
+    tap('Enter'); expect(fresh.modal).toBeNull(); expect(fresh.phase).toBe('intro');
+    tap('Enter'); expect(fresh.phase).toBe('farm');
+
+    // Not over the Cart.
+    fresh.phase = 'shop';
+    tap('KeyC'); click('farmer'); expect(fresh.modal).toBeNull();
+  });
+
   it('clicking seeds, forecasts and empty space', () => {
     const g = game();
     click('seed', { i: '4' }); expect(g.selected).toBe(4);

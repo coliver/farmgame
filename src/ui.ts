@@ -4,7 +4,8 @@ import {
   QUALITY_NAME, SEASON_NAMES, TUNING, quotaFor, type CharmId, type CropId, type ForecastId,
 } from './data';
 import { isMusicOn, isMuted } from './audio';
-import { cropIcon } from './render';
+import { PART_ORDER, PARTS, look, type Part } from './farmer';
+import { PORTRAIT_H, PORTRAIT_W, cropIcon } from './render';
 import { SORTS, sortMode, sortProduce, type SortMode } from './sort';
 import {
   H, W, basketSize, clockText, dayLength, facingTile, interestCap, isOmenWeek, omenActive,
@@ -188,7 +189,8 @@ function renderLeft(g: Game) {
       <button data-act="help">Help <kbd>H</kbd></button>
       ${muteButton()}
       <button data-act="music" aria-pressed="${isMusicOn()}">Music ${isMusicOn() ? 'on' : 'off'} <kbd>N</kbd></button>
-      <button data-act="restart" class="wide">New run</button>
+      <button data-act="farmer">Farmer <kbd>C</kbd></button>
+      <button data-act="restart">New run</button>
     </div>`;
 }
 
@@ -450,6 +452,32 @@ function restartModal() {
   </div>`;
 }
 
+/** One row of choices: colour swatches, or named buttons for hair styles and hats. */
+function lookRow(part: Part) {
+  const now = look()[part];
+  const { name, options } = PARTS[part];
+  const buttons = options.map(o => {
+    const on = o.id === now;
+    const data = `data-act="look" data-part="${part}" data-v="${o.id}" aria-pressed="${on}"`;
+    return 'color' in o
+      ? `<button type="button" class="swatch ${on ? 'on' : ''}" ${data} title="${o.name}" style="--c:${o.color}"><span class="sr-only">${o.name}</span></button>`
+      : `<button type="button" class="opt ${on ? 'on' : ''}" ${data}>${o.name}</button>`;
+  }).join('');
+  return `<div class="look-row" role="group" aria-label="${name}"><span class="look-name">${name}</span><div class="look-opts">${buttons}</div></div>`;
+}
+
+function farmerModal() {
+  return `<div class="modal farmer">
+    <div class="kicker">The Farmer</div>
+    <h2>Who tends this farm?</h2>
+    <p class="muted">Looks only: the almanac keeps them for every run.</p>
+    <canvas id="farmer-preview" width="${PORTRAIT_W * 4}" height="${PORTRAIT_H * 4}" role="img"
+      aria-label="Your farmer from the front, the side and behind"></canvas>
+    <div class="looks">${PART_ORDER.map(lookRow).join('')}</div>
+    <div class="actions"><button class="primary" data-act="close">Done <kbd>Esc</kbd></button><button data-act="randomLook">Draw lots</button></div>
+  </div>`;
+}
+
 function helpModal() {
   return `<div class="modal help">
     <div class="kicker">How to play</div>
@@ -479,6 +507,7 @@ function helpModal() {
         <tr><td><kbd>1</kbd>–<kbd>9</kbd> / <kbd>Tab</kbd></td><td>Select seed</td></tr>
         <tr><td><kbd>Z</kbd> / <kbd>X</kbd></td><td>Use forecast</td></tr>
         <tr><td><kbd>P</kbd></td><td>Pouch &amp; pattern levels</td></tr>
+        <tr><td><kbd>C</kbd></td><td>Dress your farmer</td></tr>
         <tr><td><kbd>M</kbd></td><td>Sound on / off</td></tr>
         <tr><td><kbd>N</kbd></td><td>Music on / off</td></tr>
         <tr><td><kbd>Esc</kbd></td><td>Close</td></tr>
@@ -522,7 +551,7 @@ function introScreen(g: Game) {
         <p>${omen.text}</p>
       </div>
     </div>
-    <div class="actions"><button class="primary" data-act="begin">Begin the Spring <kbd>Enter</kbd></button>${muteButton()}</div>
+    <div class="actions"><button class="primary" data-act="begin">Begin the Spring <kbd>Enter</kbd></button><button data-act="farmer">Your farmer <kbd>C</kbd></button>${muteButton()}</div>
   </div>`;
 }
 
@@ -619,7 +648,7 @@ function endScreen(g: Game, won: boolean) {
 function controlKey(el: HTMLElement): string | null {
   const btn = el.closest<HTMLElement>('[data-act]');
   if (!btn) return null;
-  return ['act', 'i', 'uid', 'sort'].filter(k => btn.dataset[k] !== undefined)
+  return ['act', 'i', 'uid', 'sort', 'part', 'v'].filter(k => btn.dataset[k] !== undefined)
     .map(k => `[data-${k}="${btn.dataset[k]}"]`).join('');
 }
 /** Keyboard focus only: a card focused by a mouse click must not keep Enter from shipping. */
@@ -629,7 +658,8 @@ function keyboardFocused(el: Element) {
 
 function renderOverlay(g: Game) {
   let html = '';
-  if (g.phase === 'intro') html = introScreen(g);
+  if (g.modal === 'farmer') html = farmerModal();
+  else if (g.phase === 'intro') html = introScreen(g);
   else if (g.phase === 'victory') html = endScreen(g, true);
   else if (g.phase === 'gameover') html = endScreen(g, false);
   else if (g.phase === 'shop') html = g.pack ? packScreen(g) : shopScreen(g);
@@ -642,7 +672,7 @@ function renderOverlay(g: Game) {
   const ov = $('overlay');
   // The panel is rebuilt on every render. Its entrance must play only when a different screen
   // appears, or it blinks out on each click and each counted score line.
-  const screen = !html ? '' : g.phase === 'farm' ? String(g.modal) : g.phase === 'shop' && g.pack ? 'pack' : g.phase;
+  const screen = !html ? '' : g.modal === 'farmer' || g.phase === 'farm' ? String(g.modal) : g.phase === 'shop' && g.pack ? 'pack' : g.phase;
   const same = !!html && ov.dataset.screen === screen;
   if (!same) armed = -1;
 
