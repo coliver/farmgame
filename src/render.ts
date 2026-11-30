@@ -360,13 +360,43 @@ function drawHouse(ctx: CanvasRenderingContext2D, season: number) {
   ctx.lineWidth = 4; ctx.strokeStyle = C.ink; line(ctx, ridgeL, top, ridgeR, top);
 }
 
+/**
+ * The shipping chest: planked, iron-cornered, its lid propped ajar on a stick, with a slate on a
+ * post that reads SHIP so the eye finds it from anywhere on the farm.
+ */
 function drawBin(ctx: CanvasRenderingContext2D, px: number, py: number) {
-  ctx.fillStyle = '#9a7246'; ctx.fillRect(px + 4, py + 12, 32, 24);
-  ctx.strokeStyle = C.ink; ctx.lineWidth = 2; ctx.strokeRect(px + 4, py + 12, 32, 24);
-  ctx.lineWidth = 1; line(ctx, px + 4, py + 24, px + 36, py + 24);
-  ctx.fillStyle = '#7a5634'; ctx.fillRect(px + 2, py + 6, 36, 7); ctx.strokeRect(px + 2, py + 6, 36, 7);
-  ctx.fillStyle = C.ink; ctx.font = 'bold 10px "IM Fell English SC", serif'; ctx.textAlign = 'center';
-  ctx.fillText('SHIP', px + 20, py + 34);
+  const L = px + 3, R = px + 31, top = py + 17, bot = py + 36;
+  ctx.fillStyle = 'rgba(52,40,28,0.2)';
+  ctx.beginPath(); ctx.ellipse(px + 20, bot + 1, 19, 4, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = C.ink;
+  // body: three planks
+  ctx.lineWidth = 1.6;
+  ctx.fillStyle = '#9a7246'; ctx.fillRect(L, top, R - L, bot - top); ctx.strokeRect(L, top, R - L, bot - top);
+  ctx.lineWidth = 0.8; ctx.strokeStyle = 'rgba(43,33,24,0.6)';
+  for (const y of [top + 6.5, top + 13]) line(ctx, L, y, R, y);
+  ctx.fillStyle = 'rgba(30,24,14,0.18)'; ctx.fillRect(R - 6, top, 6, bot - top);
+  // iron corners and a hasp
+  ctx.fillStyle = '#4a4440'; ctx.strokeStyle = C.ink; ctx.lineWidth = 0.8;
+  for (const [x, y] of [[L, top], [R - 5, top], [L, bot - 5], [R - 5, bot - 5]]) { ctx.fillRect(x, y, 5, 5); ctx.strokeRect(x, y, 5, 5); }
+  ctx.fillStyle = C.ochre; ctx.fillRect((L + R) / 2 - 2, top + 1, 4, 6); ctx.strokeRect((L + R) / 2 - 2, top + 1, 4, 6);
+  // the lid, tipped back on a prop stick, the dark inside showing
+  ctx.fillStyle = '#2b2118';
+  ctx.beginPath(); ctx.moveTo(L, top); ctx.lineTo(L + 2, top - 5); ctx.lineTo(R - 2, top - 5); ctx.lineTo(R, top); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#7a5634'; ctx.lineWidth = 1.4;
+  ctx.beginPath(); ctx.moveTo(L - 1, top - 4); ctx.lineTo(L + 3, top - 12); ctx.lineTo(R - 3, top - 12); ctx.lineTo(R + 1, top - 4); ctx.closePath();
+  ctx.fill(); ctx.stroke();
+  ctx.lineWidth = 0.8; line(ctx, L + 1, top - 8, R - 1, top - 8);
+  ctx.strokeStyle = '#6b4a2e'; ctx.lineWidth = 1.5; line(ctx, R - 6, top, R - 5, top - 5);
+  // something golden glimpsed inside
+  ctx.fillStyle = '#ffd36b'; ctx.strokeStyle = C.ink; ctx.lineWidth = 0.8;
+  ctx.beginPath(); ctx.arc(L + 8, top - 2, 2, Math.PI, 0); ctx.fill(); ctx.stroke();
+  // signpost with a slate
+  const sx = px + 35;
+  ctx.fillStyle = '#6b4a2e'; ctx.fillRect(sx, py + 8, 2.5, bot - py - 8); ctx.strokeRect(sx, py + 8, 2.5, bot - py - 8);
+  ctx.fillStyle = '#3d3a38'; ctx.lineWidth = 1.2;
+  ctx.fillRect(sx - 12, py + 1, 20, 11); ctx.strokeRect(sx - 12, py + 1, 20, 11);
+  ctx.fillStyle = '#efe3c8'; ctx.font = '8px "IM Fell English SC", serif'; ctx.textAlign = 'center';
+  ctx.fillText('SHIP', sx - 2, py + 9.5);
 }
 
 /** A slatted compost bay heaped with dark, steaming tilth, scraps on top and a fork leaning on it. */
