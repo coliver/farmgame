@@ -3,7 +3,7 @@ import { ambience, play, toggleMuted } from './audio';
 import {
   buy, choosePack, compostProduce, compostSeed, continueFromVictory, fertilise, interact,
   leaveShop, move, newRun, placeFixture, reroll, say, selectSeed, sellCharm, ship, skipPack,
-  dayLength, facingTile, plotAt, sleep, toggleShip, untill, useForecast, walkable, type Dir, type Game,
+  dayLength, facingTile, plotAt, tileAt, sleep, toggleShip, untill, useForecast, walkable, type Dir, type Game,
 } from './game';
 import { CH, CW, actFor, draw, type View } from './render';
 import { loadGame, saveGame } from './save';
@@ -37,10 +37,18 @@ function refresh() {
     if (c === 'rain') view.rainAt = performance.now();
     if (c === 'newDay') view.dawnAt = performance.now();
     if (c === 'crows') view.crowsAt = performance.now();
-    play(c);
+    play(c, c === 'step' ? footing() : 1);
   }
   renderAll(g);
   saveGame(g);
+}
+
+/** Footsteps crunch higher on the gravel path, and fall dull on turned soil. */
+function footing() {
+  const t = tileAt(g.player.x, g.player.y);
+  if (t === 'path') return 1.35;
+  if (t === 'field') return plotAt(g, g.player.x, g.player.y)?.tilled ? 0.75 : 0.9;
+  return 1;
 }
 
 function begin() {
