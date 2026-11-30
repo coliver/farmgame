@@ -1,0 +1,214 @@
+// The living world: weather, wind, smoke, water and seasonal motes drawn over the static plate.
+// Everything is a pure function of time, so nothing here holds state between frames.
+
+const T = 40; // tile size, kept equal to render.TILE
+
+export const POND = { x: 14 * T, y: T, w: 4 * T, h: 2 * T };
+export const CHIMNEY = { x: 146, y: 30, w: 12 };
+export const WINDOW = { x: T + 20, y: T + 80, w: 18, h: 16 };
+const RAIN_MS = 1800;
+const DAWN_MS = 900;
+
+function hash(a: number, b = 0) {
+  let h = (a * 374761393 + b * 668265263) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+/** Wind strength at a column, -1..1: a slow breeze plus gusts that roll across from the west. */
+export function wind(x: number, t: number): number {
+  const breeze = Math.sin(t / 1700 + x / 140) * 0.35;
+  const front = ((t / 9) % 2600) - 400; // a gust front sweeps left to right every ~23s
+  const d = (x - front) / 160;
+  return breeze + Math.exp(-d * d) * 0.9;
+}
+
+export type Season = 0 | 1 | 2 | 3; // spring, summer, autumn, winter
+
+export interface Ambience {
+  t: number; season: Season; /** 0 = dawn, 1 = nightfall */ day: number;
+  calm: boolean; w: number; h: number; rainAt?: number; dawnAt?: number;
+}
+
+function ripple(ctx: CanvasRenderingContext2D, x: number, y: number, len: number, phase: number) {
+  ctx.beginPath(); ctx.moveTo(x, y);
+  ctx.quadraticCurveTo(x + len / 4, y - 4 * phase, x + len / 2, y);
+  ctx.quadraticCurveTo(x + (3 * len) / 4, y + 4 * phase, x + len, y);
+  ctx.stroke();
+}
+
+function drawPond(ctx: CanvasRenderingContext2D, a: Ambience) {
+  const { t } = a;
+  ctx.save();
+  ctx.beginPath(); ctx.rect(POND.x + 1, POND.y + 1, POND.w - 2, POND.h - 2); ctx.clip();
+  // drifting wave marks
+  ctx.strokeStyle = 'rgba(239,227,200,0.65)'; ctx.lineWidth = 1.2;
+  for (let i = 0; i < 7; i++) {
+    const drift = a.calm ? 0 : ((t / 90 + hash(i) * 200) % (POND.w + 40)) - 20;
+    const wx = POND.x + drift, wy = POND.y + 12 + (i % 4) * 18 + hash(i, 2) * 6;
+    ripple(ctx, wx, wy, 18 + hash(i, 3) * 10, a.calm ? 1 : Math.sin(t / 600 + i));
+  }
+  // a fish rises now and then: two rings spreading from one spot
+  if (!a.calm) {
+    const cycle = Math.floor(t / 3700), q = (t % 3700) / 1400;
+    if (q < 1 && hash(cycle, 5) > 0.35) {
+      const fx = POND.x + 24 + hash(cycle, 6) * (POND.w - 48), fy = POND.y + 18 + hash(cycle, 7) * (POND.h - 36);
+      for (const off of [0, 0.3]) {
+        const k = q - off;
+        if (k <= 0) continue;
+        ctx.globalAlpha = 0.7 * (1 - k);
+        ctx.beginPath(); ctx.ellipse(fx, fy, 3 + 16 * k, 1.5 + 6 * k, 0, 0, Math.PI * 2); ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    }
+    // sun glints
+    for (let i = 0; i < 4; i++) {
+      const s = Math.sin(t / 380 + i * 2.1);
+      if (s < 0.6) continue;
+      ctx.fillStyle = `rgba(255,244,214,${(s - 0.6) * 2})`;
+      const gx = POND.x + 20 + hash(i, 8) * (POND.w - 40), gy = POND.y + 10 + hash(i, 9) * (POND.h - 20);
+      ctx.fillRect(gx - 3, gy, 6, 1.2); ctx.fillRect(gx, gy - 2, 1.2, 5);
+    }
+  }
+  ctx.restore();
+}
+
+function drawSmoke(ctx: CanvasRenderingContext2D, a: Ambience) {
+  if (a.calm) return;
+  const sx = CHIMNEY.x + CHIMNEY.w / 2, sy = CHIMNEY.y - 2;
+  ctx.save();
+  for (let i = 0; i < 6; i++) {
+    const q = ((a.t / 3200 + i / 6) % 1);
+    const w = wind(sx, a.t - q * 2000);
+    const x = sx + q * 26 + w * 10 * q + Math.sin(q * 6 + i) * 3;
+    const y = sy - q * 46;
+    ctx.globalAlpha = 0.38 * Math.sin(q * Math.PI) * (q < 0.15 ? q / 0.15 : 1);
+    ctx.fillStyle = '#efe3c8';
+    ctx.strokeStyle = 'rgba(43,33,24,0.5)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(x, y, 3 + q * 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/** Soft cloud shadows sliding over the farm, so the plate never sits perfectly still. */
+function drawClouds(ctx: CanvasRenderingContext2D, a: Ambience) {
+  if (a.calm) return;
+  ctx.save();
+  ctx.fillStyle = 'rgba(52,40,28,0.07)';
+  for (let i = 0; i < 3; i++) {
+    const span = a.w + 400;
+    const x = ((a.t / (70 + i * 25) + hash(i, 11) * span) % span) - 200;
+    const y = 60 + hash(i, 12) * (a.h - 120);
+    ctx.beginPath();
+    ctx.ellipse(x, y, 110, 46, 0.1, 0, Math.PI * 2);
+    ctx.ellipse(x + 70, y + 14, 80, 36, 0, 0, Math.PI * 2);
+    ctx.ellipse(x - 60, y + 18, 70, 30, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+const MOTE = [
+  { n: 16, fill: '#e9a6a0', fall: 0.012, size: 2.2 },  // spring: blossom petals
+  { n: 18, fill: '#f1d27a', fall: -0.004, size: 1.4 }, // summer: pollen
+  { n: 14, fill: '#c0702e', fall: 0.02, size: 2.6 },   // autumn: leaves
+  { n: 40, fill: '#fbf6ea', fall: 0.03, size: 1.8 },   // winter: snow
+];
+
+function drawMotes(ctx: CanvasRenderingContext2D, a: Ambience) {
+  if (a.calm) return;
+  const m = MOTE[a.season];
+  ctx.save();
+  ctx.strokeStyle = 'rgba(43,33,24,0.45)'; ctx.lineWidth = 0.8;
+  for (let i = 0; i < m.n; i++) {
+    const sp = 0.6 + hash(i, 21) * 0.8;
+    const x = (((hash(i, 22) * a.w + a.t * 0.018 * sp + wind(hash(i, 22) * a.w, a.t) * 30) % a.w) + a.w) % a.w;
+    const y = (((hash(i, 23) * a.h + a.t * m.fall * sp + Math.sin(a.t / 900 + i) * 8) % a.h) + a.h) % a.h;
+    ctx.fillStyle = m.fill;
+    ctx.globalAlpha = 0.85;
+    if (a.season === 0 || a.season === 2) {
+      // petals and leaves tumble
+      ctx.save(); ctx.translate(x, y); ctx.rotate(a.t / 500 * sp + i);
+      ctx.beginPath(); ctx.ellipse(0, 0, m.size * 1.4, m.size * 0.7, 0, 0, Math.PI * 2);
+      ctx.fill(); ctx.stroke(); ctx.restore();
+    } else {
+      ctx.beginPath(); ctx.arc(x, y, m.size * (0.7 + hash(i, 24) * 0.6), 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
+function drawRain(ctx: CanvasRenderingContext2D, a: Ambience) {
+  if (a.rainAt === undefined) return;
+  const e = a.t - a.rainAt;
+  if (e < 0 || e > RAIN_MS) return;
+  const env = Math.min(1, e / 250, (RAIN_MS - e) / 450);
+  ctx.save();
+  ctx.fillStyle = `rgba(52,70,107,${0.16 * env})`; ctx.fillRect(0, 0, a.w, a.h);
+  if (!a.calm) {
+    ctx.strokeStyle = `rgba(226,236,245,${0.7 * env})`; ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    for (let i = 0; i < 90; i++) {
+      const x = hash(i, 31) * (a.w + 80) - 40, y = ((hash(i, 32) * a.h + e * 0.9) % (a.h + 40)) - 20;
+      ctx.moveTo(x, y); ctx.lineTo(x - 4, y + 13);
+    }
+    ctx.stroke();
+    // splash rings land on the field
+    ctx.strokeStyle = `rgba(226,236,245,${0.6 * env})`;
+    for (let i = 0; i < 24; i++) {
+      const k = ((e / 420 + hash(i, 33)) % 1);
+      const x = 4 * T + hash(i, 34 + Math.floor(e / 420 + hash(i, 33))) * 12 * T;
+      const y = 6 * T + hash(i, 35 + Math.floor(e / 420 + hash(i, 33))) * 6 * T;
+      ctx.globalAlpha = 1 - k;
+      ctx.beginPath(); ctx.ellipse(x, y, 2 + 6 * k, 1 + 2.5 * k, 0, 0, Math.PI * 2); ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
+/** Under the player and crops' overlays: water, smoke and cloud shadow. */
+export function drawWorld(ctx: CanvasRenderingContext2D, a: Ambience) {
+  drawPond(ctx, a);
+  drawClouds(ctx, a);
+}
+
+/** Over everything but the light pass: smoke, seasonal motes and rain. */
+export function drawAir(ctx: CanvasRenderingContext2D, a: Ambience) {
+  drawSmoke(ctx, a);
+  drawMotes(ctx, a);
+  drawRain(ctx, a);
+}
+
+/** After the dusk tint: lights that should glow through it, and the dawn fade after sleep. */
+export function drawLights(ctx: CanvasRenderingContext2D, a: Ambience) {
+  const dusk = Math.max(0, (a.day - 0.7) / 0.3);
+  if (dusk > 0) {
+    const cx = WINDOW.x + WINDOW.w / 2, cy = WINDOW.y + WINDOW.h / 2;
+    const flick = a.calm ? 1 : 0.9 + 0.1 * Math.sin(a.t / 90) * Math.sin(a.t / 230);
+    const grd = ctx.createRadialGradient(cx, cy, 2, cx, cy, 46);
+    grd.addColorStop(0, `rgba(255,205,110,${0.55 * dusk * flick})`);
+    grd.addColorStop(1, 'rgba(255,205,110,0)');
+    ctx.fillStyle = grd; ctx.fillRect(cx - 46, cy - 46, 92, 92);
+    ctx.fillStyle = `rgba(255,214,120,${0.8 * dusk})`; ctx.fillRect(WINDOW.x, WINDOW.y, WINDOW.w, WINDOW.h);
+    // fireflies over the grass in the warm seasons
+    if (!a.calm && a.season < 3) {
+      for (let i = 0; i < 12; i++) {
+        const blink = Math.sin(a.t / (300 + hash(i, 41) * 400) + i * 3);
+        if (blink < 0.2) continue;
+        const x = hash(i, 42) * a.w + Math.sin(a.t / 1300 + i) * 22;
+        const y = hash(i, 43) * a.h + Math.cos(a.t / 1700 + i * 2) * 16;
+        const g = ctx.createRadialGradient(x, y, 0, x, y, 7);
+        g.addColorStop(0, `rgba(240,255,150,${0.9 * dusk * blink})`);
+        g.addColorStop(1, 'rgba(240,255,150,0)');
+        ctx.fillStyle = g; ctx.fillRect(x - 7, y - 7, 14, 14);
+      }
+    }
+  }
+  if (a.dawnAt !== undefined) {
+    const k = (a.t - a.dawnAt) / DAWN_MS;
+    if (k >= 0 && k < 1) {
+      ctx.fillStyle = `rgba(28,30,52,${0.85 * (1 - k) * (1 - k)})`;
+      ctx.fillRect(0, 0, a.w, a.h);
+    }
+  }
+}

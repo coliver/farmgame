@@ -33,7 +33,11 @@ const view: View = { px: 0, py: 0, fromX: g.player.x, fromY: g.player.y, movedAt
 
 /** Every change to the run passes through here, so this is also where it is saved. */
 function refresh() {
-  for (const c of g.cues.splice(0)) play(c);
+  for (const c of g.cues.splice(0)) {
+    if (c === 'rain') view.rainAt = performance.now();
+    if (c === 'newDay') view.dawnAt = performance.now();
+    play(c);
+  }
   renderAll(g);
   saveGame(g);
 }

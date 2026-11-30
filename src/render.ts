@@ -1,5 +1,6 @@
 // Canvas renderer: woodcut / almanac look, everything drawn procedurally.
 import { CROPS, type CropId, type Family } from './data';
+import { CHIMNEY, drawAir, drawLights, drawWorld, wind, type Ambience, type Season } from './ambient';
 import { FIELD, H, MAP, W, dayLength, facingTile, plotAt, type Cue, type Dir, type Game, type Growing } from './game';
 
 export const TILE = 40;
@@ -85,13 +86,10 @@ function buildBackground(scale: number): HTMLCanvasElement {
   ctx.strokeStyle = C.ink; ctx.lineWidth = 2; ctx.strokeRect(fx - 3, fy - 3, fw + 6, fh + 6);
   ctx.lineWidth = 1; ctx.strokeRect(fx - 7, fy - 7, fw + 14, fh + 14);
 
-  // pond waves
-  ctx.strokeStyle = 'rgba(239,227,200,0.7)'; ctx.lineWidth = 1.2;
-  for (let i = 0; i < 6; i++) {
-    const wx = 14 * TILE + 10 + (i % 3) * 52, wy = TILE + 14 + Math.floor(i / 3) * 36;
-    ctx.beginPath(); ctx.moveTo(wx, wy);
-    ctx.quadraticCurveTo(wx + 6, wy - 5, wx + 12, wy); ctx.quadraticCurveTo(wx + 18, wy + 5, wx + 24, wy);
-    ctx.stroke();
+  // lily pads; the moving water is drawn each frame by the ambient layer
+  for (const [lx, ly, r] of [[14 * TILE + 26, TILE + 58, 7], [14 * TILE + 38, TILE + 66, 5], [17 * TILE + 14, TILE + 20, 6]]) {
+    ctx.fillStyle = '#6f8350'; ctx.strokeStyle = C.ink; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(lx, ly); ctx.arc(lx, ly, r, 0.5, Math.PI * 2 - 0.1); ctx.closePath(); ctx.fill(); ctx.stroke();
   }
   ctx.strokeStyle = C.ink; ctx.lineWidth = 2; ctx.strokeRect(14 * TILE, TILE, 4 * TILE, 2 * TILE);
 
@@ -127,6 +125,10 @@ function drawHouse(ctx: CanvasRenderingContext2D) {
   ctx.lineWidth = 1.5;
   line(ctx, x + 6, y + 70, x + w - 6, y + 70);
   for (const dx of [40, 120]) line(ctx, x + dx, y + 40, x + dx, y + h);
+  // chimney, its foot hidden by the roof
+  ctx.fillStyle = '#8a5a3c'; ctx.strokeStyle = C.ink; ctx.lineWidth = 1.5;
+  ctx.fillRect(CHIMNEY.x, CHIMNEY.y, CHIMNEY.w, 30); ctx.strokeRect(CHIMNEY.x, CHIMNEY.y, CHIMNEY.w, 30);
+  ctx.fillStyle = C.ink; ctx.fillRect(CHIMNEY.x - 2, CHIMNEY.y - 3, CHIMNEY.w + 4, 4);
   // roof
   ctx.fillStyle = C.madder;
   ctx.beginPath(); ctx.moveTo(x - 2, y + 44); ctx.lineTo(x + w / 2, y + 2); ctx.lineTo(x + w + 2, y + 44); ctx.closePath();
@@ -189,9 +191,10 @@ function drawCrop(ctx: CanvasRenderingContext2D, px: number, py: number, g: Grow
     return;
   }
   const s = 0.45 + 0.55 * prog;
-  const sway = g.ripe ? Math.sin(t / 500 + px) * 1.2 : 0;
+  const sway = wind(px, t) * (g.ripe ? 0.09 : 0.06) + (g.ripe ? Math.sin(t / 500 + px) * 0.02 : 0);
   ctx.save();
-  ctx.translate(cx + sway, base);
+  ctx.translate(cx, base);
+  ctx.rotate(sway);
   ctx.scale(s, s);
   drawPlant(ctx, def.family, def.id, def.color, g.ripe);
   ctx.restore();
@@ -589,6 +592,9 @@ export interface View {
   act?: Act | null;
   /** Reduced motion: poses still play, but no particles, dust or idle breathing. */
   calm?: boolean;
+  /** When the last rain forecast fell, and when the current day dawned, for their transitions. */
+  rainAt?: number;
+  dawnAt?: number;
 }
 
 /**
@@ -600,6 +606,11 @@ export function draw(ctx: CanvasRenderingContext2D, g: Game, view: View, t: numb
   if (!bg || bg.scale !== scale) bg = { canvas: buildBackground(scale), scale };
   ctx.setTransform(scale, 0, 0, scale, 0, 0);
   ctx.drawImage(bg.canvas, 0, 0, CW, CH);
+  const amb: Ambience = {
+    t, season: ((g.season - 1) % 4) as Season, day: g.minutes / dayLength(g), calm: !!view.calm,
+    w: CW, h: CH, rainAt: view.rainAt, dawnAt: view.dawnAt,
+  };
+  drawWorld(ctx, amb);
 
   const ap = actProgress(view, t);
   const act = ap === null ? null : view.act!;
@@ -655,6 +666,7 @@ export function draw(ctx: CanvasRenderingContext2D, g: Game, view: View, t: numb
   const pose = act ? { kind: act.kind, p: ap! } : null;
   const reach = drawPlayer(ctx, px, py, g.player.facing, k < 1 ? k : 0, lead, pose, t, !!view.calm);
   if (act && !view.calm) drawEffects(ctx, act, ap!, reach);
+  drawAir(ctx, amb);
 
   // daylight tint: warm late afternoon, indigo dusk
   const f = g.minutes / dayLength(g);
@@ -664,6 +676,8 @@ export function draw(ctx: CanvasRenderingContext2D, g: Game, view: View, t: numb
     ctx.fillRect(0, 0, CW, CH);
     if (a > 0.5) { ctx.fillStyle = `rgba(52,70,107,${0.35 * (a - 0.5) * 2})`; ctx.fillRect(0, 0, CW, CH); }
   }
+
+  drawLights(ctx, amb);
 
   // vignette
   const grd = ctx.createRadialGradient(CW / 2, CH / 2, CH * 0.45, CW / 2, CH / 2, CW * 0.65);
