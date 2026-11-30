@@ -31,7 +31,7 @@ Every push to `main` runs the tests, builds the game and publishes it to GitHub 
 
 ## How to play
 
-1. **Seeds are cards.** Each morning you draw up to 7 from your Seed Pouch. Once a day you can redraw the whole hand for free, and when the pile runs out it is reshuffled from the Pouch. Walk to the field, till a plot, plant a seed and water it every day it is growing.
+1. **Seeds are cards.** Each morning you draw up to 7 from your Seed Pouch, from the seeds that grow this season. Once a day you can redraw the whole hand for free, and when the pile runs out it is reshuffled from the Pouch. Walk to the field, till a plot, plant a seed and water it every day it is growing.
 2. **Daylight sets the pace.** Walking and farm actions move the clock. At sunset you head home to sleep; you can also sleep early at the farmhouse door. A tag at the tile you face says what `E` will do there and how many minutes it costs.
 3. **Sell anything.** Harvested produce goes into your Basket. At the Shipping Bin, pick any produce and sell it. Each crop has a price; Silver sells for 1.5×, Gold 2×, Iridium 3×. Sort the cards by harvest order, crop, family, quality or price.
 4. **Fill orders.** Each week posts three orders, such as "3 Carrots", "4 Roots, Silver or better", "Three Sisters" or "4 different crops". Pick exactly what one asks for and fill it at the bin for about four times what the produce would sell for, and sometimes a new seed. Unfilled orders lapse quietly at the end of the week.
@@ -39,11 +39,15 @@ Every push to `main` runs the tests, builds the game and publishes it to GitHub 
 
 **Compost** unwanted seeds or produce (4 charges a week) for fertiliser. Fertilised soil grows Silver, then Gold, produce.
 
-Seasons last three weeks. When a season turns, crops in the ground wither (season-specific crops and dormancy are planned next). The farm goes on for as long as you like.
+**Seasons** last three weeks, and each has its own 6–8 crops. A crop caught out of season doesn't wither: it sleeps in the ground (a moon marks it) and wakes when its season comes round, or you can pull it up for free with `U`. Each new season brings a bundle of its seeds, shown at the last Cart of the season before.
+
+**Weather** changes each week and never does harm: Showers or Snow water the field for you, a Warm spell grows crops two days a night, Long days add daylight, and a Market week pays $1 more for every produce. The week's glyph sits beside its name in the top bar.
+
+**The harvest fair** closes each year after Winter: the year's coins, harvests, orders and kinds of crop as rosettes, best in show, and a prize seed with an edition. Then the farm goes on, for as long as you like.
 
 ### Saving
 
-The farm saves automatically after every action, so you can close or reload the page and pick up where you left off. One farm is kept, in the browser's local storage. It belongs to that browser and address: another browser, or the dev server on a different port, starts its own. **New farm** (in Help, or the touch menu) starts over. Saves from the earlier quota version can't be read and start a new farm.
+The farm saves automatically after every action, so you can close or reload the page and pick up where you left off. One farm is kept, in the browser's local storage. It belongs to that browser and address: another browser, or the dev server on a different port, starts its own. **New farm** (in Help, or the touch menu) starts over. Farms saved before seasons carry on, with crops already in the ground sleeping if they're out of season. Saves from the earlier quota version can't be read and start a new farm.
 
 ### Controls
 
@@ -53,7 +57,7 @@ The farm saves automatically after every action, so you can close or reload the 
 | `E` / `Space` | Till, plant, water, harvest, or use what you face (door, bin, compost, well, pond) |
 | `F` | Fertilise the plot you face |
 | `R` | Place the next Fixture on the plot you face |
-| `U` | Turn the empty tilled plot you face back to grass |
+| `U` | Turn the empty tilled plot you face back to grass, or pull up a sleeping crop |
 | `1`–`9`, `Tab` / `Shift+Tab` | Select a seed (or click it) |
 | `Q` | Redraw your seed hand, once a day |
 | `Z` / `X` | Use Forecast slot 1 / 2 (or click it). Hard Frost asks for a second press before it removes a seed |
@@ -78,7 +82,7 @@ Touch screens (detected with the CSS `pointer: coarse` media query) get a landsc
 
 - **Drag anywhere on the left** to bring up a joystick ([nipplejs](https://github.com/yoannmoinet/nipplejs)). A small push turns you to face a tile; a full push walks.
 - **The big button on the right** does what `E` does, and names it ("Water Kale, 10 min").
-- **Fertilise, Place and Un-till** buttons appear above it when there is something for them to do.
+- **Fertilise, Place, Un-till and Pull up** buttons appear above it when there is something for them to do.
 - **Seed cards** in the top left: tap to select.
 - **☰ Almanac** opens a drawer with the charms, forecasts (tap to use), fixtures, basket, pouch and help. The week's orders stay in the top bar.
 
@@ -86,15 +90,15 @@ On any panel, `Tab` moves between its buttons and cards, and `Enter` or `Space` 
 
 ## Prototype contents
 
-10 crops · 4 kinds of order · 7 Charms · 6 Forecasts · 4 seed editions · the Sprinkler · the Cart · synthesised sound and music · autosave.
+18 crops across four seasons · 6 kinds of weather · the harvest fair · 4 kinds of order · 7 Charms · 6 Forecasts · 4 seed editions · the Sprinkler · the Cart · synthesised sound and music · autosave.
 
-**Planned next:** season-specific crops that go dormant out of season, gentle weather and events, permanent heirlooms in place of Charms, farm expansion and decorations, and an Almanac collection book. Prices are a first pass, set with a simulated player; from Summer on, coins pile up faster than the Cart can take them until there is more to buy.
+**Planned next:** permanent heirlooms in place of Charms, farm expansion and decorations, and an Almanac collection book. Prices are a first pass, set with a simulated player; from Summer on, coins pile up faster than the Cart can take them until there is more to buy.
 
 ## Code map
 
 | File | Contents |
 |---|---|
-| [src/data.ts](src/data.ts) | All content and tuning numbers (`TUNING`, crop prices) |
+| [src/data.ts](src/data.ts) | All content and tuning numbers (`TUNING`, crops and their seasons, weather) |
 | [src/orders.ts](src/orders.ts) | Sale prices and the weekly order board. Pure functions |
 | [src/game.ts](src/game.ts) | Run state and rules. No DOM |
 | [src/render.ts](src/render.ts) | Canvas drawing |

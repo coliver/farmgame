@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CROPS, STARTING_POUCH, TUNING, type CropId, type Quality } from '../src/data';
+import { CROPS, STARTING_POUCH, TUNING, inSeason, type CropId, type Quality } from '../src/data';
 import { fills, makeOrders, orderRule, orderTitle, salePrice, saleTotal, type Order, type Produce } from '../src/orders';
 
 let uid = 1;
@@ -74,7 +74,7 @@ describe('the weekly board', () => {
 
   it('posts the usual number of different orders, every one possible from the Pouch', () => {
     for (let s = 1; s < 200; s++) {
-      const orders = makeOrders(pouch, rng(s));
+      const orders = makeOrders(pouch, 0, rng(s));
       expect(orders).toHaveLength(TUNING.orders);
       expect(new Set(orders.map(o => `${o.kind}${o.crop ?? ''}${o.family ?? ''}`)).size).toBe(orders.length);
       for (const o of orders) {
@@ -83,27 +83,31 @@ describe('the weekly board', () => {
         if (o.kind === 'crop') expect(pouch.filter(s => s.crop === o.crop).length).toBeGreaterThanOrEqual(o.count);
         if (o.kind === 'family') expect(pouch.filter(s => CROPS[s.crop].family === o.family).length).toBeGreaterThanOrEqual(o.count);
         if (o.kind === 'variety') expect(new Set(pouch.map(s => s.crop)).size).toBeGreaterThanOrEqual(o.count);
+        if (o.crop) expect(inSeason(o.crop, 0)).toBe(true);
       }
     }
   });
 
   it('pays a multiple of what the produce would sell for', () => {
-    const [o] = makeOrders([{ crop: 'carrot' }, { crop: 'carrot' }], () => 0.99, 1);
+    const [o] = makeOrders([{ crop: 'carrot' }, { crop: 'carrot' }], 0, () => 0.99, 1);
     expect(o).toMatchObject({ kind: 'crop', crop: 'carrot', count: 2, minQuality: 0 });
     expect(o.reward).toBe(Math.ceil(2 * 3 * TUNING.orderBonus));
   });
 
-  it('sometimes adds a seed: the crop, one of the family, a sister, or a crop the Pouch lacks', () => {
+  it('sometimes adds a seed: the crop, one of the family, a sister, or a crop of the season the Pouch lacks', () => {
+    const summer = (['corn', 'corn', 'bean', 'bean', 'squash', 'squash', 'tomato', 'tomato', 'tomato', 'radish', 'radish'] as CropId[])
+      .map(crop => ({ crop }));
     const seen = new Map<string, Set<string>>();
     for (let s = 1; s < 400; s++) {
-      for (const o of makeOrders(pouch, rng(s))) {
+      for (const o of makeOrders(summer, 1, rng(s))) {
+        expect(o.seed === undefined || inSeason(o.seed, 1)).toBe(true);
         if (!o.seed) continue;
         if (!seen.has(o.kind)) seen.set(o.kind, new Set());
         seen.get(o.kind)!.add(o.seed);
         if (o.kind === 'crop') expect(o.seed).toBe(o.crop);
         if (o.kind === 'family') expect(CROPS[o.seed].family).toBe(o.family);
         if (o.kind === 'sisters') expect(['corn', 'bean', 'squash']).toContain(o.seed);
-        if (o.kind === 'variety') expect(pouch.some(s => s.crop === o.seed)).toBe(false);
+        if (o.kind === 'variety') expect(summer.some(s => s.crop === o.seed)).toBe(false);
       }
     }
     expect([...seen.keys()].sort()).toEqual(['crop', 'family', 'sisters', 'variety']);
@@ -112,12 +116,18 @@ describe('the weekly board', () => {
   it('a variety order from a Pouch holding every crop gifts any crop', () => {
     const every = (Object.keys(CROPS) as CropId[]).map(crop => ({ crop }));
     const seeds = new Set<string>();
-    for (let s = 1; s < 300; s++) for (const o of makeOrders(every, rng(s))) if (o.kind === 'variety' && o.seed) seeds.add(o.seed);
+    for (let s = 1; s < 300; s++) for (const o of makeOrders(every, 2, rng(s))) if (o.kind === 'variety' && o.seed) seeds.add(o.seed);
     expect(seeds.size).toBeGreaterThan(0);
+    for (const c of seeds) expect(inSeason(c as CropId, 2)).toBe(true);
+  });
+
+  it('asks only for crops in season', () => {
+    expect(makeOrders([{ crop: 'corn' }, { crop: 'corn' }, { crop: 'corn' }], 0, rng(3))).toEqual([]);
+    expect(makeOrders([{ crop: 'corn' }, { crop: 'corn' }, { crop: 'corn' }], 1, rng(3)).length).toBeGreaterThan(0);
   });
 
   it('posts what it can from a thin Pouch, and nothing from an empty one', () => {
-    expect(makeOrders([{ crop: 'kale' }, { crop: 'kale' }], rng(3))).toHaveLength(1);
-    expect(makeOrders([], rng(3))).toEqual([]);
+    expect(makeOrders([{ crop: 'kale' }, { crop: 'kale' }], 0, rng(3))).toHaveLength(1);
+    expect(makeOrders([], 0, rng(3))).toEqual([]);
   });
 });

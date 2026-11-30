@@ -1,14 +1,14 @@
 // DOM panels and overlays. Pure view: reads Game, writes HTML with data-act hooks.
 import {
   CHARMS, CROPS, EDITION_TEXT, FIXTURES, FORECASTS,
-  QUALITY_NAME, SEASON_NAMES, TUNING, type CharmId, type CropId, type ForecastId,
+  QUALITY_NAME, SEASON_NAMES, TUNING, WEATHER, inSeason, seasonList, type CharmId, type CropId, type ForecastId,
 } from './data';
 import { isMusicOn, isMuted } from './audio';
 import { PART_ORDER, PARTS, look, type Part } from './farmer';
 import { PORTRAIT_H, PORTRAIT_W, cropIcon } from './render';
 import { SORTS, sortMode, sortProduce, type SortMode } from './sort';
 import {
-  H, W, basketSize, clockText, dayLength, facingTile, fillable,
+  H, W, basketSize, clockText, dayLength, facingTile, fillable, isDormant, priceOf, seasonIdx, sellBonus,
   plotAt, previewAction, selectedProduce, type Game, type Seed,
 } from './game';
 import { SISTERS, orderRule, orderTitle, salePrice, saleTotal, type Order, type Produce } from './orders';
@@ -24,6 +24,10 @@ const tip = (title: string, text: string, key?: string) =>
 
 /** Each family has a colour, drawn as a band along the foot of a card, so it reads without a word. */
 const FAMILY_COLOR: Record<string, string> = { Root: '#a8743a', Greens: '#5f7d3f', Fruit: '#b0473a', Field: '#c9a040' };
+/** The four seasons' marks, lit for the seasons a crop grows in. */
+const SEASON_GLYPH = ['❀', '☀', '❦', '❅'];
+const seasonMarks = (crop: CropId) => `<span class="seasons" aria-hidden="true">${SEASON_GLYPH
+  .map((g, i) => `<i class="s${i} ${(CROPS[crop].seasons as readonly number[]).includes(i) ? 'on' : ''}">${g}</i>`).join('')}</span>`;
 /** Growing days as dots, so a quick crop and a slow one look different at a glance. */
 const dayPips = (n: number) => `<span class="pips" aria-hidden="true">${'<i></i>'.repeat(n)}</span>`;
 
@@ -60,19 +64,20 @@ const keyBadge = (k?: string | number) => (k === undefined || k === '' ? '' : `<
 const dealt = new Set<number>();
 let dealing = 0;
 
-function seedCard(s: Seed, i: number, opts: { selected?: boolean; act?: string; price?: string; mini?: boolean; key?: string | number } = {}) {
+function seedCard(s: Seed, i: number, opts: { selected?: boolean; act?: string; price?: string; mini?: boolean; key?: string | number; asleep?: boolean } = {}) {
   const c = CROPS[s.crop];
   if (i === 0) dealing = 0;
   const deal = opts.act === 'seed' && !dealt.has(s.uid);
   if (deal) dealt.add(s.uid);
-  const about = `${c.family} family. Ripe in ${c.days} day${c.days > 1 ? 's' : ''}${c.regrow ? `, then regrows every ${c.regrow}` : ''}. Sells for $${c.price}.${s.edition !== 'none' ? ' ' + EDITION_TEXT[s.edition] : ''}`;
+  const about = `${c.family} family. Grows in ${seasonList(c.id)}. Ripe in ${c.days} day${c.days > 1 ? 's' : ''}${c.regrow ? `, then regrows every ${c.regrow}` : ''}. Sells for $${c.price}.${s.edition !== 'none' ? ' ' + EDITION_TEXT[s.edition] : ''}${opts.asleep ? ' Out of season: it waits in the Pouch.' : ''}`;
   const key = opts.key ?? (opts.act === 'seed' && i < 9 ? i + 1 : undefined);
-  return card(`seed ed-${s.edition} ${opts.selected ? 'sel' : ''} ${opts.mini ? 'mini' : ''}${deal ? ' deal' : ''}`,
+  return card(`seed ed-${s.edition} ${opts.selected ? 'sel' : ''} ${opts.mini ? 'mini' : ''}${deal ? ' deal' : ''}${opts.asleep ? ' asleep' : ''}`,
     `style="--c:${c.color};--fam:${FAMILY_COLOR[c.family]}${deal ? `;--d:${dealing++}` : ''}" ${tip(c.name, about)} ${opts.act === 'seed' ? `aria-pressed="${!!opts.selected}"` : ''}`, `
     ${orb(c.id)}
     <span class="name ${c.name.length > 8 ? 'long' : ''}">${c.name}</span>
     <span class="meta">${dayPips(c.days)}${c.regrow ? '<span class="regrow" aria-hidden="true">↻</span>' : ''}<span class="yv">$${c.price}</span></span>
     <span class="fam">${c.family}</span>
+    ${opts.mini ? '' : seasonMarks(c.id)}
     <span class="sr-only">${about}</span>
     ${s.edition !== 'none' ? `<span class="ed">${s.edition}</span>` : ''}
     ${keyBadge(key)}
@@ -144,12 +149,13 @@ function renderHud(g: Game) {
     `<i class="${i + 1 < g.dayInWeek ? 'past' : i + 1 === g.dayInWeek ? 'now' : ''}"></i>`).join('');
   const hoursLeft = Math.max(0, Math.floor((dayLength(g) - g.minutes) / 60));
   const drawer = !!document.getElementById('app')?.classList.contains('drawer-open');
+  const wx = WEATHER[g.weather];
   const orders = g.orders.map(o => `<li class="order ${o.filled ? 'filled' : ''}" ${orderTip(o)}>${orderSwatch(o)}
     <span class="nm">${orderTitle(o)}</span> ${o.seed ? '<span class="gift" aria-label="and a seed">✿</span> ' : ''}<b>${o.filled ? '✓' : `$${o.reward}`}</b></li>`).join('');
   $('hud').innerHTML = `
     <div class="brand">Yield</div>
     <div class="board">
-      <div class="q-head"><span>${weekName} · ${SEASON_NAMES[(g.season - 1) % 4]}</span>
+      <div class="q-head"><span><span class="wx wx-${wx.id}" ${tip(wx.name, `${wx.text}. The weather changes with the week.`)}>${wx.glyph}<span class="sr-only"> ${wx.name}.</span></span> ${weekName} · ${SEASON_NAMES[seasonIdx(g)]}</span>
         <span class="earned" ${tip('This week', `$${g.weekEarned} earned from sales and orders.`)}>+$${g.weekEarned}</span></div>
       <ul class="order-list" aria-label="This week's orders">${orders}</ul>
     </div>
@@ -279,6 +285,7 @@ function renderPad(g: Game) {
     g.fertiliser > 0 ? `<button data-act="fertilise">Fertilise <b>${g.fertiliser}</b></button>` : '',
     g.fixtureInv.length ? `<button data-act="place">Place ${FIXTURES[g.fixtureInv[0]].glyph}</button>` : '',
     plot?.tilled && !plot.crop ? '<button data-act="untill">Un-till</button>' : '',
+    plot?.crop && isDormant(g, plot.crop) ? '<button data-act="untill">Pull up</button>' : '',
   ].join('');
   el.innerHTML = `
     ${extra ? `<div class="pad-extra">${extra}</div>` : ''}
@@ -320,18 +327,18 @@ function orderRow(o: Order, i: number, ready: boolean) {
 
 function shipModal(g: Game) {
   const sel = selectedProduce(g);
-  const coins = saleTotal(sel, g.charms);
+  const coins = saleTotal(sel, g.charms, sellBonus(g));
   const ready = fillable(g);
   const first = ready.length ? g.orders[ready[0]] : null;
   const cards = g.basket.length ? sortProduce(g.basket, sortMode()).map(p => {
     const order = g.shipSel.indexOf(p.uid) + 1;
-    return produceCard(p, salePrice(p, g.charms), { order: order || undefined, act: 'pick' });
+    return produceCard(p, priceOf(g, p), { order: order || undefined, act: 'pick' });
   }).join('') : '<span class="muted">Your basket is empty. Harvest something first.</span>';
   const sell = `<button ${first ? '' : 'class="primary"'} data-act="sellProduce" ${sel.length ? '' : 'disabled'}>${sel.length ? `Sell ${sel.length} for $${coins}` : 'Sell'}${first ? '' : ' <kbd>Enter</kbd>'}</button>`;
   return `<div class="modal ship">
     <div class="kicker">The Shipping Bin</div>
     <h2>Sell, or fill an order</h2>
-    <p class="muted">Pick produce to sell it for coins, or pick exactly what an order asks for: orders pay more.</p>
+    <p class="muted">Pick produce to sell it for coins, or pick exactly what an order asks for: orders pay more.${sellBonus(g) ? ` <b>Market week:</b> everything sells for $${sellBonus(g)} more.` : ''}</p>
     <div class="ship-grid">
       <div>
         ${g.basket.length > 1 ? sortBar() : '<div class="sorts"></div>'}
@@ -358,13 +365,13 @@ function compostModal(g: Game) {
     <h4>Seed hand</h4>
     <div class="cards">${g.hand.map((s, i) => seedCard(s, i, { act: 'compostSeed' })).join('') || '<span class="muted">No seeds.</span>'}</div>
     <h4>Basket</h4>
-    <div class="cards">${g.basket.map(p => produceCard(p, salePrice(p, g.charms), { act: 'compostProduce' })).join('') || '<span class="muted">Empty.</span>'}</div>
+    <div class="cards">${g.basket.map(p => produceCard(p, priceOf(g, p), { act: 'compostProduce' })).join('') || '<span class="muted">Empty.</span>'}</div>
     <div class="actions"><button data-act="close">Done <kbd>Esc</kbd></button></div>
   </div>`;
 }
 
 function sleepModal(g: Game) {
-  const dry = g.plots.filter(p => p.crop && !p.crop.ripe && !p.watered).length;
+  const dry = g.plots.filter(p => p.crop && !p.crop.ripe && !p.watered && !isDormant(g, p.crop)).length;
   const last = g.dayInWeek >= TUNING.weekDays;
   const open = g.orders.filter(o => !o.filled).length;
   return `<div class="modal small">
@@ -421,6 +428,9 @@ function helpModal() {
         <p><b>Sell anything</b> at the Shipping Bin. Better quality fetches more.</p>
         <p><b>Orders</b> come with each week: a few requests, such as three Carrots or the Three Sisters. Fill one at the bin for more than the produce would sell for. Unfilled orders simply lapse.</p>
         <p><b>Every step and action spends daylight.</b> When the sun sets you head home to sleep.</p>
+        <p><b>Seasons</b> turn every ${TUNING.weeksPerSeason} weeks, each with its own crops. You draw only seeds in season; the rest wait in your Pouch. A crop caught out of season sleeps in the ground until its season returns, and each new season brings a bundle of its seeds.</p>
+        <p><b>Weather</b> changes with the week: showers that water for you, warm spells, long days, market weeks. None of it does harm.</p>
+        <p>Each year ends with the <b>harvest fair</b>, a look back at the year and a prize. Then the farm carries on.</p>
         <p><b>Compost</b> spare seeds or produce for fertiliser. Fertilised soil grows Silver, then Gold, produce.</p>
         <p>Each weekend the <b>Traveling Cart</b> calls, selling Charms, Sprinklers and Packs.</p>
         <p class="keys-only"><b>Hover</b> any card, charm, number or button to read what it does.</p>
@@ -428,7 +438,7 @@ function helpModal() {
       <table class="keys touch-only">
         <tr><td>Drag on the left</td><td>Walk. A small push only turns you to face a tile.</td></tr>
         <tr><td>Big button</td><td>Till, plant, water, harvest, use. It names what it will do.</td></tr>
-        <tr><td>Small buttons</td><td>Fertilise, place a fixture, un-till, when you can</td></tr>
+        <tr><td>Small buttons</td><td>Fertilise, place a fixture, un-till or pull up, when you can</td></tr>
         <tr><td>Seed cards</td><td>Tap to select</td></tr>
         <tr><td>☰ Almanac</td><td>Charms, forecasts, basket, pouch</td></tr>
       </table>
@@ -437,7 +447,7 @@ function helpModal() {
         <tr><td><kbd>E</kbd> / <kbd>Space</kbd></td><td>Till, plant, water, harvest, use</td></tr>
         <tr><td><kbd>F</kbd></td><td>Fertilise the plot ahead</td></tr>
         <tr><td><kbd>R</kbd></td><td>Place a fixture</td></tr>
-        <tr><td><kbd>U</kbd></td><td>Un-till an empty plot</td></tr>
+        <tr><td><kbd>U</kbd></td><td>Un-till an empty plot, or pull up a sleeping crop</td></tr>
         <tr><td><kbd>1</kbd>–<kbd>9</kbd> / <kbd>Tab</kbd></td><td>Select seed</td></tr>
         <tr><td><kbd>Q</kbd></td><td>Redraw your hand, once a day</td></tr>
         <tr><td><kbd>Z</kbd> / <kbd>X</kbd></td><td>Use forecast</td></tr>
@@ -452,13 +462,19 @@ function helpModal() {
   </div>`;
 }
 
+const cropOrder = Object.keys(CROPS);
+
+/** The Pouch: this season's seeds first, then the ones waiting for their season, dimmed. */
 function pouchModal(g: Game) {
-  const order = Object.keys(CROPS);
+  const order = cropOrder;
+  const now = seasonIdx(g);
   const sorted = [...g.pouch].sort((a, b) => order.indexOf(a.crop) - order.indexOf(b.crop));
+  const awake = sorted.filter(s => inSeason(s.crop, now)), asleep = sorted.filter(s => !inSeason(s.crop, now));
   return `<div class="modal pouch">
     <div class="kicker">Your Seed Pouch · ${g.pouch.length} seeds</div>
     <h2>Your Seed Pouch</h2>
-    <div class="cards wrap">${sorted.map((s, i) => seedCard(s, i)).join('')}</div>
+    <div class="cards wrap">${awake.map((s, i) => seedCard(s, i)).join('')}
+      ${asleep.length ? `<h4 class="asleep-head">Waiting for their season · ${asleep.length}</h4>${asleep.map((s, i) => seedCard(s, i, { asleep: true })).join('')}` : ''}</div>
     <div class="actions"><button class="primary" data-act="close">Close <kbd>Esc</kbd></button></div>
   </div>`;
 }
@@ -473,6 +489,7 @@ function introScreen(g: Game) {
         <li>Walk the farm, <b>till</b>, <b>plant</b>, <b>water</b>, and <b>harvest</b><span class="keys-only"> (E)</span>. Every step spends daylight.</li>
         <li><b>Sell</b> anything at the Shipping Bin. Better soil grows better produce, and better produce fetches more.</li>
         <li>Fill the week's <b>orders</b> for a little extra, and now and then a new seed.</li>
+        <li>Each <b>season</b> brings its own crops and weather, and each year ends with a harvest fair.</li>
         <li>Each weekend the <b>Traveling Cart</b> calls with Charms, Sprinklers and seeds.</li>
       </ul>
       <div class="omen-card">
@@ -503,6 +520,7 @@ function shopScreen(g: Game) {
       const fx = FIXTURES[it.id as 'sprinkler'];
       const [glyph, name, text] = it.kind === 'fixture'
         ? [fx.glyph, fx.name, fx.text]
+        : it.id === 'seed' ? [PACKS.seed[0], PACKS.seed[1], `Choose 1 of 3 ${SEASON_NAMES[nextSeason ? g.season % 4 : seasonIdx(g)]} seeds for your Pouch`]
         : PACKS[it.id as 'seed'];
       inner = card(it.kind, '', `<span class="glyph">${glyph}</span><span class="name">${name}</span>
         <span class="text">${text}</span><span class="price">${price}</span>${keyBadge(key)}`, act, `data-i="${i}"`);
@@ -521,6 +539,11 @@ function shopScreen(g: Game) {
       <span class="coin"><b>${p.filled} of ${p.orders}</b><small>Orders filled</small></span>
     </div>` : ''}
     <div class="purse">Purse <b>$${g.money}</b></div>
+    ${p?.bundle?.length ? `<div class="bundle">
+      <h4>${SEASON_NAMES[g.season % 4]}'s seeds, a gift for your Pouch</h4>
+      <div class="cards">${[...p.bundle].sort((a, b) => cropOrder.indexOf(a.crop) - cropOrder.indexOf(b.crop))
+        .map((s, i) => seedCard(s, i, { mini: true })).join('')}</div>
+    </div>` : ''}
     <div class="cards shelf">${items.join('')}</div>
     <div class="actions">
       <button class="primary" data-act="leave">${nextSeason ? `On into ${SEASON_NAMES[g.season % 4]}` : 'On to next week'} <kbd>Enter</kbd></button>
@@ -533,6 +556,31 @@ const PACKS: Record<'seed' | 'forecast', [string, string, string]> = {
   seed: ['✿', 'Seed Packet', 'Choose 1 of 3 seeds for your Pouch'],
   forecast: ['☂', 'Forecast Pack', 'Choose 1 of 2 forecasts'],
 };
+
+/** The harvest fair: the year in a few big numbers, its best produce, and a prize seed to choose. */
+function fairScreen(g: Game) {
+  const f = g.fair!;
+  const best = f.best ? CROPS[f.best.crop] : null;
+  const ribbon = (value: string | number, label: string, cls = '') => `<span class="ribbon ${cls}"><b>${value}</b><small>${label}</small></span>`;
+  const prize = g.pack?.seeds;
+  return `<div class="modal fair">
+    <div class="kicker">The close of Year ${roman(f.year)}</div>
+    <h2>The Harvest Fair</h2>
+    <div class="ribbons">
+      ${ribbon(`$${f.earned}`, 'earned this year')}
+      ${ribbon(f.harvested, 'produce harvested')}
+      ${ribbon(f.ordersFilled, `order${f.ordersFilled === 1 ? '' : 's'} filled`)}
+      ${ribbon(`${f.kinds.length}<i>/${Object.keys(CROPS).length}</i>`, 'kinds of crop grown')}
+    </div>
+    ${best ? `<div class="best"><span class="rosette" aria-hidden="true">✪</span>
+      ${produceCard({ uid: 0, crop: best.id, quality: f.best!.quality }, salePrice({ uid: 0, crop: best.id, quality: f.best!.quality }, []))}
+      <span><b>Best in show</b><small>${QUALITY_NAME[f.best!.quality]} ${best.name}</small></span></div>` : ''}
+    ${prize ? `<h4>Your prize: choose a seed for the Spring</h4>
+      <div class="cards prize">${prize.map((s, i) => seedCard(s, i, { act: 'choose', key: i + 1 })).join('')}</div>`
+      : '<p class="muted">Your prize seed is in your Pouch, waiting for the Spring.</p>'}
+    <div class="actions"><button class="primary" data-act="leaveFair">On to the Cart <kbd>Enter</kbd></button></div>
+  </div>`;
+}
 
 function packScreen(g: Game) {
   const pk = g.pack!;
@@ -563,6 +611,7 @@ function renderOverlay(g: Game) {
   let html = '';
   if (g.modal === 'farmer') html = farmerModal();
   else if (g.phase === 'intro') html = introScreen(g);
+  else if (g.phase === 'fair') html = fairScreen(g);
   else if (g.phase === 'shop') html = g.pack ? packScreen(g) : shopScreen(g);
   else if (g.modal === 'ship') html = shipModal(g);
   else if (g.modal === 'compost') html = compostModal(g);

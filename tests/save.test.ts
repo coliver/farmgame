@@ -64,6 +64,20 @@ describe('saving', () => {
     expect(loadGame()).toBeNull();
   });
 
+  it('carries a farm saved before seasons on, with a fair week and a fresh year', () => {
+    const g = farm();
+    g.money = 77;
+    saveGame(g);
+    const old = stored();
+    for (const key of ['weather', 'year', 'fair']) Reflect.deleteProperty(old.game, key);
+    localStorage.setItem('yield.save', JSON.stringify({ ...old, version: 2 }));
+    const back = loadGame()!;
+    expect(back.money).toBe(77);
+    expect(back.weather).toBe('fair');
+    expect(back.year).toEqual({ earned: 0, ordersFilled: 0, harvested: 0, kinds: [], best: null });
+    expect(back.fair).toBeNull();
+  });
+
   it('carries on without storage', () => {
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('blocked'); });
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('blocked'); });

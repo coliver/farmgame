@@ -105,7 +105,7 @@ describe('the last action of the day lands before nightfall', () => {
 
   it('a watered regrowing crop grows the night it is harvested', () => {
     const g = dusk();
-    const p = planted(g, 'bean');
+    const p = planted(g, 'strawberry');
     p.crop!.ripe = true; p.watered = true;
     interact(g);
     expect(p.crop!.age).toBe(1);
@@ -557,16 +557,25 @@ describe('the seed hand', () => {
 });
 
 describe('night and week end', () => {
-  it('a season turn with one crop says "crop", with none says nothing', () => {
+  it('a season turn names the season, and counts the crops that fall asleep', () => {
     const g = farm();
     planted(g, 'kale');
     g.week = TUNING.weeksPerSeason; g.phase = 'shop';
     leaveShop(g);
-    expect(lastText(g)).toBe('The season turns. 1 crop withered.');
-    const before = g.log.length;
+    expect(g.log.map(l => l.text)).toContain('Summer arrives. 1 crop sleeps until its season comes round.');
+    planted(g, 'carrot', 'none', fx + 1);
     g.week = TUNING.weeksPerSeason; g.phase = 'shop';
     leaveShop(g);
-    expect(g.log).toHaveLength(before);
+    // Fall: the carrot is in season again, the kale still sleeps
+    expect(g.log.map(l => l.text)).toContain('Fall arrives. 1 crop sleeps until its season comes round.');
+    planted(g, 'parsnip', 'none', fx + 2);
+    g.week = TUNING.weeksPerSeason; g.phase = 'shop';
+    leaveShop(g);
+    expect(g.log.map(l => l.text)).toContain('Winter arrives. 1 crop sleeps until its season comes round.');
+    g.plots.forEach(p => { p.crop = null; });
+    g.week = TUNING.weeksPerSeason; g.phase = 'shop';
+    leaveShop(g);
+    expect(g.log.map(l => l.text)).toContain('Spring arrives.');
   });
 });
 

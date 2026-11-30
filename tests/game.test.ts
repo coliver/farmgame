@@ -118,7 +118,7 @@ describe('weeks, orders and the cart', () => {
     expect(g.plots[(fy + 1) * W + fx + 3].watered).toBe(false);
   });
 
-  it('the season turns after its last week and crops wither', () => {
+  it('the season turns after its last week, and crops out of season sleep instead of withering', () => {
     const g = farm();
     plantAt(g, 'kale');
     g.week = TUNING.weeksPerSeason;
@@ -126,7 +126,7 @@ describe('weeks, orders and the cart', () => {
     leaveShop(g);
     expect(g.season).toBe(2);
     expect(g.week).toBe(1);
-    expect(plotAt(g, fx, fy)!.crop).toBeNull();
+    expect(plotAt(g, fx, fy)!.crop?.seed.crop).toBe('kale');
     expect(plotAt(g, fx, fy)!.tilled).toBe(true);
   });
 

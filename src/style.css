@@ -79,6 +79,10 @@ small { font-size: 0.85em; color: var(--ink-2); }
 #hud .board { min-width: 0; }
 .board .q-head { display: flex; justify-content: space-between; align-items: center; font-style: italic; font-size: 14px; color: var(--parch-3); }
 .board .earned { font-style: normal; color: var(--ochre); }
+/* The week's weather: one glyph by the week's name, its words in the hover card. */
+.board .wx { font-style: normal; font-size: 16px; margin-right: 2px; color: var(--ochre); cursor: default; }
+.board .wx-showers, .board .wx-snow { color: #b9c9e0; }
+.board .wx-fair { color: var(--parch-3); }
 .order-list { list-style: none; margin: 2px 0 0; padding: 0; }
 .order-list .order { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto auto; align-items: center; gap: 7px; font-size: 15px; line-height: 1.35; }
 .order-list .nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -347,6 +351,16 @@ button.deck b {
 /* In the hand the family is the coloured band alone; its name is in the hover card. */
 .card.mini .fam { display: none; }
 .card.mini .ed { top: 3px; right: 3px; font-size: 10px; }
+/* The seasons a crop grows in: four marks along the card, lit in its own colours. */
+.card .seasons { display: flex; justify-content: center; gap: 3px; margin-top: 3px; font-size: 11px; line-height: 1; }
+.card .seasons i { font-style: normal; color: rgba(43, 33, 24, 0.18); }
+.card .seasons i.on.s0 { color: #b0597a; }
+.card .seasons i.on.s1 { color: #b0801a; }
+.card .seasons i.on.s2 { color: #a3502a; }
+.card .seasons i.on.s3 { color: #4d6a96; }
+/* A seed out of season waits in the Pouch, faded. */
+.card.asleep { opacity: 0.55; filter: saturate(0.4); }
+.asleep-head { flex-basis: 100%; margin: 10px 0 0; font-style: italic; font-weight: normal; color: var(--ink-2); }
 
 .card.produce { width: 80px; min-height: 112px; }
 .card.produce .name { font-size: 14px; }
@@ -456,6 +470,33 @@ table.keys td { padding: 4px 6px; border-bottom: 1px dotted var(--ink-soft); }
 .shelf .card.charm { width: 120px; min-height: 160px; }
 .shop .card.charm { width: 112px; }
 .item.sold { opacity: 0.4; }
+/* A new season's gift of seeds, dealt in a row above the shelf. */
+.shop .bundle { margin: 4px 0 8px; padding: 8px 10px; border: 1px dashed var(--ink-soft); border-radius: 4px; background: rgba(125, 143, 90, 0.12); }
+.shop .bundle h4 { margin: 0 0 6px; font-style: italic; font-weight: normal; }
+
+/* The harvest fair: the year in rosettes, best in show, and a prize to choose. */
+.modal.fair { text-align: center; max-width: 720px; }
+.fair .ribbons { isolation: isolate; display: flex; justify-content: center; flex-wrap: wrap; gap: 14px; margin: 10px 0 14px; }
+.fair .ribbon {
+  position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  width: 112px; height: 112px; border-radius: 50%; border: 2px solid var(--ink);
+  background: radial-gradient(circle, var(--parch) 52%, var(--ochre) 53%, var(--ochre) 62%, var(--madder) 63%);
+  box-shadow: 0 3px 0 rgba(43,33,24,0.35);
+}
+.fair .ribbon::after {
+  content: ''; position: absolute; bottom: -18px; left: 50%; width: 34px; height: 26px; transform: translateX(-50%); z-index: -1;
+  background: linear-gradient(90deg, var(--madder) 0 48%, transparent 48% 52%, var(--madder) 52%);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 75% 75%, 50% 100%, 25% 75%, 0 100%);
+}
+.fair .ribbon b { font-size: 24px; font-weight: 600; color: var(--star-gold); line-height: 1; }
+.fair .ribbon b i { font-size: 14px; font-style: normal; color: var(--ink-2); }
+.fair .ribbon small { font-size: 12px; font-style: italic; max-width: 64px; line-height: 1.1; margin-top: 3px; }
+.fair .best { display: inline-flex; align-items: center; gap: 12px; margin: 14px 0 6px; text-align: left; }
+.fair .best .rosette { font-size: 34px; color: var(--madder); }
+.fair .best b { display: block; font-family: var(--display); font-weight: normal; font-size: 20px; }
+.fair .best small { font-style: italic; }
+.fair .cards.prize { justify-content: center; padding-top: 8px; }
+.fair .cards.prize .card.seed { width: 110px; min-height: 150px; }
 .modal.pack { text-align: center; }
 .modal.pack .cards { justify-content: center; padding-top: 10px; }
 .modal.pack .card.seed { width: 110px; min-height: 150px; }
