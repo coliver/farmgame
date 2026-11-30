@@ -380,14 +380,49 @@ function drawCompost(ctx: CanvasRenderingContext2D, px: number, py: number) {
   }
 }
 
+/** A stone well under a little shingled roof, with a windlass, rope and a bucket on the rim. */
 function drawWell(ctx: CanvasRenderingContext2D, px: number, py: number) {
-  ctx.fillStyle = '#b5a887'; ctx.beginPath(); ctx.ellipse(px + 20, py + 28, 15, 9, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = C.ink; ctx.lineWidth = 2; ctx.stroke();
-  ctx.fillStyle = C.pond; ctx.beginPath(); ctx.ellipse(px + 20, py + 27, 9, 5, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.lineWidth = 2; line(ctx, px + 7, py + 26, px + 7, py + 6); line(ctx, px + 33, py + 26, px + 33, py + 6);
-  ctx.fillStyle = C.madder;
-  ctx.beginPath(); ctx.moveTo(px + 2, py + 9); ctx.lineTo(px + 20, py); ctx.lineTo(px + 38, py + 9); ctx.closePath();
-  ctx.fill(); ctx.stroke();
+  const cx = px + 20, rim = py + 22, bot = py + 36;
+  ctx.fillStyle = 'rgba(52,40,28,0.2)';
+  ctx.beginPath(); ctx.ellipse(cx + 4, bot + 1, 17, 4.5, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = C.ink;
+  // the stone drum: front face with courses of staggered stones
+  ctx.fillStyle = '#b5ab98'; ctx.lineWidth = 1.8;
+  ctx.beginPath(); ctx.moveTo(cx - 14, rim); ctx.lineTo(cx - 14, bot - 3);
+  ctx.ellipse(cx, bot - 3, 14, 4, 0, Math.PI, 0, true); ctx.lineTo(cx + 14, rim); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.save(); ctx.clip();
+  ctx.strokeStyle = 'rgba(43,33,24,0.5)'; ctx.lineWidth = 0.8;
+  for (let r = 0; r < 3; r++) {
+    const y = rim + 4 + r * 4.5;
+    ctx.beginPath(); ctx.ellipse(cx, y, 14, 4, 0, 0, Math.PI); ctx.stroke();
+    for (let k = 0; k < 4; k++) { const x = cx - 11 + k * 7 + (r % 2) * 3.5; line(ctx, x, y + 3, x, y + 7); }
+  }
+  ctx.fillStyle = 'rgba(30,24,14,0.2)'; ctx.fillRect(cx + 6, rim, 10, 20);
+  ctx.restore();
+  // rim and dark water
+  ctx.fillStyle = '#c9bea6'; ctx.lineWidth = 1.8;
+  ctx.beginPath(); ctx.ellipse(cx, rim, 14, 5, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#2c3a52'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.ellipse(cx, rim, 10, 3.2, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  // posts, windlass and crank
+  ctx.fillStyle = '#6b4a2e';
+  for (const x of [cx - 15, cx + 12]) { ctx.fillRect(x, py - 2, 3, rim - py + 3); ctx.strokeRect(x, py - 2, 3, rim - py + 3); }
+  ctx.fillStyle = '#8a6a46'; ctx.fillRect(cx - 12, py + 5, 24, 4); ctx.strokeRect(cx - 12, py + 5, 24, 4);
+  ctx.lineWidth = 1.4; line(ctx, cx + 15, py + 7, cx + 19, py + 7); line(ctx, cx + 19, py + 7, cx + 19, py + 12);
+  // rope down to a bucket hanging just above the water
+  ctx.strokeStyle = '#8a7350'; ctx.lineWidth = 1.2; line(ctx, cx - 2, py + 9, cx - 2, rim - 5);
+  ctx.strokeStyle = C.ink; ctx.fillStyle = '#9a7246'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(cx - 6, rim - 6); ctx.lineTo(cx + 2, rim - 6); ctx.lineTo(cx + 1, rim - 1); ctx.lineTo(cx - 5, rim - 1); ctx.closePath(); ctx.fill(); ctx.stroke();
+  line(ctx, cx - 6, rim - 4, cx + 2, rim - 4);
+  // a little gable roof of shingles
+  ctx.fillStyle = C.madder; ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.moveTo(cx - 20, py + 2); ctx.lineTo(cx, py - 12); ctx.lineTo(cx + 20, py + 2); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.save(); ctx.clip();
+  ctx.strokeStyle = 'rgba(43,33,24,0.5)'; ctx.lineWidth = 0.8;
+  for (const y of [-7, -3, 1]) line(ctx, cx - 20, py + y, cx + 20, py + y);
+  ctx.fillStyle = 'rgba(30,24,14,0.22)';
+  ctx.beginPath(); ctx.moveTo(cx, py - 12); ctx.lineTo(cx + 20, py + 2); ctx.lineTo(cx, py + 2); ctx.closePath(); ctx.fill();
+  ctx.restore();
 }
 
 // ---------------------------------------------------------------- dynamic layer
