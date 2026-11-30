@@ -11,29 +11,33 @@ export interface Voice {
   at: number;        // start delay, seconds
   dur: number;
   gain: number;
+  q?: number;        // noise only: band-pass sharpness (default 1)
 }
 
 const tone = (wave: OscillatorType, freq: number, dur: number, gain: number, at = 0, to?: number): Voice =>
   ({ wave, freq, to, at, dur, gain });
-const noise = (freq: number, dur: number, gain: number, at = 0, to?: number): Voice =>
-  ({ wave: 'noise', freq, to, at, dur, gain });
+const noise = (freq: number, dur: number, gain: number, at = 0, to?: number, q?: number): Voice =>
+  ({ wave: 'noise', freq, to, at, dur, gain, q });
+/** Little bubbles rising through water: quick upward sine blips. */
+const bubbles = (n: number, at: number, span: number, gain: number) =>
+  Array.from({ length: n }, (_, i) => tone('sine', 520 + ((i * 337) % 400), 0.045, gain, at + (span * ((i * 0.618) % 1)), 1300 + ((i * 211) % 500)));
 const run = (freqs: number[], gap: number, dur: number, gain: number, at = 0, wave: OscillatorType = 'triangle') =>
   freqs.map((f, i) => tone(wave, f, dur, gain, at + i * gap));
 
 export const SOUNDS: Record<Sound, Voice[]> = {
   // farm
-  step: [noise(380, 0.06, 0.5)],
-  till: [noise(600, 0.14, 0.6, 0, 200), tone('sine', 110, 0.12, 0.3, 0, 60)],
+  step: [noise(420, 0.05, 0.4, 0, 260, 0.8), tone('sine', 95, 0.05, 0.18, 0, 70)],
+  till: [noise(700, 0.05, 0.35, 0, 400, 2), noise(500, 0.16, 0.6, 0.03, 180), tone('sine', 120, 0.12, 0.35, 0.02, 55)],
   untill: [noise(250, 0.18, 0.55, 0, 700), tone('sine', 70, 0.14, 0.25, 0, 120)],
-  plant: [tone('sine', 330, 0.1, 0.3, 0, 220), noise(900, 0.05, 0.15)],
-  water: [noise(1800, 0.28, 0.3, 0, 700), tone('sine', 900, 0.07, 0.12, 0.05, 500), tone('sine', 1100, 0.07, 0.1, 0.14, 650)],
-  refill: [tone('sine', 300, 0.35, 0.2, 0, 700), noise(600, 0.35, 0.25, 0, 1400)],
-  harvest: [noise(1400, 0.05, 0.25), ...run([523, 784], 0.06, 0.14, 0.28)],
+  plant: [noise(700, 0.06, 0.25, 0, 300), tone('sine', 300, 0.09, 0.3, 0.04, 180), tone('triangle', 880, 0.05, 0.06, 0.09)],
+  water: [noise(1400, 0.4, 0.4, 0.04, 900, 0.7), ...bubbles(6, 0.08, 0.32, 0.11)],
+  refill: [tone('sine', 260, 0.4, 0.16, 0, 760), noise(500, 0.4, 0.22, 0, 1500, 1.5), ...bubbles(4, 0.15, 0.25, 0.05)],
+  harvest: [noise(900, 0.04, 0.3, 0, 300), tone('sine', 280, 0.06, 0.3, 0, 720), ...run([659, 988], 0.06, 0.22, 0.2, 0.05), tone('sine', 1976, 0.25, 0.05, 0.11)],
   fertilise: [noise(300, 0.2, 0.4, 0, 900), tone('triangle', 220, 0.2, 0.18, 0, 330)],
   place: [tone('square', 160, 0.1, 0.18, 0, 90), noise(1200, 0.04, 0.3)],
   compost: [noise(250, 0.25, 0.55, 0, 120), tone('sine', 90, 0.2, 0.3, 0, 60)],
   forecast: run([659, 880, 1175, 1319], 0.05, 0.2, 0.15, 0, 'sine'),
-  rain: [noise(2500, 0.8, 0.3, 0, 1500), tone('sine', 1300, 0.06, 0.08, 0.15, 800), tone('sine', 1000, 0.06, 0.08, 0.4, 600)],
+  rain: [noise(3000, 1.8, 0.45, 0, 1800, 0.5), noise(700, 1.6, 0.18, 0.1, 500, 0.6), ...[0.2, 0.45, 0.6, 0.9, 1.1, 1.35].map((at, i) => tone('sine', 1500 - i * 90, 0.04, 0.06, at, 700))],
   // interface
   select: [tone('triangle', 660, 0.05, 0.18)],
   deselect: [tone('triangle', 440, 0.05, 0.15)],
@@ -41,13 +45,13 @@ export const SOUNDS: Record<Sound, Voice[]> = {
   close: run([523, 392], 0.05, 0.08, 0.14),
   deny: [tone('square', 170, 0.09, 0.14), tone('square', 130, 0.14, 0.14, 0.09)],
   // days and weeks
-  newDay: run([392, 523, 659, 784], 0.1, 0.35, 0.18, 0.15),
-  crows: [tone('sawtooth', 700, 0.16, 0.12, 0.7, 420), tone('sawtooth', 660, 0.2, 0.12, 0.92, 380)],
+  newDay: [...run([392, 523, 659, 784], 0.1, 0.5, 0.14, 0.15, 'sine'), tone('triangle', 1568, 0.6, 0.04, 0.5)],
+  crows: [0.7, 0.95, 1.4].flatMap((at, i) => [noise(1300 - i * 80, 0.18, 0.9, at, 700, 4), tone('sawtooth', 560 - i * 30, 0.18, 0.1, at, 380)]),
   cart: run([523, 659, 523, 784], 0.12, 0.25, 0.18),
   victory: run([392, 523, 659, 784, 659, 1047], 0.15, 0.5, 0.22),
   gameOver: run([392, 330, 262, 196], 0.22, 0.5, 0.25, 0, 'sine'),
   // the cart
-  coin: [tone('square', 988, 0.07, 0.1), tone('square', 1319, 0.18, 0.1, 0.07)],
+  coin: [tone('square', 988, 0.07, 0.12), tone('square', 1319, 0.22, 0.12, 0.07), tone('sine', 2637, 0.2, 0.05, 0.07)],
   pack: [noise(3000, 0.15, 0.35, 0, 800), ...run([587, 784, 988], 0.06, 0.2, 0.16, 0.1)],
   choose: run([523, 784, 1047], 0.06, 0.22, 0.2),
   reroll: [0, 0.07, 0.14].map(at => noise(2200, 0.05, 0.35, at, 1200)),
@@ -104,8 +108,10 @@ export function schedule(ctx: BaseAudioContext, out: AudioNode, v: Voice, t0: nu
   if (v.wave === 'noise') {
     const src = ctx.createBufferSource();
     src.buffer = noiseBuffer(ctx);
+    src.loop = true; // long noise voices outlast the one-second buffer
     const band = ctx.createBiquadFilter();
     band.type = 'bandpass';
+    if (v.q) band.Q.value = v.q;
     src.connect(band);
     band.connect(env);
     source = src; freq = band.frequency;
@@ -126,13 +132,44 @@ export function schedule(ctx: BaseAudioContext, out: AudioNode, v: Voice, t0: nu
  * browsers require. Does nothing when muted or where Web Audio is unavailable.
  */
 export function play(sound: Sound, pitch = 1) {
-  if (muted || typeof AudioContext === 'undefined') return;
+  const ctx = context();
+  if (!ctx) return;
+  // Repeated handwork never sounds exactly the same twice.
+  if (VARY.has(sound)) pitch *= 1 + (Math.random() - 0.5) * 0.09;
+  for (const v of SOUNDS[sound]) schedule(ctx, master!, v, ctx.currentTime, pitch);
+}
+
+const VARY: ReadonlySet<Sound> = new Set(['step', 'till', 'untill', 'plant', 'water', 'harvest', 'compost', 'fertilise', 'place', 'refill']);
+
+/** A small room: a decaying noise impulse, so the synth sits somewhere rather than in a void. */
+function room(ctx: AudioContext) {
+  const len = Math.floor(ctx.sampleRate * 1.1);
+  const ir = ctx.createBuffer(2, len, ctx.sampleRate);
+  for (let ch = 0; ch < 2; ch++) {
+    const d = ir.getChannelData(ch);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 3;
+  }
+  const verb = ctx.createConvolver();
+  verb.buffer = ir;
+  return verb;
+}
+
+/** The shared context, made on first use: master → soft low-pass → glue compressor, with a reverb send. */
+function context(): AudioContext | null {
+  if (muted || typeof AudioContext === 'undefined') return null;
   if (!ac) {
     ac = new AudioContext();
     master = ac.createGain();
     master.gain.value = VOLUME;
-    master.connect(ac.destination);
+    const tone = ac.createBiquadFilter();
+    tone.type = 'lowpass'; tone.frequency.value = 7000;
+    const glue = ac.createDynamicsCompressor();
+    glue.threshold.value = -16; glue.ratio.value = 3;
+    const wet = ac.createGain();
+    wet.gain.value = 0.16;
+    master.connect(tone); tone.connect(glue); glue.connect(ac.destination);
+    tone.connect(wet); wet.connect(room(ac)).connect(glue);
   }
   if (ac.state === 'suspended') void ac.resume();
-  for (const v of SOUNDS[sound]) schedule(ac, master!, v, ac.currentTime, pitch);
+  return ac;
 }

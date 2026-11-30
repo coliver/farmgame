@@ -11,7 +11,7 @@ function fakeAudio() {
     linearRampToValueAtTime: () => {},
     exponentialRampToValueAtTime: () => {},
   });
-  const node = () => ({ connect: () => {} });
+  const node = () => ({ connect: (n: unknown) => n });
   const source = () => ({ ...node(), start: (t: number) => log.starts.push(t), stop: () => {} });
   class Ctx {
     state = 'suspended';
@@ -23,7 +23,9 @@ function fakeAudio() {
     createGain() { const g = { ...node(), gain: param() }; log.gains.push(g.gain); return g; }
     createOscillator() { return { ...source(), type: 'sine', frequency: param(v => log.freqs.push(v)) }; }
     createBufferSource() { return { ...source(), buffer: null }; }
-    createBiquadFilter() { return { ...node(), type: '', frequency: param(v => log.freqs.push(v)) }; }
+    createBiquadFilter() { return { ...node(), type: '', Q: param(), frequency: param(v => log.freqs.push(v)) }; }
+    createDynamicsCompressor() { return { ...node(), threshold: param(), ratio: param() }; }
+    createConvolver() { return { ...node(), buffer: null }; }
     createBuffer(_: number, length: number, sampleRate: number) {
       const data = new Float32Array(length);
       return { sampleRate, getChannelData: () => data };
