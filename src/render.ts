@@ -105,6 +105,25 @@ function buildBackground(scale: number, season: number): HTMLCanvasElement {
     }
   }
 
+  // the lane: worn wheel ruts, and grass nibbling at its edges so it reads as trodden, not ruled
+  const ly0 = 4 * TILE, ly1 = 5 * TILE;
+  ctx.strokeStyle = 'rgba(140,110,70,0.3)'; ctx.lineWidth = 2;
+  for (const ry of [ly0 + 14, ly0 + 27]) {
+    ctx.beginPath(); ctx.moveTo(TILE, ry);
+    for (let x = TILE; x <= (W - 1) * TILE; x += 20) ctx.lineTo(x, ry + (hash(x, ry, 70) - 0.5) * 2);
+    ctx.stroke();
+  }
+  ctx.fillStyle = pal.grass; ctx.strokeStyle = pal.ink; ctx.lineWidth = 1;
+  for (const [edge, dir] of [[ly0, 1], [ly1, -1]] as const) {
+    ctx.beginPath(); ctx.moveTo(TILE, edge);
+    for (let x = TILE; x <= (W - 1) * TILE; x += 8) ctx.lineTo(x, edge + dir * (1 + hash(x, edge, 71) * 4));
+    ctx.lineTo((W - 1) * TILE, edge); ctx.closePath(); ctx.fill();
+    for (let x = TILE + 6; x < (W - 1) * TILE; x += 11 + hash(x, edge, 72) * 14) {
+      const gy = edge + dir * 3;
+      line(ctx, x, gy, x - 2, gy - dir * 4); line(ctx, x, gy, x + 2, gy - dir * 5);
+    }
+  }
+
   // field border: double ink rule like an almanac plate
   const fx = FIELD.x0 * TILE, fy = FIELD.y0 * TILE;
   const fw = (FIELD.x1 - FIELD.x0 + 1) * TILE, fh = (FIELD.y1 - FIELD.y0 + 1) * TILE;
