@@ -66,6 +66,8 @@ export const SOUNDS: Record<Sound, Voice[]> = {
   clear: [0, 0.12, 0.24].map(at => noise(1800, 0.14, 0.4, at, 500)).concat(run([392, 523, 659, 784], 0.09, 0.3, 0.15, 0.35)),
   // a work built: three mallet blows, then a warm chord
   build: [0, 0.14, 0.28].flatMap(at => [tone('square', 180, 0.07, 0.16, at, 90), noise(1000, 0.04, 0.3, at)]).concat(run([392, 494, 587, 784], 0.07, 0.7, 0.13, 0.45, 'sine')),
+  // a feast laid: the fair's drum again, a rising reel, and sparks
+  feast: [tone('sine', 98, 0.25, 0.3, 0, 60), ...run([523, 659, 784, 659, 880, 1047, 1319], 0.1, 0.35, 0.15, 0.1), ...[0.85, 1.05, 1.2].map(at => noise(3500, 0.35, 0.2, at, 900))],
   // the Almanac: a rubber stamp comes down, a beat after whatever earned it; a keepsake chimes after
   stamp: [tone('sine', 150, 0.12, 0.45, 0.3, 60), noise(800, 0.05, 0.4, 0.3, 300), tone('sine', 1568, 0.35, 0.07, 0.4)],
   keepsake: run([523, 659, 784, 1047, 1319], 0.09, 0.4, 0.15, 0.55, 'sine'),

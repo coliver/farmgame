@@ -194,6 +194,18 @@ export const WORKS: Record<WorkId, WorkDef> = {
 /** The Cart's shelf order. */
 export const WORK_ORDER: WorkId[] = ['pond', 'house', 'lane', 'woods'];
 
+// ---------------------------------------------------------------- the harvest feast
+
+/** At each fair you may host one feast. It earns nothing, and leaves a pennant on the farmhouse. */
+export type FeastId = 'supper' | 'feast' | 'grand';
+export interface FeastDef { id: FeastId; name: string; text: string; cost: number; color: string }
+export const FEASTS: Record<FeastId, FeastDef> = {
+  supper: { id: 'supper', name: 'Supper',      cost: 1000,  color: '#c08a2e', text: 'Lanterns are strung out from the farmhouse' },
+  feast:  { id: 'feast',  name: 'Feast',       cost: 4000,  color: '#34466b', text: 'Lanterns and bunting' },
+  grand:  { id: 'grand',  name: 'Grand feast', cost: 10000, color: '#9c3b2a', text: 'Lanterns and bunting, with fireworks at dusk' },
+};
+export const FEAST_ORDER: FeastId[] = ['supper', 'feast', 'grand'];
+
 // ---------------------------------------------------------------- weather
 
 /** Each week has a weather. None of it hurts: it only changes how the week goes. */

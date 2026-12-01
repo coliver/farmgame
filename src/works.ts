@@ -1,7 +1,7 @@
 // The works bought at the Cart, drawn in map coordinates over the static plate. Everything is a
 // pure function of time. Seasons: 0 Spring, 1 Summer, 2 Fall, 3 Winter.
 import { wind } from './ambient';
-import type { WorkId } from './data';
+import { FEASTS, type FeastId, type WorkId } from './data';
 
 const INK = '#2b2118';
 const SNOW = '#fbf6ea';
@@ -344,6 +344,70 @@ function drawSwing(ctx: Ctx, s: WorkScene) {
   shape(ctx, '#9a7246', [[-10, 37], [10, 37], [9, 41], [-9, 41]]);
 }
 
+// ---------------------------------------------------------------- the feast
+
+/** A small pennant under the eave for every feast hosted, the newest dozen. */
+export function drawPennants(ctx: Ctx, feasts: readonly { size: FeastId }[], t: number, calm: boolean) {
+  feasts.slice(-12).forEach(({ size }, i) => {
+    const x = 54 + i * 11, flap = calm ? 0 : wind(x, t) * 2;
+    stroke(ctx, INK, 0.8, x - 1, 103, x + 10, 103);
+    ctx.strokeStyle = INK; ctx.lineWidth = 0.8;
+    shape(ctx, FEASTS[size].color, [[x, 103], [x + 8, 103], [x + 4 + flap, 113]]);
+  });
+}
+
+/** A sagging cord from one point to the next, calling `hang` at spots along it. */
+function swag(ctx: Ctx, pts: number[][], each: number, hang: (x: number, y: number, k: number) => void) {
+  let k = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const [x1, y1] = pts[i - 1], [x2, y2] = pts[i], mx = (x1 + x2) / 2, my = (y1 + y2) / 2 + 14;
+    ctx.strokeStyle = INK; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.quadraticCurveTo(mx, my, x2, y2); ctx.stroke();
+    for (let n = 1; n <= each; n++, k++) {
+      const u = n / (each + 1);
+      hang((1 - u) * (1 - u) * x1 + 2 * u * (1 - u) * mx + u * u * x2, (1 - u) * (1 - u) * y1 + 2 * u * (1 - u) * my + u * u * y2, k);
+    }
+  }
+}
+const LANTERN_CORD = [[200, 100], [300, 94], [396, 102], [470, 92]];
+const PAPER = ['#d9532a', '#e8c33f', '#c3302c', '#f1c84b'];
+function lanterns(ctx: Ctx, s: WorkScene, lit: number) {
+  swag(ctx, LANTERN_CORD, 4, (x, y, k) => {
+    const sway = s.calm ? 0 : wind(x, s.t) * 2;
+    if (lit) {
+      const g = ctx.createRadialGradient(x + sway, y + 7, 1, x + sway, y + 7, 20);
+      g.addColorStop(0, `rgba(255,200,100,${0.5 * lit})`); g.addColorStop(1, 'rgba(255,200,100,0)');
+      ctx.fillStyle = g; ctx.fillRect(x - 22, y - 15, 44, 44);
+    }
+    ctx.strokeStyle = INK; ctx.lineWidth = 0.9;
+    oval(ctx, x + sway, y + 7, 4.2, 5.4, lit ? '#ffd36b' : PAPER[k % 4]);
+    stroke(ctx, INK, 2, x + sway - 2, y + 1.8, x + sway + 2, y + 1.8);
+  });
+}
+/** What stands on the farm while it is decked: posts and paper lanterns, and bunting for the larger. */
+export function drawFestival(ctx: Ctx, size: FeastId, s: WorkScene) {
+  for (const [x, y] of LANTERN_CORD.slice(1)) stroke(ctx, '#6b4a2e', 2.6, x, y - (size === 'supper' ? 0 : 26), x, y + 34);
+  lanterns(ctx, s, 0);
+  if (size === 'supper') return;
+  swag(ctx, LANTERN_CORD.map(([x, y]) => [x, y - 26]), 7, (x, y, k) => {
+    ctx.strokeStyle = INK; ctx.lineWidth = 0.8;
+    shape(ctx, ['#9c3b2a', '#c08a2e', '#34466b', '#7d8f5a', '#efe3c8'][k % 5], [[x - 4, y], [x + 4, y], [x + (s.calm ? 0 : wind(x, s.t) * 2.5), y + 9]]);
+  });
+}
+function fireworks(ctx: Ctx, t: number, calm: boolean) {
+  for (let i = 0; i < (calm ? 1 : 4); i++) {
+    const cycle = calm ? 0 : Math.floor(t / 1900 + i * 0.27), u = calm ? 0.55 : (t / 1900 + i * 0.27) % 1;
+    const x = 250 + ((cycle * 173 + i * 211) % 420), y = 60 + ((cycle * 97 + i * 59) % 150);
+    ctx.fillStyle = ['#ffd36b', '#ff8a6a', '#bcd4ff', '#d9a8ee'][(cycle + i) % 4];
+    ctx.globalAlpha = Math.min(1, (1 - u) * 1.6);
+    for (let k = 0; k < 18; k++) {
+      const a = (k / 18) * Math.PI * 2, r = (k % 2 ? 46 : 30) * Math.sqrt(u);
+      ctx.beginPath(); ctx.arc(x + Math.cos(a) * r, y + Math.sin(a) * r + u * u * 16, 2.1 * (1 - u * 0.5), 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+}
+
 // ---------------------------------------------------------------- all of them
 
 type Part = ((ctx: Ctx, s: WorkScene) => void) | null;
@@ -378,9 +442,13 @@ export const drawWorkStill = (ctx: Ctx, works: Built, season: number) => paint(c
 /** The moving parts, over the water and under whatever stands on the farm. */
 export const drawWorks = (ctx: Ctx, works: Built, s: WorkScene) => paint(ctx, works, 'live', s);
 /** Light that shows through the dusk. `day` runs from 0 at dawn to 1 at nightfall. */
-export function drawWorkLights(ctx: Ctx, works: Built, day: number, t: number, calm: boolean) {
+export function drawWorkLights(ctx: Ctx, works: Built, day: number, t: number, calm: boolean, feast: FeastId | null = null) {
   const dusk = Math.min(1, (day - 0.68) / 0.3);
-  if ((works.lane ?? 0) >= 3 && dusk > 0) lampGlow(ctx, dusk, t, calm);
+  if (dusk <= 0) return;
+  if ((works.lane ?? 0) >= 3) lampGlow(ctx, dusk, t, calm);
+  if (!feast) return;
+  ctx.save(); lanterns(ctx, { season: 0, t, calm }, dusk); ctx.restore();
+  if (feast === 'grand') fireworks(ctx, t, calm);
 }
 /** The lane's ends, where a gate stands in place of a tree. */
 export const gateAt = (works: Built, x: number, y: number) => (works.lane ?? 0) >= 2 && y === 4 && (x === 0 || x === 19);

@@ -77,3 +77,44 @@ describe('Works at the Cart', () => {
     expect(game().money).toBe(20_000);
   });
 });
+
+describe('the feast at the fair', () => {
+  beforeEach(() => {
+    stray('newRun');
+    Object.assign(game(), {
+      phase: 'fair', money: 5000, feasts: [], pack: null,
+      fair: { year: 1, earned: 1, ordersFilled: 0, harvested: 1, kinds: [], best: null },
+    });
+    stray('nothing');
+  });
+  const cards = () => [...document.querySelectorAll<HTMLElement>('.feast-card')];
+
+  it('is hosted with a click, and then says so', () => {
+    expect(cards()).toHaveLength(3);
+    cards()[2].click();
+    expect($('.flash').textContent).toBe('Not enough money.');
+    cards()[1].click();
+    expect(game().feasts).toEqual([{ year: 1, size: 'feast' }]);
+    expect(cards()).toHaveLength(0);
+    expect($('.modal.fair').textContent).toContain('The feast is laid');
+    key('KeyQ'); key('KeyQ');
+    expect(game().money).toBe(1000);
+  });
+
+  it('asks for a key twice', () => {
+    key('KeyQ');
+    expect(cards()[0].textContent).toContain('Q again');
+    key('KeyK');
+    expect(cards()[0].textContent).not.toContain('again');
+    key('KeyQ', { ctrlKey: true }); key('ShiftLeft');
+    expect(game().feasts).toEqual([]);
+    key('KeyE'); key('KeyE'); // too dear
+    expect(game().feasts).toEqual([]);
+    key('KeyQ'); key('KeyQ', { repeat: true });
+    expect(game().feasts).toEqual([]);
+    key('KeyQ');
+    expect(game().feasts).toEqual([{ year: 1, size: 'supper' }]);
+    key('Enter');
+    expect(game().phase).toBe('shop');
+  });
+});
