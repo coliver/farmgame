@@ -31,12 +31,12 @@ describe('saving', () => {
     expect(back.rngState).toBe(g.rngState);
   });
 
-  it('keeps each seed in hand, pile and ground tied to its Pouch entry', () => {
+  it('keeps each seed in the hand tied to its Pouch entry, and a sown one out of it', () => {
     const back = reload(farm());
     const owned = (uid: number) => back.pouch.find(s => s.uid === uid);
     for (const s of back.hand) expect(s).toBe(owned(s.uid));
     const planted = plotAt(back, FIELD.x0, FIELD.y0)!.crop!.seed;
-    expect(planted).toBe(owned(planted.uid));
+    expect(owned(planted.uid)).toBeUndefined();
     back.forecasts = ['lightning'];
     useForecast(back, 0);
     expect(owned(back.hand[back.selected].uid)!.edition).toBe('gold');

@@ -2,7 +2,7 @@
 import {
   CROPS, FEASTS, FEAST_ORDER, FIXTURES, FORECASTS, HEIRLOOMS, HOMESTEAD, LAND, LAND_ORDER, SEASON_NAMES, SHED_ORDER, STARTING_POUCH, TUNING, WEATHER, WEATHER_ODDS, WORKS,
   WORK_ORDER,
-  inSeason, seasonCrops,
+  inSeason, packetPrice, seasonCrops,
   type CropId, type Edition, type FeastId, type FixtureId, type ForecastId, type HeirloomId, type KeepsakeId, type LandId, type Quality, type SeasonIdx,
   type WeatherId, type WorkId,
 } from './data';
@@ -321,12 +321,13 @@ function morning(g: Game) {
   g.player = { ...SPAWN, facing: 'down' };
   if (wetWeather(g)) for (const p of g.plots) if (p.tilled) p.watered = true;
   refreshHand(g);
+  lendSeeds(g);
 }
 
 /**
  * Lay out the seeds to pick from: one of each crop and edition in the Pouch that grows this season,
- * in the Almanac's order. Planting spends none of them, so a crop can be sown as often as there is
- * daylight. The pick stays on the same seed where it can.
+ * in the Almanac's order. Each planting spends one, so a kind drops out when its last is sown. The
+ * pick stays on the same kind where it can.
  */
 export function refreshHand(g: Game) {
   const kept = g.hand[g.selected];
@@ -406,9 +407,11 @@ export function interact(g: Game) {
   }
   if (!plot.crop) {
     const seed = g.hand[g.selected];
-    if (!seed) { deny(g, 'No seed selected. Nothing in your Pouch grows this season.'); return; }
+    if (!seed) { deny(g, 'No seed to plant. Buy a packet at the bin, or save a seed from produce at the compost heap.'); return; }
     spend(g, TUNING.plantCost, () => {
       plot.crop = { seed, age: 0, target: CROPS[seed.crop].days, ripe: false };
+      g.pouch = g.pouch.filter(x => x !== seed);
+      refreshHand(g);
       cue(g, 'plant');
     });
     return;
@@ -731,13 +734,11 @@ export function compostSeed(g: Game, i: number) {
   if (g.compostLeft <= 0) { deny(g, 'No compost charges left this week.'); return; }
   const s = g.hand[i];
   if (!s) return;
-  const spare = g.pouch.find(x => x !== s && x.crop === s.crop && x.edition === s.edition);
-  if (!spare) { deny(g, `That is your only ${CROPS[s.crop].name} seed of its kind. Only spares can be composted.`, 'info'); return; }
-  g.pouch = g.pouch.filter(x => x !== spare);
+  g.pouch = g.pouch.filter(x => x !== s);
   g.compostLeft--; g.fertiliser++;
   cue(g, 'compost');
   refreshHand(g);
-  say(g, `Composted a spare ${CROPS[s.crop].name} seed. +1 fertiliser.`, 'good');
+  say(g, `Composted a ${CROPS[s.crop].name} seed. +1 fertiliser.`, 'good');
 }
 
 export function compostProduce(g: Game, uid: number) {
@@ -749,6 +750,44 @@ export function compostProduce(g: Game, uid: number) {
   g.compostLeft--; g.fertiliser++;
   cue(g, 'compost');
   say(g, `Composted ${CROPS[p.crop].name}. +1 fertiliser.`, 'good');
+}
+
+/** Buy a packet from the bin's shelf: only seeds that grow this season, and no daylight spent. */
+export function buySeeds(g: Game, crop: CropId): boolean {
+  if (!CROPS[crop] || !inSeason(crop, seasonIdx(g))) { deny(g, 'That does not grow this season.', 'info'); return false; }
+  const cost = packetPrice(crop);
+  if (g.money < cost) { deny(g, `A packet of ${CROPS[crop].name} seed costs $${cost}.`, 'info'); return false; }
+  g.money -= cost;
+  for (let i = 0; i < TUNING.packet; i++) g.pouch.push(newSeed(g, crop, 'none'));
+  refreshHand(g);
+  cue(g, 'coin');
+  say(g, `A packet of ${CROPS[crop].name} seed: ${TUNING.packet} seeds for $${cost}.`, 'good');
+  return true;
+}
+
+/** At the compost heap, one produce goes back to being one seed. It uses no charge, but it is a poor price for the crop. */
+export function saveSeed(g: Game, uid: number) {
+  const i = g.basket.findIndex(p => p.uid === uid);
+  if (i < 0) return;
+  const [p] = g.basket.splice(i, 1);
+  g.shipSel = g.shipSel.filter(u => u !== uid);
+  g.pouch.push(newSeed(g, p.crop, 'none'));
+  refreshHand(g);
+  cue(g, 'harvest');
+  say(g, `Saved a ${CROPS[p.crop].name} seed from the harvest.`, 'good');
+}
+
+/**
+ * The cozy floor: with nothing to plant, nothing growing, nothing to sell and too little for the
+ * cheapest packet, a neighbour leaves a packet by the gate, so a farm can never run dry for good.
+ */
+function lendSeeds(g: Game) {
+  if (g.hand.length || g.basket.length || g.plots.some(p => p.crop && !isDormant(g, p.crop))) return;
+  const cheapest = seasonCrops(seasonIdx(g)).reduce((a, b) => (packetPrice(b) < packetPrice(a) ? b : a));
+  if (g.money >= packetPrice(cheapest)) return;
+  for (let i = 0; i < TUNING.packet; i++) g.pouch.push(newSeed(g, cheapest, 'none'));
+  refreshHand(g);
+  say(g, `A neighbour has left a packet of ${CROPS[cheapest].name} seed by the gate.`, 'good');
 }
 
 // ---------------------------------------------------------------- night

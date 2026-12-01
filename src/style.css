@@ -929,3 +929,10 @@ button.book-item.keepsake, button.book-item.keepsake:hover:not(:disabled) { widt
 @keyframes tumble {
   to { transform: translate(var(--sway), 105vh) rotate(var(--spin)); }
 }
+
+/* the bin's seed shelf: a crop, how many seeds are held, and a button for a packet */
+.shelf { list-style: none; margin: 0; padding: 0; }
+.shelf li { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto auto; align-items: center; gap: 8px; padding: 4px 0; border-bottom: 1px dotted var(--ink-soft); }
+.shelf .dot { width: 14px; height: 14px; border-radius: 50%; background: var(--c); border: 1px solid rgba(0, 0, 0, 0.5); }
+.shelf b { font-weight: 600; color: var(--ink-2); }
+.shelf button { padding: 1px 10px; min-width: 52px; }

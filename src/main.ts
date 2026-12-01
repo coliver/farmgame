@@ -2,8 +2,8 @@ import './fonts.css';
 import './style.css';
 import { ambience, play, toggleMusic, toggleMuted } from './audio';
 import {
-  buy, buyHomestead, buyWork, choosePack, choosePlacing, compostProduce, compostSeed, cyclePlacing, fertilise, fillOrder, fillable, hostFeast, interact,
-  leaveFair, leaveShop, move, newRun, nextStage, onPath, placeFixture, say, selectSeed, sellAll, sellSelected, skipPack,
+  buy, buyHomestead, buyWork, buySeeds, choosePack, choosePlacing, compostProduce, compostSeed, cyclePlacing, fertilise, fillOrder, fillable, hostFeast, interact,
+  leaveFair, leaveShop, move, newRun, nextStage, onPath, placeFixture, saveSeed, say, selectSeed, sellAll, sellSelected, skipPack,
   dayLength, facingTile, feastHosted, plotAt, seeAlmanac, sleep, toggleShip, untill, useForecast, walkable, type Dir, type Game,
 } from './game';
 import { PAGE_IDS, type PageId } from './almanac';
@@ -12,7 +12,7 @@ import { look, randomLook, replaceLook, setLook, type Part } from './farmer';
 import { loadGame, saveGame } from './save';
 import { devWanted } from './dev-flag';
 import { setSortMode, type SortMode } from './sort';
-import { CROPS, WORK_ORDER, type FixtureId } from './data';
+import { CROPS, WORK_ORDER, type CropId, type FixtureId } from './data';
 import {
   FEAST_KEYS, WORK_KEYS, armFrost, askSellAll, askWork, workAsked, frostArmed, initTips, openBook, pickEntry, renderAll, renderToasts, sellAllAsked, turnPage, turnTo,
 } from './ui';
@@ -388,6 +388,8 @@ document.addEventListener('click', e => {
     case 'sleep': after(() => sleep(g)); return;
     case 'compostSeed': compostSeed(g, i); break;
     case 'compostProduce': compostProduce(g, uid); break;
+    case 'saveSeed': saveSeed(g, uid); break;
+    case 'buySeeds': buySeeds(g, el.dataset.crop as CropId); break;
     case 'help': openPanel('help'); break;
     case 'pouch': openPanel('pouch'); break;
     case 'almanac': openAlmanac(); break;

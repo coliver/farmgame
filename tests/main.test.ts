@@ -2,6 +2,7 @@
 // Drives the real entry point through keyboard, mouse and animation frames.
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as audio from '../src/audio';
+import { TUNING, packetPrice } from '../src/data';
 import type { Game } from '../src/game';
 import type { View } from '../src/render';
 import type { Steer } from '../src/touch';
@@ -293,6 +294,20 @@ describe('main', () => {
     click('compostSeed', { i: '0' });
     click('compostProduce', { uid: '55' });
     expect(g.fertiliser).toBe(2);
+    g.basket = [{ uid: 56, crop: 'kale', quality: 0 }];
+    const pouch = g.pouch.length;
+    click('saveSeed', { uid: '56' });
+    expect(g.pouch).toHaveLength(pouch + 1);
+  });
+
+  it('buys a packet from the seed shelf', () => {
+    const g = game();
+    g.money = 50;
+    g.modal = 'ship';
+    const pouch = g.pouch.length;
+    click('buySeeds', { crop: 'carrot' });
+    expect(g.pouch).toHaveLength(pouch + TUNING.packet);
+    expect(g.money).toBe(50 - packetPrice('carrot'));
   });
 
   it('sells by clicking or Enter, and closes with Escape', () => {

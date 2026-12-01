@@ -33,7 +33,7 @@ Every push to `main` runs the tests, builds the game and publishes it to GitHub 
 
 ## How to play
 
-1. **Seeds come from your Pouch.** Every kind that grows this season is on offer in the tray, with how many of it the Pouch holds. Plant as often as there is daylight, since planting spends no seed. Walk to the field, till a plot, plant a seed and water it every day it is growing.
+1. **Seeds are stock.** The tray offers every kind in your Pouch that grows this season, with how many you hold, and planting uses one. Buy more by the packet from the seed shelf at the Shipping Bin (a packet is 5 seeds, for about half what they would fetch grown, and takes no daylight), or save a seed from produce at the compost heap. Walk to the field, till a plot, plant a seed and water it every day it is growing. If you ever have no seeds, nothing growing, nothing to sell and too little for a packet, a neighbour leaves one by the gate.
 2. **Daylight sets the pace.** Walking and farm actions move the clock. At sunset you head home to sleep; you can also sleep early at the farmhouse door. A tag at the tile you face says what `E` will do there and how many minutes it costs.
 3. **Sell anything.** Harvested produce goes into your Basket. At the Shipping Bin, pick any produce and sell it, or use **Sell all** to empty the Basket once you confirm. Each crop has a price; Silver sells for 1.5×, Gold 2×, Iridium 3×. Sort the cards by harvest order, crop, family, quality or price.
 4. **Fill orders.** Each week posts three orders, such as "3 Carrots", "4 Roots, Silver or better", "Three Sisters" or "4 different crops". Pick exactly what one asks for and fill it at the bin for about four times what the produce would sell for, and sometimes a new seed. Unfilled orders lapse quietly at the end of the week.
@@ -103,7 +103,7 @@ Touch screens (detected with the CSS `pointer: coarse` media query) get a landsc
 - **Drag anywhere on the left** to bring up a joystick ([nipplejs](https://github.com/yoannmoinet/nipplejs)). A small push turns you to face a tile; a full push walks.
 - **The big button on the right** does what `E` does, and names it ("Water Kale, 10 min").
 - **Fertilise, Place, Lift, Un-till and Pull up** buttons appear above it when there is something for them to do.
-- **Seed cards** in the top left: tap to select. The round button beside them opens the Pouch.
+- **Seed cards** along the bottom, with how many you hold: tap to select. The round button beside them opens the Pouch.
 - **☰ Satchel** opens a drawer with the Almanac at its head (tap anything in the book to read about it), then the heirlooms, Forecasts (tap to use), the shed (tap to choose what to place) and the basket, and buttons for the Pouch, help, sound, music, your farmer and a new farm. The week's orders stay in the top bar as colour swatches and their pay.
 
 On any panel, `Tab` moves between its buttons and cards, and `Enter` or `Space` presses the one in focus. On the farm, `Tab` cycles the seed hand instead.

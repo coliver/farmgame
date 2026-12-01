@@ -1,14 +1,14 @@
 // A simulated player, used to check prices and balance. It farms through the real rules in
 // src/game.ts, so its figures follow any change to them. It is greedy and simple: it buys as soon as
-// it can, never decorates, and always plants the seed that pays most a day. Read its results as
+// it can, never decorates, and buys the seed that pays most a day and plants it. Read its results as
 // comparisons between settings more than as predictions of what a person will do.
 import {
   H, W, basketSize, buy, buyHomestead, canSize, choosePack, compostSeed, dayLength, fertilise, fillOrder, fixtureAt,
-  buyWork, homestead, hostFeast, interact, nextStage, isDormant, leaveFair, leaveShop, move, newRun, placeFixture, plotAt,
+  buySeeds, buyWork, homestead, hostFeast, interact, nextStage, isDormant, leaveFair, leaveShop, move, newRun, placeFixture, plotAt,
   sellSelected, skipPack, sleep, untill, useForecast, walkable,
   type Dir, type Game, type Phase, type Seed,
 } from '../src/game';
-import { CROPS, FEASTS, FEAST_ORDER, WORK_ORDER, FIXTURES, HEIRLOOMS, LAND, TUNING, type CropId, type Family, type HeirloomId, type KeepsakeId, type LandId } from '../src/data';
+import { CROPS, FEASTS, packetPrice, seasonCrops, FEAST_ORDER, WORK_ORDER, FIXTURES, HEIRLOOMS, LAND, TUNING, type CropId, type Family, type HeirloomId, type KeepsakeId, type LandId } from '../src/data';
 import { SISTERS, fills } from '../src/orders';
 
 export interface Options {
@@ -148,11 +148,21 @@ function goToBin(g: Game, last: boolean, t: Tally) { if (goFace(g, ...BIN)) atBi
  * The seed worth most a day in the ground (what it sells for over the days it takes to ripen), less
  * a little for each plot already sown with its crop, so the field is not all one thing.
  */
-const priciest = (hand: Seed[], g: Game) => {
-  const growing = (c: string) => g.plots.filter(p => p.crop?.seed.crop === c).length;
-  const score = (s: Seed) => CROPS[s.crop].price / CROPS[s.crop].days / (1 + growing(s.crop) / 5);
-  return hand.reduce((b, s, i) => (score(s) > score(hand[b]) ? i : b), 0);
-};
+const worth = (g: Game, c: CropId) => CROPS[c].price / CROPS[c].days / (1 + g.plots.filter(p => p.crop?.seed.crop === c).length / 5);
+const priciest = (hand: Seed[], g: Game) => hand.reduce((b, s, i) => (worth(g, s.crop) > worth(g, hand[b].crop) ? i : b), 0);
+
+/**
+ * Buy packets of the best seed in season until the Pouch holds enough to sow every empty plot it
+ * means to, as far as its coins go. A packet is bought for the crop it would plant first.
+ */
+function restock(g: Game, empties: number) {
+  const season = seasonCrops(((g.season - 1) % 4) as 0);
+  const held = () => g.pouch.filter(x => season.includes(x.crop)).length;
+  while (held() < empties) {
+    const best = season.filter(c => packetPrice(c) <= g.money).sort((a, b) => worth(g, b) - worth(g, a))[0];
+    if (!best || !buySeeds(g, best)) break;
+  }
+}
 
 function useForecasts(g: Game) {
   for (let slot = g.forecasts.length - 1; slot >= 0; slot--) {
@@ -219,6 +229,7 @@ function farmDay(g: Game, opts: Options, t: Tally) {
       if (!g.fixtures.some(f => f.id === 'sprinkler' && Math.abs(f.x - x) + Math.abs(f.y - y) === 1)) byHand++;
       if (!p.watered) { needWater = true; if (g.can > 0) add('water', [x, y]); }
     }
+    if (empties.length && !(opts.waterCap && byHand >= opts.waterCap)) restock(g, Math.min(empties.length, opts.waterCap ? opts.waterCap - byHand : Infinity));
     if (g.hand.length && !(opts.waterCap && byHand >= opts.waterCap)) {
       if (empties.length) {
         // richest soil first, then ground already tilled, then the nearest

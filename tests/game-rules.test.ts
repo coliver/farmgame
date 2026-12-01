@@ -2,11 +2,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   FIELD, SPAWN, basketSize, buy, choosePack, clockText, compostProduce, compostSeed,
-  dayLength, facingTile, fertilise, fillOrder, fillable, fixtureAt, interact,
+  dayLength, facingTile, fertilise, fillOrder, fillable, fixtureAt, interact, buySeeds, saveSeed,
   leaveShop, move, newRun, placeFixture, plotAt, refreshHand, selectSeed, selectedProduce,
   sellSelected, previewAction, skipPack, sleep, tileAt, toggleShip, untill, useForecast, type Game,
 } from '../src/game';
-import { HEIRLOOMS, TUNING, type CropId, type Edition, type HeirloomId } from '../src/data';
+import { HEIRLOOMS, TUNING, packetPrice, type CropId, type Edition, type HeirloomId } from '../src/data';
 
 const fx = FIELD.x0, fy = FIELD.y0;
 /** The latest message that isn't one of the Almanac's notices. */
@@ -85,13 +85,17 @@ describe('the last action of the day lands before nightfall', () => {
     expect(g.can).toBe(TUNING.canMax - 1);
   });
 
-  it('planting spends no seed: the same kind can be sown again', () => {
+  it('planting spends one seed, and the kind drops out with its last', () => {
     const g = dusk();
     plotAt(g, fx, fy)!.tilled = true;
-    const seed = g.hand[0];
+    const seed = g.hand[0], held = g.pouch.filter(s => s.crop === seed.crop).length;
     interact(g);
     expect(plotAt(g, fx, fy)!.crop!.seed).toBe(seed);
-    expect(g.hand).toContain(seed);
+    expect(g.pouch).not.toContain(seed);
+    expect(g.pouch.filter(s => s.crop === seed.crop)).toHaveLength(held - 1);
+    g.pouch = g.pouch.filter(s => s.crop !== seed.crop);
+    refreshHand(g);
+    expect(g.hand.some(s => s.crop === seed.crop)).toBe(false);
   });
 
   it('a crop harvested at dusk is in the basket by morning', () => {
@@ -226,7 +230,7 @@ describe('interact', () => {
     g.hand = [];
     faceField(g);
     interact(g);
-    expect(lastText(g)).toMatch(/No seed selected/);
+    expect(lastText(g)).toMatch(/No seed to plant/);
   });
 
   it('watering: empty can, its cost, then ripeness report', () => {
@@ -571,14 +575,71 @@ describe('the seed hand', () => {
     expect(g.selected).toBe(-1);
   });
 
-  it('only a spare can be composted', () => {
+  it('buys a packet of seeds in season, for coins and no daylight', () => {
     const g = farm();
-    g.pouch = [{ uid: 1, crop: 'radish', edition: 'none' }];
-    refreshHand(g);
-    compostSeed(g, 0);
-    expect(lastText(g)).toMatch(/only Radish seed/);
-    expect(g.pouch).toHaveLength(1);
+    g.money = 100;
+    const held = g.pouch.filter(s => s.crop === 'carrot').length;
+    expect(buySeeds(g, 'carrot')).toBe(true);
+    expect(g.pouch.filter(s => s.crop === 'carrot')).toHaveLength(held + TUNING.packet);
+    expect(g.money).toBe(100 - packetPrice('carrot'));
+    expect(g.minutes).toBe(0);
+    expect(g.cues).toContain('coin');
+  });
+
+  it('will not sell seeds out of season or beyond the purse', () => {
+    const g = farm();
+    g.money = 100;
+    const pouch = g.pouch.length;
+    expect(buySeeds(g, 'melon')).toBe(false); // a summer crop, in spring
+    expect(lastText(g)).toMatch(/does not grow this season/);
+    g.money = packetPrice('carrot') - 1;
+    expect(buySeeds(g, 'carrot')).toBe(false);
+    expect(lastText(g)).toMatch(/costs \$/);
+    expect(g.pouch).toHaveLength(pouch);
+  });
+
+  it('prices a packet at about half what its crops sell for, and a little more for one that regrows', () => {
+    expect(packetPrice('radish')).toBe(3);
+    expect(packetPrice('cabbage')).toBe(13);
+    expect(packetPrice('strawberry')).toBe(Math.round(3 * TUNING.packet / 2) + 2);
+  });
+
+  it('saves a seed from produce, spending no compost charge', () => {
+    const g = farm();
+    produce(g, 'melon', 1);
+    const uid = g.basket[0].uid, pouch = g.pouch.length;
+    saveSeed(g, 99999); // no such produce
+    expect(g.pouch).toHaveLength(pouch);
+    saveSeed(g, uid);
+    expect(g.basket).toHaveLength(0);
+    expect(g.pouch).toHaveLength(pouch + 1);
+    expect(g.pouch.at(-1)).toMatchObject({ crop: 'melon', edition: 'none' });
     expect(g.compostLeft).toBe(TUNING.compostCharges);
+  });
+
+  it('a neighbour leaves a packet when a farm has nothing to plant, grow or sell, and cannot afford one', () => {
+    const g = farm();
+    g.pouch = []; g.basket = []; g.money = 0;
+    for (const p of g.plots) p.crop = null;
+    g.dayInWeek = TUNING.weekDays;
+    sleep(g); leaveShop(g);
+    expect(g.pouch).toHaveLength(TUNING.packet);
+    expect(g.pouch.every(s => s.crop === 'radish')).toBe(true);
+    expect(g.hand.length).toBe(1);
+  });
+
+  it('leaves it be when there is anything left to go on with', () => {
+    for (const keep of ['money', 'basket', 'crop'] as const) {
+      const g = farm();
+      g.pouch = []; g.basket = []; g.money = 0;
+      for (const p of g.plots) p.crop = null;
+      if (keep === 'money') g.money = 50;
+      if (keep === 'basket') produce(g, 'kale', 1);
+      if (keep === 'crop') planted(g, 'kale');
+      g.dayInWeek = TUNING.weekDays;
+      sleep(g); leaveShop(g);
+      expect(g.pouch).toHaveLength(0);
+    }
   });
 });
 
