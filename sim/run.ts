@@ -11,7 +11,7 @@ import { TUNING } from '../src/data';
 const HELP = `Simulate farms through the game's real rules.
 
   npm run sim                 week by week: income, purse and when things are bought
-  npm run sim -- value        what each purchase adds to a week's income (about 12 minutes on 12 cores)
+  npm run sim -- value        what each purchase adds to a week's income (about 9 minutes on 12 cores)
 
   --farms N          farms to play (weekly 200, value 300)
   --weeks N          weeks for the weekly report (24)
