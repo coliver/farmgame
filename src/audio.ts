@@ -64,6 +64,9 @@ export const SOUNDS: Record<Sound, Voice[]> = {
   redraw: [0, 0.07, 0.14].map(at => noise(2200, 0.05, 0.35, at, 1200)),
   // a meadow cleared: brush swished away, then a rising call
   clear: [0, 0.12, 0.24].map(at => noise(1800, 0.14, 0.4, at, 500)).concat(run([392, 523, 659, 784], 0.09, 0.3, 0.15, 0.35)),
+  // the Almanac: a rubber stamp comes down, a beat after whatever earned it; a keepsake chimes after
+  stamp: [tone('sine', 150, 0.12, 0.45, 0.3, 60), noise(800, 0.05, 0.4, 0.3, 300), tone('sine', 1568, 0.35, 0.07, 0.4)],
+  keepsake: run([523, 659, 784, 1047, 1319], 0.09, 0.4, 0.15, 0.55, 'sine'),
   // the shipping bin: produce thuds into the bin and coins ring; a filled order gets a fanfare
   sell: [tone('sine', 130, 0.18, 0.45, 0, 70), noise(500, 0.08, 0.35), tone('square', 988, 0.07, 0.1, 0.12), tone('square', 1319, 0.2, 0.1, 0.19)],
   order: [tone('sine', 130, 0.18, 0.4, 0, 70), ...run([523, 659, 784, 1047], 0.11, 0.4, 0.22, 0.15)],

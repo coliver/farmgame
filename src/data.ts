@@ -120,7 +120,9 @@ export const FORECASTS: Record<ForecastId, ForecastDef> = {
  * Only the Sprinkler does any work; the rest make the farm yours. Stepping stones and fences come
  * in bundles of `per`. A `solid` one can't be walked through; stepping stones speed your walk.
  */
-export type FixtureId = 'sprinkler' | 'stones' | 'fence' | 'flowerbed' | 'skep' | 'lantern' | 'bench' | 'scarecrow';
+export type FixtureId = 'sprinkler' | 'stones' | 'fence' | 'flowerbed' | 'skep' | 'lantern' | 'bench' | 'scarecrow' | KeepsakeId;
+/** Given for completing a set in the Almanac, never sold. They are placed like anything else. */
+export type KeepsakeId = 'sundial' | 'chest' | 'birdbath' | 'stall' | 'dolly' | 'weathervane';
 export interface FixtureDef { id: FixtureId; name: string; text: string; cost: number; glyph: string; per: number; solid: boolean }
 export const FIXTURES: Record<FixtureId, FixtureDef> = {
   sprinkler: { id: 'sprinkler', name: 'Sprinkler',       cost: 100, per: 1, solid: true,  glyph: '✺', text: 'Waters the 4 plots beside it every morning' },
@@ -131,9 +133,18 @@ export const FIXTURES: Record<FixtureId, FixtureDef> = {
   lantern:   { id: 'lantern',   name: 'Lantern',         cost: 25, per: 1, solid: true,  glyph: '♁', text: 'Lights itself as the sun goes down' },
   bench:     { id: 'bench',     name: 'Bench',           cost: 30, per: 1, solid: true,  glyph: '⊓', text: 'Somewhere to sit at the end of the day' },
   scarecrow: { id: 'scarecrow', name: 'Scarecrow',       cost: 25, per: 1, solid: true,  glyph: '♰', text: 'Keeps an eye on the field' },
+  sundial:     { id: 'sundial',     name: 'Sundial',        cost: 0, per: 1, solid: true, glyph: '◔', text: 'Its shadow goes round with the day' },
+  chest:       { id: 'chest',       name: 'Heirloom chest', cost: 0, per: 1, solid: true, glyph: '▣', text: 'Oak and iron, for things worth keeping' },
+  birdbath:    { id: 'birdbath',    name: 'Birdbath',       cost: 0, per: 1, solid: true, glyph: '⚘', text: 'A stone bowl with a visitor' },
+  stall:       { id: 'stall',       name: 'Market stall',   cost: 0, per: 1, solid: true, glyph: '◭', text: 'A striped awning over the best of the field' },
+  dolly:       { id: 'dolly',       name: 'Corn dolly',     cost: 0, per: 1, solid: true, glyph: '❉', text: 'Plaited straw, tied with a red ribbon' },
+  weathervane: { id: 'weathervane', name: 'Weathervane',    cost: 0, per: 1, solid: true, glyph: '⚐', text: 'A cockerel that turns with the wind' },
 };
 /** The Cart's homestead stock, in shelf order. */
 export const HOMESTEAD: FixtureId[] = ['sprinkler', 'stones', 'fence', 'flowerbed', 'skep', 'lantern', 'bench', 'scarecrow'];
+export const KEEPSAKES: KeepsakeId[] = ['sundial', 'chest', 'birdbath', 'stall', 'dolly', 'weathervane'];
+/** Every kind of thing the shed can hold, in the order it lists them. */
+export const SHED_ORDER: FixtureId[] = [...HOMESTEAD, ...KEEPSAKES];
 
 /**
  * Wild ground at either end of the field, thick with bramble until you pay to clear it. Cleared,

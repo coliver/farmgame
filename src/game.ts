@@ -1,9 +1,13 @@
 // Run state and all rules that mutate it. No DOM here.
 import {
-  CROPS, FIXTURES, FORECASTS, HEIRLOOMS, HOMESTEAD, LAND, LAND_ORDER, SEASON_NAMES, STARTING_POUCH, TUNING, WEATHER, WEATHER_ODDS,
+  CROPS, FIXTURES, FORECASTS, HEIRLOOMS, HOMESTEAD, LAND, LAND_ORDER, SEASON_NAMES, SHED_ORDER, STARTING_POUCH, TUNING, WEATHER, WEATHER_ODDS,
   inSeason, seasonCrops,
-  type CropId, type Edition, type FixtureId, type ForecastId, type HeirloomId, type LandId, type Quality, type SeasonIdx, type WeatherId,
+  type CropId, type Edition, type FixtureId, type ForecastId, type HeirloomId, type KeepsakeId, type LandId, type Quality, type SeasonIdx,
+  type WeatherId,
 } from './data';
+import {
+  claim, cropEntries, entryTitle, heirloomEntry, newAlmanac, orderEntry, record, stampOf, yearOfSeason, type Almanac, type EntryId,
+} from './almanac';
 import { fills, makeOrders, orderTitle, salePrice, saleTotal, type Order, type Produce } from './orders';
 
 // ---------------------------------------------------------------- map
@@ -55,7 +59,7 @@ export interface Plot { tilled: boolean; richness: 0 | 1 | 2; watered: boolean; 
 export interface PlacedFixture { id: FixtureId; x: number; y: number }
 
 export type Phase = 'intro' | 'farm' | 'fair' | 'shop';
-export type Modal = null | 'ship' | 'compost' | 'sleep' | 'help' | 'pouch' | 'restart' | 'farmer';
+export type Modal = null | 'ship' | 'compost' | 'sleep' | 'help' | 'pouch' | 'restart' | 'farmer' | 'almanac';
 export type Dir = 'up' | 'down' | 'left' | 'right';
 
 /** The Cart's changing shelf. Its homestead stock is always there, and is listed by `homestead`. */
@@ -83,7 +87,10 @@ export type Cue =
   | 'step' | 'till' | 'untill' | 'lift' | 'plant' | 'water' | 'refill' | 'harvest' | 'fertilise' | 'place' | 'compost'
   | 'forecast' | 'rain' | 'select' | 'deselect' | 'open' | 'deny' | 'redraw'
   | 'newDay' | 'cart' | 'fair'
-  | 'coin' | 'pack' | 'choose' | 'sell' | 'order' | 'clear';
+  | 'coin' | 'pack' | 'choose' | 'sell' | 'order' | 'clear'
+  | 'stamp' | 'keepsake';
+
+export type Tone = 'info' | 'good' | 'bad' | 'stamp';
 
 export interface Game {
   seed: number;
@@ -131,11 +138,14 @@ export interface Game {
   pack: PackChoice | null;
   summary: WeekSummary | null;
 
-  log: { text: string; tone: 'info' | 'good' | 'bad'; at: number }[];
+  /** A 'stamp' message is the Almanac's notice, shown apart from the toasts. */
+  log: { text: string; tone: Tone; at: number }[];
   stats: { earned: number; ordersFilled: number };
   year: YearStats;
   /** The year just closed, while the harvest fair is on. */
   fair: (YearStats & { year: number }) | null;
+  /** The collection book. */
+  almanac: Almanac;
   cues: Cue[];
 }
 
@@ -162,7 +172,7 @@ function shuffle<T>(g: Game, arr: T[]): T[] {
 
 const has = (g: Game, h: HeirloomId) => g.heirlooms.includes(h);
 export const seasonIdx = (g: Game) => ((g.season - 1) % 4) as SeasonIdx;
-export const yearOf = (g: Game) => Math.floor((g.season - 1) / 4) + 1;
+export const yearOf = (g: Game) => yearOfSeason(g.season);
 /** The season the next week falls in: the Cart sells for it. */
 const upcoming = (g: Game) => (g.week >= TUNING.weeksPerSeason ? (seasonIdx(g) + 1) % 4 : seasonIdx(g)) as SeasonIdx;
 /** The Pouch's seeds that grow this season: the only ones drawn into the hand. */
@@ -228,7 +238,7 @@ export function buildable(g: Game, x: number, y: number) {
 
 // ---------------------------------------------------------------- messages
 
-export function say(g: Game, text: string, tone: 'info' | 'good' | 'bad' = 'info') {
+export function say(g: Game, text: string, tone: Tone = 'info') {
   g.log.push({ text, tone, at: performance.now() });
   if (g.log.length > 6) g.log.shift();
 }
@@ -253,7 +263,7 @@ export function newRun(seed = Date.now() >>> 0): Game {
     plots: Array.from({ length: W * H }, () => ({ tilled: false, richness: 0 as const, watered: false, crop: null })),
     player: { ...SPAWN, facing: 'down' },
     shop: [], pack: null, summary: null,
-    log: [], stats: { earned: 0, ordersFilled: 0 }, year: freshYear(), fair: null, cues: [],
+    log: [], stats: { earned: 0, ordersFilled: 0 }, year: freshYear(), fair: null, almanac: newAlmanac(), cues: [],
   };
   g.pouch = STARTING_POUCH.map(crop => newSeed(g, crop, 'none'));
   g.forecasts = ['rain'];
@@ -491,6 +501,8 @@ function harvest(g: Game, plot: Plot) {
   if (plenty) msg += ' Horn of Plenty: one more!';
   if (crop.seed.edition === 'gold') { bank(g, 2); msg += ' +$2'; cue(g, 'coin'); }
   say(g, msg, 'good');
+  g.almanac.harvested[def.id] = (g.almanac.harvested[def.id] ?? 0) + count;
+  enter(g, cropEntries(def.id, quality));
   const regrow = crop.seed.edition === 'perennial' ? 2 : def.regrow;
   if (regrow) { crop.age = 0; crop.target = regrow; crop.ripe = false; }
   else plot.crop = null;
@@ -503,6 +515,50 @@ function noteHarvest(g: Game, crop: CropId, quality: Quality, count: number) {
   const worth = (c: CropId, q: Quality) => salePrice({ uid: 0, crop: c, quality: q }, []);
   if (!y.best || worth(crop, quality) > worth(y.best.crop, y.best.quality)) y.best = { crop, quality };
 }
+
+// ---------------------------------------------------------------- the almanac
+
+/** Write what was just found into the book, with a notice if any of it is new, and hand over any
+ *  keepsake it completes. */
+function enter(g: Game, entries: EntryId[]) {
+  const added = record(g.almanac, entries, g.season);
+  if (!added.length) return;
+  cue(g, 'stamp');
+  // the last of a crop's new marks is its highest quality
+  say(g, `Almanac: ${entryTitle(added[added.length - 1])} written in.`, 'stamp');
+  for (const set of claim(g.almanac)) {
+    giveKeepsake(g, set.keepsake);
+    cue(g, 'keepsake');
+    say(g, `${set.goal}: the ${FIXTURES[set.keepsake].name} waits in your shed.`, 'stamp');
+  }
+}
+
+function giveKeepsake(g: Game, id: KeepsakeId) {
+  g.shed[id] = (g.shed[id] ?? 0) + 1;
+  g.placing ??= id;
+}
+
+/**
+ * Begin the book of a farm that kept none, from what the farm can still show: its heirlooms, the
+ * produce in its Basket, this year's crops and best in show (and the year at the fair, if one is
+ * on), and the orders filled this week. These entries carry no date. Older finds were never noted.
+ */
+export function beginAlmanac(g: Game) {
+  const years = [g.year, g.fair].flatMap(y => (y ? [y] : []));
+  record(g.almanac, [
+    ...g.heirlooms.map(heirloomEntry),
+    ...g.basket.flatMap(p => cropEntries(p.crop, p.quality)),
+    ...years.flatMap(y => [
+      ...y.kinds.flatMap(c => cropEntries(c, 0)),
+      ...(y.best ? cropEntries(y.best.crop, y.best.quality) : []),
+    ]),
+    ...g.orders.filter(o => o.filled).map(o => orderEntry(stampOf(o))),
+  ], 0);
+  for (const set of claim(g.almanac)) giveKeepsake(g, set.keepsake);
+}
+
+/** The book has been read: nothing in it is new any more. */
+export function seeAlmanac(g: Game) { g.almanac.fresh = []; }
 
 export function fertilise(g: Game) {
   const { x, y } = facingTile(g);
@@ -546,8 +602,8 @@ export function untill(g: Game) {
   });
 }
 
-/** Kinds in the shed, in the Cart's order. */
-export const shedKinds = (g: Game) => HOMESTEAD.filter(id => (g.shed[id] ?? 0) > 0);
+/** Kinds in the shed: the Cart's, in its order, then keepsakes. */
+export const shedKinds = (g: Game) => SHED_ORDER.filter(id => (g.shed[id] ?? 0) > 0);
 
 export function placeFixture(g: Game) {
   const id = g.placing;
@@ -663,6 +719,7 @@ export function fillOrder(g: Game, i: number): boolean {
   if (o.seed) g.pouch.push(newSeed(g, o.seed, 'none'));
   cue(g, 'order');
   say(g, `Order filled: ${orderTitle(o)}. +$${o.reward}${o.seed ? `, and a ${CROPS[o.seed].name} seed for your Pouch` : ''}.`, 'good');
+  enter(g, [orderEntry(stampOf(o))]);
   return true;
 }
 
@@ -785,6 +842,7 @@ export function buy(g: Game, i: number): string | null {
   if (item.kind === 'heirloom') {
     g.heirlooms.push(item.id as HeirloomId);
     if (item.id === 'copperCan') g.can = canSize(g);
+    enter(g, [heirloomEntry(item.id as HeirloomId)]);
   }
   if (item.kind === 'pack') g.pack = openPack(g, item.id as PackKind);
   return null;

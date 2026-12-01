@@ -527,7 +527,7 @@ describe('main', () => {
     click('sellProduce');
     click('pick', { uid: '1' });
     click('fill', { i: '0' });
-    expect(play.mock.calls.map(c => c[0])).toEqual(['select', 'sell', 'select', 'order']);
+    expect(play.mock.calls.map(c => c[0])).toEqual(['select', 'sell', 'select', 'order', 'stamp']);
     expect(g.cues).toEqual([]);
     play.mockRestore();
   });

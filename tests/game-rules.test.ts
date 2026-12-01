@@ -9,7 +9,8 @@ import {
 import { HEIRLOOMS, TUNING, type CropId, type Edition, type HeirloomId } from '../src/data';
 
 const fx = FIELD.x0, fy = FIELD.y0;
-const lastText = (g: Game) => g.log[g.log.length - 1]?.text ?? '';
+/** The latest message that isn't one of the Almanac's notices. */
+const lastText = (g: Game) => g.log.filter(l => l.tone !== 'stamp').at(-1)?.text ?? '';
 
 function farm(seed = 7): Game {
   const g = newRun(seed);

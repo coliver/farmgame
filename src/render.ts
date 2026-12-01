@@ -843,6 +843,8 @@ interface FixtureScene {
   calm: boolean;
   /** Fence neighbours, for the rails. */
   link?: { l: boolean; r: boolean; u: boolean; d: boolean };
+  /** How far through the day it is, for the sundial: 0 at dawn, 1 at nightfall. */
+  day?: number;
 }
 
 /** Anything placed on the farm, on its tile. */
@@ -856,6 +858,12 @@ function drawFixture(ctx: CanvasRenderingContext2D, id: FixtureId, px: number, p
     case 'skep': return drawSkep(ctx, px, py, scene.season);
     case 'lantern': return drawLantern(ctx, px, py, scene.season);
     case 'bench': return drawBench(ctx, px, py, scene.season);
+    case 'sundial': return drawSundial(ctx, px, py, scene);
+    case 'chest': return drawChest(ctx, px, py, scene.season);
+    case 'birdbath': return drawBirdbath(ctx, px, py, scene);
+    case 'stall': return drawStall(ctx, px, py, scene.season);
+    case 'dolly': return drawDolly(ctx, px, py, scene);
+    case 'weathervane': return drawWeathervane(ctx, px, py, scene);
   }
   if (id === 'sprinkler') {
     // a brass rotor on a stubby standpipe, four nozzles and a puddle of wet around it
@@ -1094,6 +1102,159 @@ function drawBench(ctx: CanvasRenderingContext2D, px: number, py: number, season
   ctx.strokeStyle = 'rgba(30,24,14,0.4)'; ctx.lineWidth = 0.7;
   for (const x of [L + 9, R - 12]) line(ctx, x, seat + 2, x + 4, seat + 2);
   if (season === 3) { ctx.fillStyle = '#fbf6ea'; ctx.fillRect(L, seat - 4, R - L, 2); ctx.fillRect(L + 1, py + 9, R - L - 2, 1.5); }
+}
+
+// ---------------------------------------------------------------- keepsakes
+
+/** A turned stone foot: a pedestal narrowing to its waist, on a flat slab. */
+function pedestal(ctx: CanvasRenderingContext2D, cx: number, top: number, base: number) {
+  ctx.fillStyle = '#b5ab98'; ctx.strokeStyle = C.ink; ctx.lineWidth = 1.2;
+  ctx.beginPath(); ctx.ellipse(cx, base, 10, 3.5, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#c9bea6';
+  ctx.beginPath(); ctx.moveTo(cx - 6, base - 1);
+  ctx.quadraticCurveTo(cx - 2, (top + base) / 2, cx - 5, top);
+  ctx.lineTo(cx + 5, top);
+  ctx.quadraticCurveTo(cx + 2, (top + base) / 2, cx + 6, base - 1);
+  ctx.closePath(); ctx.fill(); ctx.stroke();
+}
+
+/** A brass dial on a stone foot. The gnomon's shadow swings round it as the day goes by. */
+function drawSundial(ctx: CanvasRenderingContext2D, px: number, py: number, scene: FixtureScene) {
+  const cx = px + TILE / 2, base = py + TILE - 7, y = py + 18;
+  shadow(ctx, cx + 3, base + 2, 13, 4);
+  pedestal(ctx, cx, y + 2, base);
+  ctx.fillStyle = '#d9c08a'; ctx.strokeStyle = C.ink; ctx.lineWidth = 1.3;
+  ctx.beginPath(); ctx.ellipse(cx, y, 14, 7, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.lineWidth = 0.7;
+  for (let k = 0; k < 10; k++) {
+    const a = (k / 10) * Math.PI * 2;
+    line(ctx, cx + Math.cos(a) * 11, y + Math.sin(a) * 5.4, cx + Math.cos(a) * 13, y + Math.sin(a) * 6.4);
+  }
+  const a = Math.PI + (scene.day ?? 0.35) * Math.PI; // west at dawn, round by the north to the east
+  ctx.strokeStyle = 'rgba(43,33,24,0.55)'; ctx.lineWidth = 2;
+  line(ctx, cx, y, cx + Math.cos(a) * 11, y + Math.sin(a) * 5);
+  ctx.fillStyle = '#a8803a'; ctx.strokeStyle = C.ink; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(cx - 1, y + 1); ctx.lineTo(cx, y - 11); ctx.lineTo(cx + 6, y + 1); ctx.closePath(); ctx.fill(); ctx.stroke();
+  if (scene.season === 3) snowCap(ctx, cx - 6, y + 1, 5);
+}
+
+/** An oak chest with a domed lid, bound in iron, its brass lock catching the light. */
+function drawChest(ctx: CanvasRenderingContext2D, px: number, py: number, season: number) {
+  const cx = px + TILE / 2, base = py + TILE - 8, lid = base - 13;
+  shadow(ctx, cx + 3, base + 1, 18, 4);
+  ctx.strokeStyle = C.ink; ctx.lineWidth = 1.3;
+  ctx.fillStyle = '#7a5634';
+  ctx.beginPath(); ctx.moveTo(cx - 14, lid); ctx.lineTo(cx + 14, lid); ctx.lineTo(cx + 13, base); ctx.lineTo(cx - 13, base); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#9a7246';
+  ctx.beginPath(); ctx.moveTo(cx - 15, lid); ctx.bezierCurveTo(cx - 14, lid - 14, cx + 14, lid - 14, cx + 15, lid); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#3d3a38';
+  for (const dx of [-10, 7]) { ctx.fillRect(cx + dx, lid - 9, 3, base - lid + 9); ctx.strokeRect(cx + dx, lid - 9, 3, base - lid + 9); }
+  ctx.fillStyle = '#e0b84a';
+  ctx.beginPath(); ctx.roundRect(cx - 3.5, lid - 2, 7, 7, 2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = C.ink; ctx.fillRect(cx - 0.7, lid + 0.5, 1.4, 2.8);
+  if (season === 3) snowCap(ctx, cx, lid - 9, 11);
+}
+
+/** A stone bowl of water on its foot, with a robin at the rim who dips now and then. */
+function drawBirdbath(ctx: CanvasRenderingContext2D, px: number, py: number, scene: FixtureScene) {
+  const cx = px + TILE / 2, base = py + TILE - 7, y = py + 19;
+  shadow(ctx, cx + 3, base + 2, 13, 4);
+  pedestal(ctx, cx, y + 4, base);
+  ctx.fillStyle = '#c9bea6'; ctx.strokeStyle = C.ink; ctx.lineWidth = 1.3;
+  ctx.beginPath(); ctx.moveTo(cx - 15, y); ctx.quadraticCurveTo(cx, y + 15, cx + 15, y); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.ellipse(cx, y, 15, 5, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = scene.season === 3 ? '#cfdbe6' : '#7f9ac0'; // frozen in winter
+  ctx.beginPath(); ctx.ellipse(cx, y, 11.5, 3.2, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 0.8;
+  const ring = scene.calm || scene.season === 3 ? 0.5 : (scene.t / 1400) % 1;
+  ctx.beginPath(); ctx.ellipse(cx - 2, y, 2 + ring * 6, 0.7 + ring * 1.8, 0, 0, Math.PI * 2); ctx.stroke();
+  // the robin
+  const dip = !scene.calm && Math.sin(scene.t / 520) > 0.85 ? 2.5 : 0;
+  const bx = cx + 10, by = y - 6 + dip;
+  ctx.strokeStyle = C.ink; ctx.lineWidth = 0.9; ctx.fillStyle = '#6d5a44';
+  ctx.beginPath(); ctx.ellipse(bx, by, 5, 3.6, -0.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  line(ctx, bx + 4, by, bx + 8, by - 3);
+  ctx.beginPath(); ctx.arc(bx - 4, by - 2.5, 2.8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#c3502c'; ctx.beginPath(); ctx.ellipse(bx - 2.5, by + 0.8, 3, 2, -0.2, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = C.ochre; ctx.beginPath(); ctx.moveTo(bx - 6.5, by - 3); ctx.lineTo(bx - 9.5, by - 1.8 + dip * 0.4); ctx.lineTo(bx - 6, by - 1.2); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = C.ink; ctx.beginPath(); ctx.arc(bx - 4.6, by - 3.2, 0.7, 0, Math.PI * 2); ctx.fill();
+}
+
+/** A market stall: a scalloped striped awning on two poles, and a counter heaped with produce. */
+function drawStall(ctx: CanvasRenderingContext2D, px: number, py: number, season: number) {
+  const base = py + TILE - 5, counter = py + 24, L = px + 4, R = px + TILE - 4;
+  shadow(ctx, px + TILE / 2 + 3, base + 1, 19, 4);
+  ctx.strokeStyle = C.ink; ctx.lineWidth = 1.1;
+  ctx.fillStyle = '#6b4a2e';
+  for (const x of [L + 1, R - 4]) { ctx.fillRect(x, py + 8, 3, base - py - 8); ctx.strokeRect(x, py + 8, 3, base - py - 8); }
+  // produce, heaped on the counter
+  for (const [i, col] of ['#d77a2b', '#d77a2b', '#8fae6a', '#8fae6a', '#c3302c', '#c3302c', '#e8c33f'].entries()) {
+    ctx.fillStyle = col; ctx.beginPath(); ctx.arc(L + 5 + i * 4.4, counter - 2 - (i % 2) * 2, 3, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  }
+  ctx.fillStyle = '#9a7246'; ctx.fillRect(L - 1, counter, R - L + 2, 4); ctx.strokeRect(L - 1, counter, R - L + 2, 4);
+  ctx.fillStyle = '#7a5634'; ctx.fillRect(L + 2, counter + 4, R - L - 4, base - counter - 6); ctx.strokeRect(L + 2, counter + 4, R - L - 4, base - counter - 6);
+  // the awning, stripe by stripe, each ending in a scallop
+  const w = (R - L + 6) / 6;
+  for (let i = 0; i < 6; i++) {
+    const x = L - 3 + i * w;
+    ctx.fillStyle = i % 2 ? '#efe3c8' : C.madder;
+    ctx.beginPath(); ctx.moveTo(x + 1.5 - i * 0.5, py + 3); ctx.lineTo(x + w + 1 - i * 0.5, py + 3); ctx.lineTo(x + w, py + 12);
+    ctx.quadraticCurveTo(x + w / 2, py + 17, x, py + 12); ctx.closePath(); ctx.fill(); ctx.stroke();
+  }
+  if (season === 3) snowCap(ctx, px + TILE / 2, py + 4, 15);
+}
+
+/** A corn dolly on a short stake: a plaited loop, a skirt of straw fanned out, a red ribbon. */
+function drawDolly(ctx: CanvasRenderingContext2D, px: number, py: number, scene: FixtureScene) {
+  const cx = px + TILE / 2, base = py + TILE - 5;
+  const sway = scene.calm ? 0 : wind(px, scene.t) * 1.6;
+  shadow(ctx, cx + 3, base + 1, 11, 3);
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = '#6b4a2e'; ctx.lineWidth = 2.5; line(ctx, cx, base, cx, py + 24);
+  const x = cx + sway;
+  // the straws of the skirt
+  for (let k = -5; k <= 5; k++) {
+    const ex = x + k * 2.6, ey = py + 31 - Math.abs(k) * 0.7;
+    ctx.strokeStyle = C.ink; ctx.lineWidth = 2.6; line(ctx, x, py + 20, ex, ey);
+    ctx.strokeStyle = k % 2 ? '#d9b45a' : '#ecd080'; ctx.lineWidth = 1.3; line(ctx, x, py + 20, ex, ey);
+  }
+  // arms, then the loop and its knot above
+  for (const [w, col] of [[5, C.ink], [3, '#d9b45a']] as const) {
+    ctx.strokeStyle = col; ctx.lineWidth = w;
+    ctx.beginPath(); ctx.moveTo(x - 10, py + 20); ctx.quadraticCurveTo(x, py + 13, x + 10, py + 20); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(x, py + 9, 4.5, 6, 0, 0, Math.PI * 2); ctx.stroke();
+  }
+  ctx.lineCap = 'butt';
+  ctx.fillStyle = C.madder; ctx.strokeStyle = C.ink; ctx.lineWidth = 0.9;
+  for (const s of [-1, 1]) {
+    ctx.beginPath(); ctx.moveTo(x, py + 18); ctx.lineTo(x + s * 7, py + 15); ctx.lineTo(x + s * 6, py + 21); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x, py + 18); ctx.lineTo(x + s * 3 + sway, py + 26); ctx.lineTo(x + s * 0.8, py + 25); ctx.closePath(); ctx.fill(); ctx.stroke();
+  }
+  ctx.beginPath(); ctx.arc(x, py + 18, 2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+}
+
+/** A tall iron weathervane: the four arms stand still while the cockerel swings with the wind. */
+function drawWeathervane(ctx: CanvasRenderingContext2D, px: number, py: number, scene: FixtureScene) {
+  const cx = px + TILE / 2, base = py + TILE - 5;
+  shadow(ctx, cx + 4, base + 1, 9, 3);
+  ctx.strokeStyle = C.ink; ctx.lineWidth = 2.4; line(ctx, cx, base, cx, py + 6);
+  ctx.lineWidth = 1.4;
+  line(ctx, cx - 12, py + 20, cx + 12, py + 20); line(ctx, cx - 5, py + 25, cx + 5, py + 15);
+  ctx.fillStyle = '#c9a24a';
+  for (const [dx, dy] of [[-12, 20], [12, 20], [-5, 25], [5, 15]]) { ctx.beginPath(); ctx.arc(cx + dx, py + dy, 2, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
+  // the cockerel, turning: seen narrower as it swings toward or away from the eye
+  const turn = scene.calm ? 1 : Math.cos(Math.sin(scene.t / 3100) * 1.3 + wind(px, scene.t) * 0.8);
+  ctx.save(); ctx.translate(cx, py + 6); ctx.scale(Math.max(0.25, turn), 1);
+  ctx.fillStyle = '#a8803a'; ctx.lineWidth = 1.1;
+  ctx.beginPath();
+  ctx.moveTo(-5, 4); ctx.quadraticCurveTo(-8, -2, -5, -6); ctx.lineTo(-10, -4); ctx.lineTo(-6, -8); // head and beak
+  ctx.quadraticCurveTo(-2, -9, -1, -3); ctx.quadraticCurveTo(3, -1, 5, -7); // neck and back
+  ctx.quadraticCurveTo(14, -7, 10, 3); ctx.quadraticCurveTo(7, -1, 5, 2); // the sickle tail
+  ctx.quadraticCurveTo(0, 7, -5, 4);
+  ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = C.madder; ctx.beginPath(); ctx.arc(-4, -9, 1.8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.restore();
+  if (scene.season === 3) snowCap(ctx, cx, py + 18, 6);
 }
 
 /** Bees about a skep, from Spring to Fall: a few specks looping out and back on the breeze. */
@@ -1648,7 +1809,7 @@ export function draw(ctx: CanvasRenderingContext2D, g: Game, view: View, t: numb
   const acting = (kind: ActKind, x: number, y: number) => !!act && act.kind === kind && act.x === x && act.y === y;
 
   // stepping stones lie flat, under everything else
-  const scene: FixtureScene = { season, t, calm: !!view.calm };
+  const scene: FixtureScene = { season, t, calm: !!view.calm, day: g.minutes / dayLength(g) };
   for (const f of g.fixtures) if (f.id === 'stones') drawFixture(ctx, f.id, f.x * TILE, f.y * TILE, scene);
 
   // field plots
