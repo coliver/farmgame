@@ -221,7 +221,7 @@ The Almanac's keepsakes (§10) go in the shed too, and are placed and lifted the
 
 All but the stepping stones are solid. A thing on the field keeps that plot from being tilled until it is lifted. Fences and the rest can wall the farmer in, but whatever is in front of you can always be lifted, so it never traps you.
 
-### 8.3 Works · Planned
+### 8.3 Works · Built: the pond. Planned: the rest
 Great improvements to the farm, bought at the Cart a stage at a time, from the first Cart on. They earn nothing and save no time. They change only the pond, the farmhouse, the lane and the tree border, so nothing you have placed moves.
 
 | Work | Stage 1, $1,000 | Stage 2, $2,500 | Stage 3, $5,000 |
@@ -231,7 +231,7 @@ Great improvements to the farm, bought at the Cart a stage at a time, from the f
 | Lane | Cobbles | Gates at both ends | Lamps that light at dusk |
 | Woodland edge | Blossom and autumn colour | Owl and nesting birds | Old oak with a rope swing |
 
-- The Cart's third row, **Works**, shows the next stage of each. Keys `Q` `W` `E` `R` buy them, on a second press, since two of those keys also walk and act on the farm.
+- The Cart's third row, **Works**, shows the next stage of each. Keys `Q` `W` `E` `R` buy them, on a second press, since two of those keys also walk and act on the farm. A click or tap buys at once.
 - All twelve cost $34,000. Coins recorded from the simulated player suggest the last is bought around week 66.
 
 ## 9. Heirlooms · Built
@@ -339,7 +339,7 @@ The cozy rebuild was planned in five steps, each leaving the game playable. All 
 | 3 | Heirlooms and farm growth: heirlooms, the meadows, things to place | **Built** |
 | 4 | The Almanac collection book | **Built** |
 | 5 | Documentation | This document; kept current from here on |
-| 6 | Works and the harvest feast | Approved; planned (§12.4) |
+| 6 | Works and the harvest feast | In progress: the pond is built (§12.4) |
 
 ### 12.1 Seasons and weather (Step 2)
 Built: see §4 and §6. Trees and mushrooms for Fall and Winter were left out; orchard trees may come with farm growth.
