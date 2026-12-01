@@ -291,6 +291,25 @@ function startWeek(g: Game) {
   if (g.weather !== 'fair') say(g, `${WEATHER[g.weather].name} this week. ${WEATHER[g.weather].text}.`);
 }
 
+/** Dev menu switches. Not part of a run, so they are never saved. */
+export const cheats = { freeTime: false };
+/** Daylight an action costs: none while the dev menu has time stopped. */
+const cost = (minutes: number) => (cheats.freeTime ? 0 : minutes);
+
+/**
+ * Dev menu: move the calendar to a day. That week starts afresh (weather, board, hand) and the
+ * farm is on its morning; crops and money are left as they are.
+ */
+export function setCalendar(g: Game, season: number, week: number, day: number) {
+  g.season = Math.max(1, Math.floor(season));
+  g.week = Math.min(TUNING.weeksPerSeason, Math.max(1, Math.floor(week)));
+  day = Math.min(TUNING.weekDays, Math.max(1, Math.floor(day)));
+  g.dayCount = ((g.season - 1) * TUNING.weeksPerSeason + g.week - 1) * TUNING.weekDays + day;
+  g.phase = 'farm'; g.modal = null; g.pack = null; g.summary = null; g.fair = null;
+  startWeek(g);
+  g.dayInWeek = day;
+}
+
 function rollWeather(g: Game): WeatherId {
   const odds = Object.entries(WEATHER_ODDS[seasonIdx(g)]) as [WeatherId, number][];
   let r = rand(g) * odds.reduce((sum, [, w]) => sum + w, 0);
@@ -351,7 +370,7 @@ export function redrawHand(g: Game) {
  */
 function spend(g: Game, minutes: number, effect: () => void) {
   if (g.minutes >= dayLength(g)) return;
-  g.minutes += minutes;
+  g.minutes += cost(minutes);
   effect();
   if (g.minutes >= dayLength(g)) {
     g.minutes = dayLength(g);
@@ -454,7 +473,7 @@ export function previewAction(g: Game): ActionPreview | null {
   const { x, y } = facingTile(g);
   const t = tileAt(x, y);
   const go = (label: string, minutes: number): ActionPreview =>
-    ({ label, minutes, kind: 'go', endsDay: g.minutes + minutes >= dayLength(g) });
+    ({ label, minutes: cost(minutes), kind: 'go', endsDay: g.minutes + cost(minutes) >= dayLength(g) });
   const say = (label: string, kind: 'info' | 'blocked' = 'info'): ActionPreview =>
     ({ label, minutes: null, kind, endsDay: false });
 

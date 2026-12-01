@@ -1,0 +1,23 @@
+/* The dev menu: plain on purpose, so it never looks like part of the game. */
+#dev-tab {
+  position: fixed; right: 8px; bottom: 8px; z-index: 60; padding: 2px 8px !important; font-size: 13px !important; opacity: 0.55;
+}
+#dev-tab:hover, #dev-tab[aria-expanded="true"] { opacity: 1; }
+#dev-menu {
+  position: fixed; right: 8px; bottom: 40px; z-index: 60; width: 270px; max-height: calc(100vh - 56px); overflow: auto;
+  background: var(--parch); color: var(--ink); border: 2px solid var(--madder); padding: 10px 12px; font-size: 15px;
+  box-shadow: 0 6px 24px rgba(0,0,0,0.5);
+}
+#dev-menu[hidden] { display: none; }
+#dev-menu h2 { margin: 0 0 6px; font-family: var(--display); font-size: 18px; }
+#dev-menu h3 { margin: 10px 0 4px; font-size: 14px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-2); }
+#dev-menu .row { display: flex; gap: 6px; align-items: center; margin-bottom: 5px; flex-wrap: wrap; }
+#dev-menu label { display: flex; gap: 4px; align-items: center; font-size: 14px; }
+#dev-menu input, #dev-menu select {
+  font: inherit; font-size: 14px; color: var(--ink); background: #fff8; border: 1px solid var(--ink-soft); padding: 2px 4px; min-width: 0;
+}
+#dev-menu input[type="number"] { width: 64px; }
+#dev-menu select[name="crop"] { width: 100%; }
+#dev-menu button { padding: 3px 9px !important; font-size: 14px !important; }
+#dev-note { min-height: 1.3em; margin: 8px 0 0; font-size: 14px; font-style: italic; color: var(--ink-2); }
+#dev-menu label.check { font-size: 14px; }
