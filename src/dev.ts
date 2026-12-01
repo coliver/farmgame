@@ -6,7 +6,7 @@ import {
   CROPS, EDITION_TEXT, FIXTURES, FORECASTS, HEIRLOOMS, LAND_ORDER, SEASON_NAMES, SHED_ORDER, TUNING, WORKS, WORK_ORDER, inSeason, seasonList,
   type CropId, type Edition, type FixtureId, type ForecastId, type HeirloomId,
 } from './data';
-import { canSize, facingTile, plotAt, seasonIdx, setCalendar, yearOf, say, type Game, type Plot } from './game';
+import { canSize, cheats, facingTile, plotAt, seasonIdx, setCalendar, yearOf, say, type Game, type Plot } from './game';
 
 const HEIRLOOM_IDS = Object.keys(HEIRLOOMS) as HeirloomId[];
 const FORECAST_IDS = Object.keys(FORECASTS) as ForecastId[];
@@ -131,6 +131,8 @@ function panelHtml(g: Game) {
         <button data-dev="fixture">Give</button></div>
       <div class="row"><button data-dev="land">Clear all land</button><button data-dev="works">Build all works</button></div>
       <div class="row"><button data-dev="everything">Give everything</button></div></section>
+    <section><h3>Time</h3>
+      <label class="check"><input name="freeTime" type="checkbox"${cheats.freeTime ? ' checked' : ''}> Actions and steps cost no time</label></section>
     <section><h3>Crops</h3>
       <div class="row"><button data-dev="ripenAll">Ripen all</button><button data-dev="ripenOne">Ripen faced</button></div>
       <div class="row"><button data-dev="removeAll">Remove all</button><button data-dev="removeOne">Remove faced</button></div></section>
@@ -200,6 +202,11 @@ export function mountDevMenu(host: DevHost) {
   });
   // Typing in the panel must not walk the farmer or pick seeds.
   for (const type of ['keydown', 'keyup'] as const) panel.addEventListener(type, e => e.stopPropagation());
+  panel.addEventListener('change', e => {
+    if ((e.target as HTMLInputElement).name !== 'freeTime') return;
+    cheats.freeTime = (e.target as HTMLInputElement).checked;
+    done(cheats.freeTime ? 'Time is stopped: nothing costs daylight.' : 'Daylight runs as normal.');
+  });
   tab.addEventListener('click', () => toggle());
   window.addEventListener('keydown', e => {
     if (e.code !== 'Backquote' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;

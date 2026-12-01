@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from 'vitest';
-import { FIELD, newRun, plotAt, seasonIdx, setCalendar, type Game } from '../src/game';
+import { FIELD, cheats, interact, move, newRun, plotAt, seasonIdx, setCalendar, type Game } from '../src/game';
 import { devWanted } from '../src/dev-flag';
 import { buildAllWorks, clearAllLand, giveFixture, giveForecast, giveHeirloom, giveMoney, giveSeeds, mountDevMenu, removeCrops, ripenCrops, setMoney } from '../src/dev';
 import { HEIRLOOMS, LAND_ORDER, SHED_ORDER, TUNING, WORKS, WORK_ORDER } from '../src/data';
@@ -103,6 +103,21 @@ describe('dev items', () => {
   });
 });
 
+describe('dev free time', () => {
+  it('steps and actions cost no daylight while it is on, and cost it again once off', () => {
+    const g = farm();
+    g.player = { x: FIELD.x0, y: FIELD.y0 - 2, facing: 'down' };
+    cheats.freeTime = true;
+    try {
+      move(g, 'down');
+      interact(g); // till
+      expect(g.minutes).toBe(0);
+    } finally { cheats.freeTime = false; }
+    move(g, 'up');
+    expect(g.minutes).toBeGreaterThan(0);
+  });
+});
+
 describe('dev flag', () => {
   beforeEach(() => localStorage.clear());
   it('?dev turns it on and the browser remembers; ?dev=0 forgets', () => {
@@ -136,6 +151,11 @@ describe('dev panel', () => {
     set('crop', 'melon'); set('edition', 'iridium'); set('count', '2'); press('seed');
     expect(g.pouch.filter(s => s.crop === 'melon' && s.edition === 'iridium').length).toBe(2);
     expect(g.hand.some(s => s.crop === 'melon')).toBe(true);
+    const box = panel.querySelector<HTMLInputElement>('[name="freeTime"]')!;
+    box.checked = true; box.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(cheats.freeTime).toBe(true);
+    box.checked = false; box.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(cheats.freeTime).toBe(false);
     press('everything');
     expect(g.heirlooms.length).toBe(Object.keys(HEIRLOOMS).length);
     expect(SHED_ORDER.every(f => (g.shed[f] ?? 0) > 0)).toBe(true);
