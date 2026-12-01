@@ -342,6 +342,7 @@ describe('shipping bin', () => {
     open(g, 'ship');
     expect(text('#overlay')).toContain('Your basket is empty');
     expect($('[data-act=sellProduce]')!.hasAttribute('disabled')).toBe(true);
+    expect($('[data-act=askSellAll]')!.hasAttribute('disabled')).toBe(true);
     expect($$('.order-rows .order')).toHaveLength(4);
     expect($$('.order-rows [data-act=fill]').every(b => b.hasAttribute('disabled'))).toBe(true);
     expect(text('.order-rows .order.filled')).toContain('Filled');

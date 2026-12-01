@@ -707,6 +707,12 @@ export function sellSelected(g: Game): number {
   return coins;
 }
 
+/** Sell the whole basket, whatever is picked. Returns the coins it fetched. */
+export function sellAll(g: Game): number {
+  g.shipSel = g.basket.map(p => p.uid);
+  return sellSelected(g);
+}
+
 /** Fill order `i` with the picked produce, if it fills it exactly. */
 export function fillOrder(g: Game, i: number): boolean {
   const o = g.orders[i];

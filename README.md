@@ -35,7 +35,7 @@ Every push to `main` runs the tests, builds the game and publishes it to GitHub 
 
 1. **Seeds are cards.** Each morning you draw up to 7 from your Seed Pouch, from the seeds that grow this season. Once a day you can swap the seeds still in your hand for as many fresh ones, for free, and when the pile runs out it is reshuffled from the Pouch. Walk to the field, till a plot, plant a seed and water it every day it is growing.
 2. **Daylight sets the pace.** Walking and farm actions move the clock. At sunset you head home to sleep; you can also sleep early at the farmhouse door. A tag at the tile you face says what `E` will do there and how many minutes it costs.
-3. **Sell anything.** Harvested produce goes into your Basket. At the Shipping Bin, pick any produce and sell it. Each crop has a price; Silver sells for 1.5×, Gold 2×, Iridium 3×. Sort the cards by harvest order, crop, family, quality or price.
+3. **Sell anything.** Harvested produce goes into your Basket. At the Shipping Bin, pick any produce and sell it, or use **Sell all** to empty the Basket once you confirm. Each crop has a price; Silver sells for 1.5×, Gold 2×, Iridium 3×. Sort the cards by harvest order, crop, family, quality or price.
 4. **Fill orders.** Each week posts three orders, such as "3 Carrots", "4 Roots, Silver or better", "Three Sisters" or "4 different crops". Pick exactly what one asks for and fill it at the bin for about four times what the produce would sell for, and sometimes a new seed. Unfilled orders lapse quietly at the end of the week.
 5. **Visit the Traveling Cart.** Every week runs 5 days; then the Cart calls with two Heirlooms, two packs (Seed Packets or Forecast Packs), and everything for the farm.
 6. **Make the farm your own.** The Cart can clear the bramble meadows at either end of the field for more ground, and sells Sprinklers, stepping stones, fences, flower beds, a bee skep, lanterns, benches and a scarecrow. Place them with `R` on grass or untilled field; `U` lifts one back into your shed whenever you like, for nothing. Stepping stones, like the lane, take 3 minutes a step instead of 5.
@@ -79,8 +79,8 @@ The farm saves automatically after every action, so you can close or reload the 
 | `H` | Help |
 | `M` | Sound on / off (remembered between visits) |
 | `N` | Music on / off (remembered between visits) |
-| `Enter` (main or numpad) | Confirm: begin, sleep, leave the fair or the Cart; at the bin, fill the order the picked produce matches, or sell it |
-| `Esc` | Close a panel, or skip a pack |
+| `Enter` (main or numpad) | Confirm: begin, sleep, leave the fair or the Cart; at the bin, fill the order the picked produce matches, or sell it, or say yes to Sell all |
+| `Esc` | Close a panel, call off Sell all, or skip a pack |
 
 At the harvest fair, `1`–`3` chooses the prize seed.
 

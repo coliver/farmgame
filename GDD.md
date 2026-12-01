@@ -123,6 +123,8 @@ Open the bin and pick any produce from your Basket. With produce picked you can 
 ### 5.1 Sell
 Sell the picked produce for its combined price, with heirloom bonuses (§9) and a Market week's $1 included. There is no limit on how much or how often you sell.
 
+**Sell all** sells the whole Basket, whatever is picked. It first shows the count and the total and waits for a yes (the button or Enter). Esc, "Keep them" or any other click calls it off.
+
 ### 5.2 Fill an order
 Each week posts **three orders**. When your picked produce is exactly what an order asks for, you can fill it. Filling pays the reward and sometimes adds a seed to your Pouch. Enter at the bin fills the first order your pick matches; if it matches none, Enter sells.
 
@@ -355,8 +357,8 @@ Built as proposed: see §10. Left out: pages for weather, seed editions and deco
 | B | Open the Almanac. In it, arrows, A D or 1–3 turn the pages; B, Enter or Esc close it |
 | C | Dress your farmer (looks only) |
 | H · M · N | Help · sound · music |
-| Esc | Close a panel, or skip a pack |
-| Enter | Confirm the panel's main action (at the bin: fill a matching order, else sell; at the fair: on to the Cart) |
+| Esc | Close a panel, call off Sell all, or skip a pack |
+| Enter | Confirm the panel's main action (at the bin: say yes to a waiting Sell all, else fill a matching order, else sell; at the fair: on to the Cart) |
 | 1–3 (fair) | Choose the prize seed |
 | 1–4 (Cart) | Buy a shelf item; 1–3 chooses from an open pack |
 | Shift+1–9 (Cart) | Buy for the farm: a meadow, or something to place |
