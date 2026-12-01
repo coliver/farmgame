@@ -24,7 +24,7 @@ npm run dev        # play at http://localhost:5173
 | `npm run build:single` | Typecheck, then build the whole game into one file, `dist-single/yield.html`, that opens from disk with a double-click and plays offline |
 | `npm test` | Run all tests |
 | `npm run coverage` | Run tests with coverage; fails below 90% for branches, statements, functions or lines. HTML report in `coverage/` |
-| `npm run sim` | Play 200 simulated farms for two years and report income, coins and when things are bought |
+| `npm run sim` | Play 200 simulated farms for two years and report income, coins, when things are bought and how the Almanac fills |
 | `npm run sim -- value` | Measure what each heirloom, meadow and the Sprinklers add to a week's income (about 12 minutes on 12 cores) |
 
 The fonts ship with the game (from the `@fontsource` packages), so it needs no network: EB Garamond for all text and numbers, and IM Fell English SC for titles.
@@ -52,11 +52,13 @@ Every push to `main` runs the tests, builds the game and publishes it to GitHub 
 
 **Weather** changes each week and never does harm: Showers or Snow water the field for you, a Warm spell grows crops two days a night, Long days add daylight, and a Market week pays $1 more for every produce. The week's glyph sits beside its name in the top bar.
 
-**The harvest fair** closes each year after Winter: the year's coins, harvests, orders and kinds of crop as rosettes, best in show, and a prize seed with an edition. Then the farm goes on, for as long as you like.
+**The Almanac** (`B`) is the long game: a book of every crop at every quality, every kind of order you fill and every heirloom, 90 entries in all. A higher quality fills the lower marks too. Complete a set and a keepsake waits in your shed: a sundial, a birdbath, a corn dolly, a weathervane, a market stall or an heirloom chest.
+
+**The harvest fair** closes each year after Winter: the year's coins, harvests, orders, kinds of crop and new Almanac entries as rosettes, best in show, and a prize seed with an edition. Then the farm goes on, for as long as you like.
 
 ### Saving
 
-The farm saves automatically after every action, so you can close or reload the page and pick up where you left off. One farm is kept, in the browser's local storage. It belongs to that browser and address: another browser, or the dev server on a different port, starts its own. **New farm** (in Help, or the touch menu) starts over. Farms saved before seasons carry on, with crops already in the ground sleeping if they're out of season. Farms saved with Charms keep them as Heirlooms (Seed Maker becomes the Horn of Plenty), and unplaced fixtures wait in the shed. Saves from the earlier quota version can't be read and start a new farm.
+The farm saves automatically after every action, so you can close or reload the page and pick up where you left off. One farm is kept, in the browser's local storage. It belongs to that browser and address: another browser, or the dev server on a different port, starts its own. **New farm** (in Help, or the touch menu) starts over. Farms saved before seasons carry on, with crops already in the ground sleeping if they're out of season. Farms saved with Charms keep them as Heirlooms (Seed Maker becomes the Horn of Plenty), and unplaced fixtures wait in the shed. A farm saved before the Almanac gets one begun from its heirlooms, Basket, this year's crops and this week's filled orders. Saves from the earlier quota version can't be read and start a new farm.
 
 ### Controls
 
@@ -72,6 +74,7 @@ The farm saves automatically after every action, so you can close or reload the 
 | `Q` | Swap the seeds in your hand for fresh ones, once a day (twice with the Seed Tin) |
 | `Z` / `X` | Use Forecast slot 1 / 2 (or click it). Hard Frost asks for a second press before it removes a seed |
 | `P` | Seed Pouch |
+| `B` | The Almanac. `←` `→`, `A` `D` or `1`–`3` turn its pages; `B`, `Enter` or `Esc` close it |
 | `C` | Dress your farmer, from the farm or the title page: skin, hair, hair style, hat, smock, trousers (looks only, remembered between farms) |
 | `H` | Help |
 | `M` | Sound on / off (remembered between visits) |
@@ -97,15 +100,15 @@ Touch screens (detected with the CSS `pointer: coarse` media query) get a landsc
 - **The big button on the right** does what `E` does, and names it ("Water Kale, 10 min").
 - **Fertilise, Place, Lift, Un-till and Pull up** buttons appear above it when there is something for them to do.
 - **Seed cards** in the top left: tap to select. The round arrow beside them redraws.
-- **☰ Almanac** opens a drawer with the heirlooms, Forecasts (tap to use), the shed (tap to choose what to place) and the basket, and buttons for the Pouch, help, sound, music, your farmer and a new farm. The week's orders stay in the top bar as colour swatches and their pay.
+- **☰ Satchel** opens a drawer with the Almanac at its head (tap anything in the book to read about it), then the heirlooms, Forecasts (tap to use), the shed (tap to choose what to place) and the basket, and buttons for the Pouch, help, sound, music, your farmer and a new farm. The week's orders stay in the top bar as colour swatches and their pay.
 
 On any panel, `Tab` moves between its buttons and cards, and `Enter` or `Space` presses the one in focus. On the farm, `Tab` cycles the seed hand instead.
 
 ## Prototype contents
 
-18 crops across four seasons · 6 kinds of weather · the harvest fair · 4 kinds of order · 11 Heirlooms · 6 Forecasts · 4 seed editions · 2 meadows to clear · 8 things to place · the Cart · synthesised sound and music · autosave.
+18 crops across four seasons · 6 kinds of weather · the harvest fair · 4 kinds of order · 11 Heirlooms · 6 Forecasts · 4 seed editions · 2 meadows to clear · 8 things to place · the 90-entry Almanac and its 6 keepsakes · the Cart · synthesised sound and music · autosave.
 
-**Planned next:** an Almanac collection book, with a design proposed in [GDD.md](GDD.md) §11.3. Heirloom and homestead prices were set with a simulated player; once everything lasting is bought, during the second year, coins gather again.
+Open questions are in [GDD.md](GDD.md) §12.4. Heirloom and homestead prices were set with a simulated player; once everything lasting is bought, during the second year, coins gather again.
 
 ## Code map
 
@@ -113,6 +116,7 @@ On any panel, `Tab` moves between its buttons and cards, and `Enter` or `Space` 
 |---|---|
 | [src/data.ts](src/data.ts) | All content and tuning numbers: crops and their seasons, heirlooms, Forecasts, the homestead, weather, `TUNING` |
 | [src/orders.ts](src/orders.ts) | Sale prices and the weekly order board. Pure functions |
+| [src/almanac.ts](src/almanac.ts) | The Almanac's entries, sets and keepsakes. Pure functions |
 | [src/game.ts](src/game.ts) | Run state and rules. No DOM |
 | [src/render.ts](src/render.ts) | Canvas drawing: the farm, crops, placed things and the farmer |
 | [src/ambient.ts](src/ambient.ts) | The moving layer: wind, water, smoke, seasonal motes, weather and light |
@@ -147,6 +151,8 @@ Tests use Vitest. Browser-facing files run under jsdom with a stubbed canvas, so
 | [tests/seasons.test.ts](tests/seasons.test.ts) | Seasonal crops, dormancy, season bundles, weather and the harvest fair |
 | [tests/seasons-ui.test.ts](tests/seasons-ui.test.ts) | How seasons, weather and the fair show on screen |
 | [tests/homestead.test.ts](tests/homestead.test.ts) | Heirlooms, clearing the meadows, and placing and lifting things on the farm |
+| [tests/almanac.test.ts](tests/almanac.test.ts) | What writes an Almanac entry, keepsakes, and beginning the book of an older farm |
+| [tests/almanac-ui.test.ts](tests/almanac-ui.test.ts) | The book on screen: opening it, its pages, new entries and notices |
 | [tests/render.test.ts](tests/render.test.ts) | Canvas renderer |
 | [tests/audio.test.ts](tests/audio.test.ts) | Synth, mute preference and sound cues |
 | [tests/farmer.test.ts](tests/farmer.test.ts) | Farmer looks and the remembered choice |

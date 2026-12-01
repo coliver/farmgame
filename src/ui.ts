@@ -2,8 +2,12 @@
 import {
   CROPS, EDITION_TEXT, FIXTURES, FORECASTS, HEIRLOOMS, LAND,
   QUALITY_NAME, SEASON_NAMES, TUNING, WEATHER, inSeason, seasonList,
-  type CropId, type FixtureId, type ForecastId, type HeirloomId, type LandId,
+  type CropId, type FixtureId, type ForecastId, type HeirloomId, type LandId, type Quality,
 } from './data';
+import {
+  CROP_IDS, ENTRY_COUNT, HEIRLOOM_IDS, PAGES, PAGE_IDS, QUALITIES, SETS, STAMP_IDS, STAMP_NAME, countFound, cropEntry, foundInYear,
+  heirloomEntry, isFound, orderEntry, yearOfSeason, type EntryId, type KeepsakeSet, type PageId, type StampId,
+} from './almanac';
 import { isMusicOn, isMuted } from './audio';
 import { PART_ORDER, PARTS, look, type Part } from './farmer';
 import { PORTRAIT_H, PORTRAIT_W, cropIcon, fixtureIcon, landIcon } from './render';
@@ -34,6 +38,7 @@ const dayPips = (n: number) => `<span class="pips" aria-hidden="true">${'<i></i>
 
 /** Line icons for the HUD's small buttons, drawn in the current text colour. */
 const ICONS = {
+  book: '<path d="M10 5.2C8 3.7 5.4 3.4 2.8 4v11.6c2.6-.6 5.2-.3 7.2 1.2 2-1.5 4.6-1.8 7.2-1.2V4c-2.6-.6-5.2-.3-7.2 1.2z"/><path d="M10 5.2v11.6"/>',
   help: '<circle cx="10" cy="10" r="7.5"/><path d="M7.6 7.8a2.5 2.5 0 1 1 3.3 2.4c-.6.3-.9.7-.9 1.4v.5"/><circle cx="10" cy="14.4" r=".5" class="fill"/>',
   farmer: '<path d="M3.5 8.2h13M6.4 8.2c0-2.7 1.5-4.6 3.6-4.6s3.6 1.9 3.6 4.6"/><circle cx="10" cy="10.8" r="2.5"/><path d="M4.6 18c.6-2.9 2.8-4.5 5.4-4.5s4.8 1.6 5.4 4.5"/>',
   sound: '<path d="M3 8h3l4-3.5v11L6 12H3z"/><path d="M13 7.6a3.4 3.4 0 0 1 0 4.8M15.2 5.4a6.5 6.5 0 0 1 0 9.2"/>',
@@ -120,10 +125,13 @@ function forecastCard(id: ForecastId, i: number, opts: { act?: string; key?: str
 
 const muteButton = () => `<button data-act="mute" aria-pressed="${!isMuted()}">Sound ${isMuted() ? 'off' : 'on'} <kbd>M</kbd></button>`;
 
+/** The mark on a button that leads to something unread in the Almanac. */
+const newDot = (show: boolean) => (show ? '<i class="new-dot" aria-hidden="true"></i><span class="sr-only">, new entries</span>' : '');
+
 /** A small round HUD button: an icon, its name for screen readers, its key in the hover card. */
-function iconButton(act: string, ic: keyof typeof ICONS, name: string, key: string, pressed?: boolean) {
-  return `<button type="button" class="icon-btn" data-act="${act}" aria-label="${name}" ${pressed === undefined ? '' : `aria-pressed="${pressed}"`}
-    ${tip(name, '', key)}>${icon(ic)}</button>`;
+function iconButton(act: string, ic: keyof typeof ICONS, name: string, key: string, pressed?: boolean, fresh = false) {
+  return `<button type="button" class="icon-btn" data-act="${act}" aria-label="${name}${fresh ? ', new entries' : ''}" ${pressed === undefined ? '' : `aria-pressed="${pressed}"`}
+    ${tip(name, fresh ? 'New entries to see.' : '', key)}>${icon(ic)}${newDot(fresh)}</button>`;
 }
 
 // ---------------------------------------------------------------- panels
@@ -170,12 +178,13 @@ function renderHud(g: Game) {
         <svg viewBox="0 0 12 16" aria-hidden="true"><path d="M6 1C4 5 1.5 7.6 1.5 10.5a4.5 4.5 0 0 0 9 0C10.5 7.6 8 5 6 1z"/></svg><b>${g.can}</b><span class="sr-only"> water in the can</span></span>
       <span class="money" ${tip('Purse', 'Earned at the Shipping Bin, spent at the Traveling Cart.')}>$<b>${g.money}</b></span>
       <span class="hud-menu">
+        ${iconButton('almanac', 'book', 'Almanac', 'B', undefined, g.almanac.fresh.length > 0)}
         ${iconButton('help', 'help', 'Help', 'H')}
         ${iconButton('farmer', 'farmer', 'Your farmer', 'C')}
         ${iconButton('mute', isMuted() ? 'soundOff' : 'sound', 'Sound', 'M', !isMuted())}
         ${iconButton('music', isMusicOn() ? 'music' : 'musicOff', 'Music', 'N', isMusicOn())}
       </span>
-      <button class="drawer-btn touch-only" data-act="drawer" aria-expanded="${drawer}">☰ Almanac</button>
+      <button class="drawer-btn touch-only" data-act="drawer" aria-expanded="${drawer}">☰ Satchel${newDot(g.almanac.fresh.length > 0)}</button>
     </div>`;
 }
 
@@ -241,6 +250,7 @@ function renderRight(g: Game) {
     g.fertiliser ? `<span ${tip('Fertiliser', 'Fertilised soil grows Silver, then Gold, produce.', 'F')}><i aria-hidden="true">✱</i><b>${g.fertiliser}</b><span class="sr-only"> fertiliser</span></span>` : '',
   ].join('');
   $('right').innerHTML = `
+    <button class="book-open touch-only" data-act="almanac">Almanac ${countFound(g.almanac, ALL_ENTRIES)}/${ENTRY_COUNT}${newDot(g.almanac.fresh.length > 0)}</button>
     <section class="plate kit">
       ${heirlooms.length ? `<div class="label">Heirlooms</div><div class="tiles heirlooms">${heirlooms.join('')}</div>` : ''}
       <div class="label">Forecasts</div>
@@ -395,7 +405,7 @@ function restartModal() {
   return `<div class="modal small">
     <div class="kicker">A fresh almanac</div>
     <h2>Abandon this farm?</h2>
-    <p>Your saved farm is replaced by a new one. This cannot be undone.</p>
+    <p>Your saved farm and its Almanac are replaced by new ones. This cannot be undone.</p>
     <div class="actions"><button class="primary" data-act="close">Keep farming <kbd>Esc</kbd></button><button data-act="newRun">Start over</button></div>
   </div>`;
 }
@@ -418,7 +428,7 @@ function farmerModal() {
   return `<div class="modal farmer">
     <div class="kicker">The Farmer</div>
     <h2>Who tends this farm?</h2>
-    <p class="muted">Looks only: the almanac keeps them for every farm.</p>
+    <p class="muted">Looks only, kept for every farm.</p>
     <canvas id="farmer-preview" width="${PORTRAIT_W * 4}" height="${PORTRAIT_H * 4}" role="img"
       aria-label="Your farmer from the front, the side and behind"></canvas>
     <div class="looks">${PART_ORDER.map(lookRow).join('')}</div>
@@ -440,6 +450,7 @@ function helpModal() {
         <p><b>Weather</b> changes with the week: showers that water for you, warm spells, long days, market weeks. None of it does harm.</p>
         <p>Each year ends with the <b>harvest fair</b>, a look back at the year and a prize. Then the farm carries on.</p>
         <p><b>Compost</b> spare seeds or produce for fertiliser. Fertilised soil grows Silver, then Gold, produce.</p>
+        <p>The <b>Almanac</b> records every crop at every quality, every kind of order you fill and every heirloom. Complete a set and a keepsake for the farm waits in your shed.</p>
         <p>Each weekend the <b>Traveling Cart</b> calls with Heirlooms to keep, seed and forecast packs, and things for the farm: Sprinklers, stepping stones, fences, flowers. It can clear the meadows at either end of the field, too.</p>
         <p><b>Place</b> what you buy on grass or untilled field, and lift it again whenever you like. Nothing is spent.</p>
         <p class="keys-only"><b>Hover</b> any card, heirloom, number or button to read what it does.</p>
@@ -449,7 +460,7 @@ function helpModal() {
         <tr><td>Big button</td><td>Till, plant, water, harvest, use. It names what it will do.</td></tr>
         <tr><td>Small buttons</td><td>Fertilise, place or lift, un-till or pull up, when you can</td></tr>
         <tr><td>Seed cards</td><td>Tap to select</td></tr>
-        <tr><td>☰ Almanac</td><td>Heirlooms, forecasts, the shed, basket, pouch</td></tr>
+        <tr><td>☰ Satchel</td><td>The Almanac, heirlooms, forecasts, the shed, basket, pouch</td></tr>
       </table>
       <table class="keys keys-only">
         <tr><td><kbd>WASD</kbd> / arrows</td><td>Walk</td></tr>
@@ -461,6 +472,7 @@ function helpModal() {
         <tr><td><kbd>Q</kbd></td><td>Redraw your hand, once a day</td></tr>
         <tr><td><kbd>Z</kbd> / <kbd>X</kbd></td><td>Use forecast</td></tr>
         <tr><td><kbd>P</kbd></td><td>Seed Pouch</td></tr>
+        <tr><td><kbd>B</kbd></td><td>The Almanac</td></tr>
         <tr><td><kbd>C</kbd></td><td>Dress your farmer</td></tr>
         <tr><td><kbd>M</kbd></td><td>Sound on / off</td></tr>
         <tr><td><kbd>N</kbd></td><td>Music on / off</td></tr>
@@ -484,6 +496,161 @@ function pouchModal(g: Game) {
     <h2>Your Seed Pouch</h2>
     <div class="cards wrap">${awake.map((s, i) => seedCard(s, i)).join('')}
       ${asleep.length ? `<h4 class="asleep-head">Waiting for their season · ${asleep.length}</h4>${asleep.map((s, i) => seedCard(s, i, { asleep: true })).join('')}` : ''}</div>
+    <div class="actions"><button class="primary" data-act="close">Close <kbd>Esc</kbd></button></div>
+  </div>`;
+}
+
+// ---------------------------------------------------------------- the almanac
+
+const ALL_ENTRIES = PAGE_IDS.flatMap(p => PAGES[p].entries);
+
+/** Which page the book lies open at, and what was last tapped. Neither is part of the farm. */
+let bookPage: PageId = 'crops';
+let picked: string | null = null;
+export function turnTo(page: PageId) { bookPage = page; picked = null; }
+export function turnPage(step: number) {
+  turnTo(PAGE_IDS[(PAGE_IDS.indexOf(bookPage) + step + PAGE_IDS.length) % PAGE_IDS.length]);
+}
+/** Open at the first page with something new, else where the book was left. */
+export function openBook(g: Game) {
+  turnTo(PAGE_IDS.find(p => PAGES[p].entries.some(e => g.almanac.fresh.includes(e))) ?? bookPage);
+}
+/** A touch screen has no hover: a tap puts an item's words under the page. */
+export function pickEntry(id: string) { picked = id; }
+
+/** One thing on a page: its name, and what to say about it. */
+interface Note { title: string; text: string }
+
+const dated = (season: number) => (season
+  ? `${SEASON_NAMES[(season - 1) % 4]}, Year ${roman(yearOfSeason(season))}`
+  : 'before the book was begun');
+const foundText = (g: Game, id: EntryId) => `First found ${g.almanac.found[id] ? 'in ' : ''}${dated(g.almanac.found[id]!)}.`;
+
+const HOW_QUALITY = [
+  'Harvest one.',
+  'Harvest it from enriched soil.',
+  'Harvest it from soil enriched twice.',
+  'Grow an Iridium seed, or let the Lucky Clover lift a Gold harvest.',
+];
+const HOW_STAMP: Record<StampId, string> = {
+  crop: 'Fill an order for several of one crop.', Root: 'Fill an order for Roots.', Greens: 'Fill an order for Greens.',
+  Fruit: 'Fill an order for Fruit.', Field: 'Fill an order for Field crops.', sisters: 'Fill a Three Sisters order.',
+  variety: 'Fill an order for different crops.',
+};
+
+function cropNote(g: Game, id: CropId): Note {
+  const c = CROPS[id];
+  const where = `${c.family} family. Grows in ${seasonList(id)}.`;
+  if (!isFound(g.almanac, cropEntry(id, 0))) return { title: c.name, text: `Not yet harvested. ${where}` };
+  const n = g.almanac.harvested[id];
+  const marks = QUALITIES.map(q => {
+    const e = cropEntry(id, q);
+    return `${QUALITY_NAME[q]}: ${isFound(g.almanac, e) ? dated(g.almanac.found[e]!) : 'not yet'}.`;
+  }).join(' ');
+  return { title: c.name, text: `${where}${n ? ` ${n} harvested.` : ''} ${marks}` };
+}
+function markNote(g: Game, id: CropId, q: Quality): Note {
+  const e = cropEntry(id, q);
+  return { title: `${QUALITY_NAME[q]} ${CROPS[id].name}`, text: isFound(g.almanac, e) ? foundText(g, e) : `Not yet found. ${HOW_QUALITY[q]}` };
+}
+function stampNote(g: Game, s: StampId): Note {
+  const e = orderEntry(s);
+  return { title: STAMP_NAME[s], text: isFound(g.almanac, e) ? foundText(g, e) : `Not yet stamped. ${HOW_STAMP[s]}` };
+}
+function heirloomNote(g: Game, h: HeirloomId): Note {
+  const e = heirloomEntry(h), def = HEIRLOOMS[h];
+  return { title: def.name, text: `${def.text}. ${isFound(g.almanac, e) ? foundText(g, e) : 'Not yet found. The Traveling Cart sells it.'}` };
+}
+function setNote(g: Game, s: KeepsakeSet): Note {
+  const have = countFound(g.almanac, s.entries);
+  return {
+    title: FIXTURES[s.keepsake].name,
+    text: `${s.goal}: ${have} of ${s.entries.length}. ${g.almanac.keepsakes.includes(s.keepsake)
+      ? 'Yours. It is in your shed or on your farm.' : 'Complete the set and it waits in your shed.'}`,
+  };
+}
+/** The words for a tapped item: `crop:kale`, `order:sisters`, `heirloom:seedTin` or `set:chest`. */
+function noteFor(g: Game, id: string): Note | null {
+  const [kind, key] = id.split(':');
+  if (kind === 'crop') return cropNote(g, key as CropId);
+  if (kind === 'order') return stampNote(g, key as StampId);
+  if (kind === 'heirloom') return heirloomNote(g, key as HeirloomId);
+  const set = SETS.find(s => s.keepsake === key);
+  return set ? setNote(g, set) : null;
+}
+
+/** One thing on a page, reachable by mouse, keyboard and finger alike. */
+function bookItem(cls: string, id: string, note: Note, inner: string, style = '') {
+  return `<button type="button" class="book-item ${cls}" data-act="entry" data-id="${id}" ${style ? `style="${style}"` : ''}
+    ${tip(note.title, note.text)}>${inner}<span class="sr-only">${note.title}. ${note.text}</span></button>`;
+}
+/** A crop's picture, or its colour where the canvas can't be read back. */
+const plantArt = (id: CropId) => {
+  const url = cropIcon(id);
+  return url ? `<i class="plant art" style="background-image:url(${url})"></i>` : `<i class="plant" style="--c:${CROPS[id].color}"></i>`;
+};
+const state = (g: Game, id: EntryId) => (isFound(g.almanac, id) ? `found${g.almanac.fresh.includes(id) ? ' fresh' : ''}` : 'unfound');
+
+function cropsPage(g: Game) {
+  return `<div class="book-page crops">${CROP_IDS.map(id => {
+    const seals = QUALITIES.map(q => {
+      const note = markNote(g, id, q);
+      return `<i class="mark q${q} ${state(g, cropEntry(id, q))}" ${tip(note.title, note.text)}></i>`;
+    }).join('');
+    const fresh = QUALITIES.some(q => g.almanac.fresh.includes(cropEntry(id, q)));
+    return bookItem(`specimen ${isFound(g.almanac, cropEntry(id, 0)) ? 'found' : 'unfound'}${fresh ? ' fresh' : ''}`, `crop:${id}`,
+      cropNote(g, id), `${plantArt(id)}<span class="marks" aria-hidden="true">${seals}</span>`);
+  }).join('')}</div>`;
+}
+
+/** What is pressed into each order's wax: the crops it asks for, or ones that stand for them. */
+const STAMP_ART: Record<StampId, CropId[]> = {
+  crop: ['radish', 'radish', 'radish'], Root: ['carrot'], Greens: ['cabbage'], Fruit: ['strawberry'], Field: ['sunflower'],
+  sisters: ['corn', 'bean', 'squash'], variety: ['beet', 'kale', 'tomato'],
+};
+const STAMP_WAX: Record<StampId, string> = {
+  crop: '#9c3b2a', Root: FAMILY_COLOR.Root, Greens: FAMILY_COLOR.Greens, Fruit: FAMILY_COLOR.Fruit, Field: FAMILY_COLOR.Field,
+  sisters: '#6f7f4a', variety: '#34466b',
+};
+function ordersPage(g: Game) {
+  return `<div class="book-page orders">${STAMP_IDS.map(s => bookItem(`wax ${state(g, orderEntry(s))}`, `order:${s}`, stampNote(g, s),
+    `<span class="press n${STAMP_ART[s].length}" aria-hidden="true">${STAMP_ART[s].map(plantArt).join('')}</span>`, `--wax:${STAMP_WAX[s]}`)).join('')}</div>`;
+}
+
+function heirloomsPage(g: Game) {
+  return `<div class="book-page heirlooms">${HEIRLOOM_IDS.map(h => bookItem(`frame ${state(g, heirloomEntry(h))}`, `heirloom:${h}`,
+    heirloomNote(g, h), `<span class="glyph" aria-hidden="true">${HEIRLOOMS[h].glyph}</span>`)).join('')}</div>`;
+}
+
+/** The keepsakes this page can earn: each one's picture, and how far its set has got. */
+function keepsakeRow(g: Game, page: PageId) {
+  return `<div class="keepsakes">${SETS.filter(s => s.page === page).map(s => {
+    const earned = g.almanac.keepsakes.includes(s.keepsake);
+    const f = FIXTURES[s.keepsake];
+    return bookItem(`keepsake ${earned ? 'earned' : 'locked'}`, `set:${s.keepsake}`, setNote(g, s),
+      `${art(fixtureIcon(s.keepsake), f.glyph)}<span class="progress" aria-hidden="true">${s.quality === undefined ? '' : `<i class="mark q${s.quality} found"></i>`}${earned
+        ? '<b>✓</b>' : `<b>${countFound(g.almanac, s.entries)}</b>/${s.entries.length}`}</span>`);
+  }).join('')}</div>`;
+}
+
+function almanacModal(g: Game) {
+  const total = countFound(g.almanac, ALL_ENTRIES);
+  const tabs = PAGE_IDS.map(p => {
+    const { name, entries } = PAGES[p];
+    const on = p === bookPage;
+    return `<button type="button" class="${on ? 'on' : ''}" data-act="page" data-v="${p}" aria-pressed="${on}">${name}
+      <small>${countFound(g.almanac, entries)}/${entries.length}</small>${newDot(!on && entries.some(e => g.almanac.fresh.includes(e)))}</button>`;
+  }).join('');
+  const page = bookPage === 'crops' ? cropsPage(g) : bookPage === 'orders' ? ordersPage(g) : heirloomsPage(g);
+  const note = picked ? noteFor(g, picked) : null;
+  return `<div class="modal almanac">
+    <div class="kicker">${total} of ${ENTRY_COUNT} entries</div>
+    <h2>The Almanac</h2>
+    <div class="book-bar" aria-hidden="true"><i style="width:${(100 * total) / ENTRY_COUNT}%"></i></div>
+    <div class="tabs" role="group" aria-label="Pages">${tabs}</div>
+    ${page}
+    ${keepsakeRow(g, bookPage)}
+    <p class="caption touch-only" role="status">${note ? `<b>${note.title}.</b> ${note.text}` : 'Tap anything to read about it.'}</p>
     <div class="actions"><button class="primary" data-act="close">Close <kbd>Esc</kbd></button></div>
   </div>`;
 }
@@ -587,6 +754,7 @@ function fairScreen(g: Game) {
       ${ribbon(f.harvested, 'produce harvested')}
       ${ribbon(f.ordersFilled, `order${f.ordersFilled === 1 ? '' : 's'} filled`)}
       ${ribbon(`${f.kinds.length}<i>/${Object.keys(CROPS).length}</i>`, 'kinds of crop grown')}
+      ${ribbon(foundInYear(g.almanac, f.year), 'new in the Almanac')}
     </div>
     ${best ? `<div class="best"><span class="rosette" aria-hidden="true">✪</span>
       ${produceCard({ uid: 0, crop: best.id, quality: f.best!.quality }, salePrice({ uid: 0, crop: best.id, quality: f.best!.quality }, []))}
@@ -635,6 +803,7 @@ function renderOverlay(g: Game) {
   else if (g.modal === 'help') html = helpModal();
   else if (g.modal === 'pouch') html = pouchModal(g);
   else if (g.modal === 'restart') html = restartModal();
+  else if (g.modal === 'almanac') html = almanacModal(g);
   const ov = $('overlay');
   // The panel is rebuilt on every render. Its entrance must play only when a different screen
   // appears, or it blinks out on each click.
@@ -681,8 +850,14 @@ function announce(g: Game) {
 export function renderToasts(g: Game) {
   announce(g);
   const now = performance.now();
-  $('toasts').innerHTML = g.log.filter(l => now - l.at < 4200).slice(-3)
-    .map(l => `<div class="toast ${l.tone}" style="opacity:${Math.min(1, (4200 - (now - l.at)) / 600)}">${l.text}</div>`).join('');
+  const recent = g.log.filter(l => now - l.at < 4200);
+  const fade = (at: number) => Math.min(1, (4200 - (now - at)) / 600);
+  $('toasts').innerHTML = recent.filter(l => l.tone !== 'stamp').slice(-3)
+    .map(l => `<div class="toast ${l.tone}" style="opacity:${fade(l.at)}">${l.text}</div>`).join('');
+  // The Almanac's notices sit above any panel, since orders and heirlooms are won inside one. They
+  // are redrawn as often as toasts, so each carries its age, and its entrance carries on from there.
+  $('stamps').innerHTML = recent.filter(l => l.tone === 'stamp').slice(-3)
+    .map(l => `<div class="stamp" style="opacity:${fade(l.at)};animation-delay:-${Math.round(now - l.at)}ms">${l.text}</div>`).join('');
 }
 
 // ---------------------------------------------------------------- hover cards

@@ -8,7 +8,7 @@ import {
   sellSelected, skipPack, sleep, untill, useForecast, walkable,
   type Dir, type Game, type Phase, type Seed,
 } from '../src/game';
-import { CROPS, FIXTURES, HEIRLOOMS, LAND, TUNING, type CropId, type Family, type HeirloomId, type LandId } from '../src/data';
+import { CROPS, FIXTURES, HEIRLOOMS, LAND, TUNING, type CropId, type Family, type HeirloomId, type KeepsakeId, type LandId } from '../src/data';
 import { SISTERS, fills } from '../src/orders';
 
 export interface Options {
@@ -49,6 +49,9 @@ export interface Week {
   heirlooms: number;
   land: number;
   sprinklers: number;
+  /** Almanac entries written so far, and the keepsakes they have earned. */
+  book: number;
+  keepsakes: KeepsakeId[];
   /** Lasting things on offer that the purse could cover: shelf heirlooms and the next meadow. */
   affordable: number;
   empties: number;
@@ -302,6 +305,7 @@ export function play(seed: number, weeks: number, opts: Options = DEFAULTS, kit?
       heirlooms: g.heirlooms.length, land: g.land.length,
       sprinklers: g.fixtures.filter(f => f.id === 'sprinkler').length,
       affordable, empties: fieldTiles(g).filter(([x, y]) => !plotAt(g, x, y)!.crop && !fixtureAt(g, x, y)).length, tally,
+      book: Object.keys(g.almanac.found).length, keepsakes: [...g.almanac.keepsakes],
     });
     leaveShop(g);
   }

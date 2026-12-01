@@ -4,14 +4,15 @@ import { ambience, play, toggleMusic, toggleMuted } from './audio';
 import {
   buy, buyHomestead, choosePack, choosePlacing, compostProduce, compostSeed, cyclePlacing, fertilise, fillOrder, fillable, interact,
   leaveFair, leaveShop, move, newRun, onPath, placeFixture, redrawHand, say, selectSeed, sellSelected, skipPack,
-  dayLength, facingTile, plotAt, sleep, toggleShip, untill, useForecast, walkable, type Dir, type Game,
+  dayLength, facingTile, plotAt, seeAlmanac, sleep, toggleShip, untill, useForecast, walkable, type Dir, type Game,
 } from './game';
+import { PAGE_IDS, type PageId } from './almanac';
 import { CH, CW, actFor, draw, drawPortrait, type View } from './render';
 import { look, randomLook, replaceLook, setLook, type Part } from './farmer';
 import { loadGame, saveGame } from './save';
 import { setSortMode, type SortMode } from './sort';
 import { CROPS, type FixtureId } from './data';
-import { armFrost, frostArmed, initTips, renderAll, renderToasts } from './ui';
+import { armFrost, frostArmed, initTips, openBook, pickEntry, renderAll, renderToasts, turnPage, turnTo } from './ui';
 import type { Steer } from './touch';
 
 const canvas = document.getElementById('cv') as HTMLCanvasElement;
@@ -35,7 +36,7 @@ function refresh() {
   for (const c of g.cues.splice(0)) {
     if (c === 'rain') view.rainAt = performance.now();
     if (c === 'newDay') view.dawnAt = performance.now();
-    if (c === 'order' || c === 'fair') celebrate();
+    if (c === 'order' || c === 'fair' || c === 'keepsake') celebrate();
     play(c, c === 'step' ? footing() : 1);
   }
   renderAll(g);
@@ -56,10 +57,16 @@ function begin() {
   play('open');
 }
 
-function openPanel(modal: 'help' | 'pouch' | 'restart' | 'farmer') {
+function openPanel(modal: 'help' | 'pouch' | 'restart' | 'farmer' | 'almanac') {
   g.modal = modal;
   setDrawer(false);
   play('open');
+}
+
+function openAlmanac() {
+  if (!farming()) return;
+  openBook(g);
+  openPanel('almanac');
 }
 
 /** The farmer panel opens from the title page or the farm, never over the Cart. */
@@ -68,6 +75,7 @@ function openFarmer() {
 }
 
 function closePanel() {
+  if (g.modal === 'almanac') seeAlmanac(g); // read: nothing in it is new now
   g.modal = null;
   play('close');
 }
@@ -163,6 +171,20 @@ function tryForecast(slot: number) {
   }
 }
 
+/** With the book open: B shuts it, the arrows or 1–3 turn its pages. */
+function bookKey(e: KeyboardEvent) {
+  const dir = KEY_DIR[e.code];
+  const digit = /^Digit([1-3])$/.exec(e.code);
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (dir) e.preventDefault();
+  if (e.repeat) return;
+  if (e.code === 'KeyB' || e.code === 'Enter' || e.code === 'NumpadEnter') closePanel();
+  else if (dir === 'left' || dir === 'right') { turnPage(dir === 'left' ? -1 : 1); play('select'); }
+  else if (digit) { turnTo(PAGE_IDS[Number(digit[1]) - 1]); play('select'); }
+  else return;
+  refresh();
+}
+
 /** The Traveling Cart and its packs: number keys pick, as the seed hand does on the farm. With
  *  Shift, they buy from the homestead stock. */
 function cartKey(e: KeyboardEvent) {
@@ -202,6 +224,7 @@ window.addEventListener('keydown', e => {
     if (confirmKey) { closePanel(); refresh(); }
     return;
   }
+  if (g.modal === 'almanac') { bookKey(e); return; }
   if (e.code === 'KeyC' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && (g.phase === 'intro' || farming())) {
     openFarmer(); refresh();
     return;
@@ -239,6 +262,7 @@ window.addEventListener('keydown', e => {
     case 'KeyX': after(() => tryForecast(1)); break;
     case 'KeyH': openPanel('help'); refresh(); break;
     case 'KeyP': openPanel('pouch'); refresh(); break;
+    case 'KeyB': if (!e.ctrlKey && !e.metaKey && !e.altKey) { openAlmanac(); refresh(); } break;
     case 'KeyQ': redrawHand(g); refresh(); break;
     case 'Tab': if (g.hand.length) { selectSeed(g, (g.selected + (e.shiftKey ? -1 : 1) + g.hand.length) % g.hand.length); refresh(); } break;
     default:
@@ -322,6 +346,9 @@ document.addEventListener('click', e => {
     case 'compostProduce': compostProduce(g, uid); break;
     case 'help': openPanel('help'); break;
     case 'pouch': openPanel('pouch'); break;
+    case 'almanac': openAlmanac(); break;
+    case 'page': turnTo(el.dataset.v as PageId); play('select'); break;
+    case 'entry': pickEntry(el.dataset.id!); break;
     case 'mute': mute(); break;
     case 'music': music(); break;
     case 'sort': setSortMode(el.dataset.sort as SortMode); play('select'); break;

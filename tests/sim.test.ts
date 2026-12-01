@@ -14,6 +14,10 @@ describe('the simulated player', () => {
       expect(w.tally.planted).toBeGreaterThan(0);
     }
     expect(weeks[5].heirlooms).toBeGreaterThan(0);
+    // the book fills as it farms, and never loses an entry
+    expect(weeks[0].book).toBeGreaterThan(0);
+    for (let i = 1; i < weeks.length; i++) expect(weeks[i].book).toBeGreaterThanOrEqual(weeks[i - 1].book);
+    expect(weeks[5].keepsakes).toEqual([]);
     expect(play(seedOf(0), 6)).toEqual(weeks);
   });
 
@@ -47,6 +51,8 @@ describe('the simulated player', () => {
     const weekly = weeklyReport(farms);
     expect(weekly).toContain('Y1 S4W3');
     expect(weekly).toContain('Year 1 medians');
+    expect(weekly).toMatch(/sundial\s+week \d+/);
+    expect(weekly).toMatch(/the whole book\s+never/);
     const richer = farms.map(f => f.map(w => ({ ...w, earned: w.earned + 30 })));
     const value = valueReport([{ context: 'bare', item: null, farms }, { context: 'bare', item: 'luckyClover', farms: richer }]);
     expect(value).toMatch(/luckyClover\s+300\s+30\.0\s+0\.0\s+10\.0/);

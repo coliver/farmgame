@@ -2,9 +2,9 @@
 
 *A cozy, walkable farming game where your seeds are a deck of cards.*
 
-Version 0.6 · 2026-11-30
+Version 0.7 · 2026-11-30
 
-Each section is marked **Built** (the game plays this way now) or **Planned** (designed, not yet built). A design marked **Proposed** has not been approved. Numbers in Built sections match [src/data.ts](src/data.ts) and [src/orders.ts](src/orders.ts); if they disagree, the code wins and this document should be corrected.
+Each section is marked **Built** (the game plays this way now) or **Planned** (designed, not yet built). A design marked **Proposed** has not been approved. Numbers in Built sections match [src/data.ts](src/data.ts), [src/orders.ts](src/orders.ts) and [src/almanac.ts](src/almanac.ts); if they disagree, the code wins and this document should be corrected.
 
 ---
 
@@ -14,7 +14,7 @@ Each section is marked **Built** (the game plays this way now) or **Planned** (d
 2. **Seeds are cards.** Each morning you draw a hand of seeds from your Pouch. Choosing which to plant, and where, is the day's main decision.
 3. **The farm grows with you.** Soil you enrich stays rich. Heirlooms are kept for good. Cleared land stays cleared, and what you place stays where you put it until you move it. Crops caught out of season sleep rather than die. The farm you return to keeps getting better.
 4. **Daylight sets the rhythm, not the stakes.** Every step and action spends time, so a well laid-out farm gets more done in a day. Running out of daylight only ends the day.
-5. **Goals invite; they never punish.** Weekly orders and (later) the Almanac give you something to aim for. Missing them costs nothing.
+5. **Goals invite; they never punish.** Weekly orders and the Almanac give you something to aim for. Missing them costs nothing.
 6. **No relationships.** There is no dating, gifting or friendship system. Any characters are functional only; the farmer is the only one in the game, and the Traveling Cart just trades.
 
 ## 2. Why the design changed
@@ -48,7 +48,7 @@ The cozy direction keeps the walkable farm, the seed cards and the folk-almanac 
   | Till | 20 (0 with Golden Hoe) |
   | Plant, water, harvest, fertilise, refill the can | 10 each |
   | Un-till | 10 |
-  | Sell, fill an order, compost, redraw, use a Forecast, pull up a sleeping crop, place or lift something | free |
+  | Sell, fill an order, compost, redraw, use a Forecast, pull up a sleeping crop, place or lift something, read the Almanac | free |
 
 - **Sunset:** when daylight runs out, you walk home to bed and the day ends. You can also sleep early at the farmhouse door.
 - **Night:** watered crops grow one day (two in a Warm spell), every plot dries out, then each Sprinkler waters the plots beside it ready for the morning. Sleeping crops do not grow.
@@ -161,7 +161,7 @@ The numbers are relative odds within each season. On the farm, Showers fall as a
 
 ### 6.2 The harvest fair
 After the last week of Winter, before the Cart, the **harvest fair** celebrates the year:
-- Four rosettes: coins earned (Gold-edition harvests included), produce harvested, orders filled, and kinds of crop grown (out of 18).
+- Five rosettes: coins earned (Gold-edition harvests included), produce harvested, orders filled, kinds of crop grown (out of 18), and entries new to the Almanac (§10).
 - **Best in show:** the finest produce harvested that year, judged by its sale price.
 - **A prize:** choose one of three Spring seeds, each with an edition. A prize not chosen at the fair waits at the Cart.
 
@@ -204,6 +204,8 @@ Bought things wait in **the shed**, shown as small pictures in the side panel wi
 | Bench | $30 | |
 | Scarecrow | $25 | There are still no crows; it keeps an eye on things |
 
+The Almanac's keepsakes (§10) go in the shed too, and are placed and lifted the same way. The Cart doesn't sell them.
+
 All but the stepping stones are solid. A thing on the field keeps that plot from being tilled until it is lifted. Fences and the rest can wall the farmer in, but whatever is in front of you can always be lifted, so it never traps you.
 
 ## 9. Heirlooms · Built
@@ -228,7 +230,52 @@ All eleven cost $2,490. They replace the Charms of earlier versions, which had 5
 
 The Horn of Plenty replaces **Seed Maker** (a copy of the harvested seed, 1 harvest in 3). A simulated player earned *less* with it: in a year the copies grew the Pouch from about 51 seeds to 205, of lower average value. A farm that had Seed Maker gets the Horn.
 
-## 10. Economy · Built
+## 10. The Almanac · Built
+
+A collection book in the game's folk-almanac style: every crop at every quality, every kind of order filled, every heirloom found. It is the long-term goal. It is read for free, on the farm, with `B` or its button.
+
+### 10.1 Entries
+Ninety, on three pages:
+
+| Page | Entries | Written when |
+|---|---|---|
+| Crops | Each of the 18 crops at Normal, Silver, Gold and Iridium (72) | Harvested |
+| Orders | A stamp for each: a single-crop order, each of the four families, Three Sisters, different crops (7) | An order of that kind is filled |
+| Heirlooms | The 11 heirlooms (11) | Bought |
+
+- **A higher quality fills the lower marks.** Enriched soil stays rich, so a Normal mark would otherwise get harder to earn as the farm improves.
+- A new entry shows a notice in the corner (above any open panel), sounds a stamp, and dots the book's button until the book is next closed. New entries are ringed in the book, and it opens at the first page that has one.
+- Each entry keeps the season and year it was first found. Crops count how many have been harvested.
+
+### 10.2 Keepsakes
+Completing a set puts a keepsake in the shed, once. Keepsakes are decoration and earn nothing.
+
+| Complete | Keepsake | Typical week |
+|---|---|---|
+| Every crop found | Sundial, whose shadow goes round with the day | 10 |
+| Every heirloom | Heirloom chest | 11 |
+| Every crop at Silver | Birdbath | 17 |
+| Every order stamp | Market stall | 22 |
+| Every crop at Gold | Corn dolly | 30 |
+| Every crop at Iridium | Weathervane | 65 |
+
+### 10.3 The book
+- Three pages, turned by tab, `←` `→` (or `A` `D`) or `1`–`3`. A count and a bar show how full the book is.
+- Crops are drawn plates with four quality seals; unfound ones are faint ink silhouettes. Orders are wax seals pressed with their crops; heirlooms sit in oval gilt frames.
+- Each page shows its keepsakes along the foot, in silhouette until earned, with how far each set has got.
+- Words stay in hover cards, which say when something was found or how to find it. On a touch screen a tap writes them under the page.
+
+### 10.4 One book per farm
+A new farm starts a new book. A farm saved before the Almanac gets one begun from what it can still show: its heirlooms, the produce in its Basket, this year's crops and best in show (and the year at the fair, if saved there), and the orders filled this week. Those entries are marked as found before the book was begun, count for no year, and complete keepsakes like any others. Harvest counts start from then. Older finds were never recorded.
+
+### 10.5 Pacing
+**Measured**: the simulated player (§11) on 200 farms over six years. It doesn't seek out missing entries, so a person who does would probably finish sooner.
+
+- A median of 26 entries by week 4, 68 by the end of year 1, 82 after year 2 and 86 after year 3.
+- The weeks in §10.2 are medians over all 200 farms. Within six years the Birdbath came to 196 of them, the Market stall to 190, the Corn dolly to 187 and the Weathervane to 125.
+- 120 farms filled the whole book within the six years, half of all farms by week 65. Iridium is the slow part.
+
+## 11. Economy · Built
 
 - **Income:** selling produce, filling orders, and Gold-edition harvests. You start with $10 and a Rain Forecast.
 - **Traveling Cart**, every weekend: 2 Heirlooms you don't own and 2 packs, each a Seed Packet ($20: choose 1 of 3 seeds of the season the next week falls in, which carry an edition 35% of the time) or a Forecast Pack ($15: choose 1 of 2). Below them, the homestead stock (§8), always the same. After the Cart, the next week begins.
@@ -254,55 +301,28 @@ The Horn of Plenty replaces **Seed Maker** (a copy of the harvested seed, 1 harv
 - **Value of each heirloom**, in extra income a week, on a new farm and on a fully developed one: Horn of Plenty $20 and $38; Lucky Clover $22 and $38; Big Basket $15 and $36; Sweet Tooth $12 and $26; Golden Hoe $6 and $11; Kitchen Garden $4 and $7. At these prices most pay for themselves in 5–25 weeks. The slowest are Kitchen Garden (30–54), Golden Hoe (25–44), Threshing Floor on a new farm (33) and the Copper Can once Sprinklers are down (45). The simulator cannot judge the Seed Tin, whose value is a second choice of seeds.
 - **Still open:** every lasting purchase is made by about week 21, and coins gather again after it.
 
-## 11. Roadmap · Planned
+## 12. Roadmap
 
-The cozy rebuild is in five steps, each leaving the game playable.
+The cozy rebuild was planned in five steps, each leaving the game playable. All are built.
 
 | Step | Contents | State |
 |---|---|---|
 | 1 | Remove failure: selling, the order board, five-day weeks, the looser seed hand | **Built** |
 | 2 | Seasons and weather: seasonal crops, dormancy, season bundles, weekly weather, the harvest fair | **Built** |
 | 3 | Heirlooms and farm growth: heirlooms, the meadows, things to place | **Built** |
-| 4 | The Almanac collection book | Planned; design proposed (§11.3) |
+| 4 | The Almanac collection book | **Built** |
 | 5 | Documentation | This document; kept current from here on |
 
-### 11.1 Seasons and weather (Step 2)
+### 12.1 Seasons and weather (Step 2)
 Built: see §4 and §6. Trees and mushrooms for Fall and Winter were left out; orchard trees may come with farm growth.
 
-### 11.2 Heirlooms and farm growth (Step 3)
+### 12.2 Heirlooms and farm growth (Step 3)
 Built: see §8 and §9. Left out for now: the Cart moving onto the map as a weekday visitor, and orchard trees.
 
-### 11.3 The Almanac (Step 4)
-A collection book, drawn in the game's folk-almanac style: every crop at every quality, every kind of order filled, every heirloom found. It is the long-term goal.
+### 12.3 The Almanac (Step 4)
+Built as proposed: see §10. Left out: pages for weather, seed editions and decorations; rewards that earn; and one book spanning every farm. One addition: a farm that gets its book late is also given stamps for the orders filled that week.
 
-**Proposed** (awaiting approval; nothing here is built). Ninety entries:
-
-| Page | Entries |
-|---|---|
-| Crops | Each of the 18 crops at Normal, Silver, Gold and Iridium (72) |
-| Orders | A stamp for each: a single-crop order, each of the four families, Three Sisters, different crops (7) |
-| Heirlooms | The 11 heirlooms (11) |
-
-- **A higher quality fills the lower marks.** Enriched soil stays rich, so a Normal mark would otherwise get harder to earn as the farm improves.
-- A new entry shows a notice, plays a stamp sound and dots the book's button. Each entry keeps the season and year it was first found, and crops count how many were harvested. The harvest fair adds the number of entries filled that year.
-- **Keepsakes:** completing a set puts a free decoration in the shed. Keepsakes earn nothing.
-
-  | Complete | Keepsake | Typical week |
-  |---|---|---|
-  | Every crop found | Sundial | 10 |
-  | Every heirloom | Heirloom chest | 11 |
-  | Every crop at Silver | Birdbath | 17 |
-  | Every order stamp | Market stall | 19 |
-  | Every crop at Gold | Corn dolly | 29 |
-  | Every crop at Iridium | Weathervane | 63 |
-
-- The book opens with `B` or a button, with three pages. Crops are drawn plates with four quality seals, unfound ones faint ink silhouettes; orders are wax seals; heirlooms sit in frames. Words stay in hover cards.
-- On touch screens the side drawer, now labelled ☰ Almanac, becomes ☰ Satchel, with the book inside.
-- One book per farm. An existing farm starts with entries for its heirlooms, the produce in its Basket, this year's crops and the year's best in show; older harvests were never recorded.
-- **Pacing**, from an instrumented copy of the simulated player on 24 farms over six years: a median of 26 entries by week 4, about 68 by the end of year 1, 81 after year 2 and 87 after year 3. Half the farms had filled the book by week 63, and 16 of 24 within the six years. Iridium is the slow part. The player doesn't seek out missing entries, so a person who does would probably finish sooner.
-- **To decide:** whether to add pages (weather, seed editions, decorations); whether a higher quality should fill lower marks; whether rewards should be keepsakes, nothing, or bonuses that earn; and whether one book should span every farm.
-
-### 11.4 Open questions
+### 12.4 Open questions
 - How often should orders ask for Silver or Gold once soil improves across the farm?
 - Should leftover produce carry across seasons, or be sold off at the fair? (It carries over at present.)
 - Should the fair judge anything else, such as a Gold produce of every family, now that it only reports?
@@ -314,8 +334,10 @@ A collection book, drawn in the game's folk-almanac style: every crop at every q
 - Is the Seed Tin worth $150 now that a redraw only swaps seeds?
 - Should decorations do anything at all (bees nudging nearby Fruit, a bench as a place to end the day), or stay purely for looks?
 - Is a third piece of land worth having, such as an orchard north of the lane?
+- Iridium makes the last stretch of the Almanac long, with chance deciding much of it (an Iridium seed, or the Lucky Clover on a Gold harvest). Should there be a surer way?
+- Should the Almanac have more pages once these are full?
 
-## 12. Controls · Built
+## 13. Controls · Built
 
 | Key | Action |
 |---|---|
@@ -329,6 +351,7 @@ A collection book, drawn in the game's folk-almanac style: every crop at every q
 | Q | Redraw the seed hand, once a day (twice with the Seed Tin) |
 | Z / X | Use Forecast slot 1 / 2 |
 | P | Seed Pouch |
+| B | Open the Almanac. In it, arrows, A D or 1–3 turn the pages; B, Enter or Esc close it |
 | C | Dress your farmer (looks only) |
 | H · M · N | Help · sound · music |
 | Esc | Close a panel, or skip a pack |
@@ -337,15 +360,16 @@ A collection book, drawn in the game's folk-almanac style: every crop at every q
 | 1–4 (Cart) | Buy a shelf item; 1–3 chooses from an open pack |
 | Shift+1–9 (Cart) | Buy for the farm: a meadow, or something to place |
 
-Touch screens get a joystick, an action button that names what it will do, and a drawer for the side panel. The README has the details.
+Touch screens get a joystick, an action button that names what it will do, and a drawer for the side panel, ☰ Satchel, with the Almanac at its head. The README has the details.
 
-## 13. Art direction — Folk Almanac · Built
+## 14. Art direction — Folk Almanac · Built
 
 - Parchment ground, iron-gall ink outlines, woodcut hatching for shadow.
 - Palette: parchment `#efe3c8`, ink `#2b2118`, ochre `#c08a2e`, sage `#7d8f5a`, madder `#9c3b2a`, indigo `#34466b`.
 - Cards are tarot-proportioned with double rules; seed cards carry their family's colour along the foot.
 - Type: EB Garamond for text and numbers, IM Fell English SC for titles.
 - Each season repaints the farm: grass, foliage, bramble, flower beds and falling motes.
+- The Almanac's pages are the same parchment: pressed specimens, wax seals and gilt frames.
 - The farmer can be dressed (skin, hair, hair style, hat, smock, trousers). Looks only, kept across farms.
 - **Keep the HUD light.** Show numbers, swatches and glyphs; put the words in hover cards. Natural shapes (leaves, water, irregular ponds and trees) suit the style better than boxy ones.
 - Everything is drawn on canvas and in the DOM, with no image assets. Sound and music are synthesised with Web Audio.

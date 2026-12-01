@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { FIXTURES, FORECASTS, HEIRLOOMS, TUNING, type ForecastId, type HeirloomId } from '../src/data';
+import { FIXTURES, FORECASTS, HEIRLOOMS, HOMESTEAD, TUNING, type ForecastId, type HeirloomId } from '../src/data';
 import { FIELD, newRun, plotAt, say, sleep, toggleShip, type Game, type Modal } from '../src/game';
 import type { Order } from '../src/orders';
 import { armFrost, initTips, renderAll, renderToasts } from '../src/ui';
@@ -467,7 +467,7 @@ describe('screens', () => {
     expect($('[data-act=reroll]')).toBeNull();
     // the homestead: the west meadow first, then everything to place, each with its Shift key
     const wares = $$('.homestead [data-act=buyHome]');
-    expect(wares).toHaveLength(1 + Object.keys(FIXTURES).length);
+    expect(wares).toHaveLength(1 + HOMESTEAD.length); // keepsakes are never sold
     expect(text('.homestead .ware.land')).toContain('West meadow');
     expect(wares.map(w => w.dataset.i)).toEqual(wares.map((_, i) => String(i)));
     expect($('.homestead .ware.land .key')!.textContent).toBe('⇧1');

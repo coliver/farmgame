@@ -267,7 +267,8 @@ button.tile { font: inherit; cursor: pointer; margin: 0; }
 .tally .stars .q1 { color: #cfcfcf; }
 .tally .stars .q3 { color: #c99be0; }
 
-/* Touch only: the drawer's menu of plain buttons, in place of the HUD's icons. */
+/* Touch only: the drawer's menu of plain buttons, in place of the HUD's icons, and the way into
+   the Almanac at its head. */
 .menu { grid-template-columns: 1fr 1fr; gap: 6px; }
 .menu button { padding: 5px 4px; font-size: 15px; white-space: nowrap; }
 
@@ -523,6 +524,114 @@ table.keys td { padding: 4px 6px; border-bottom: 1px dotted var(--ink-soft); }
   
 }
 
+/* ---------------------------------------------------------------- the almanac */
+#hud .icon-btn { position: relative; }
+.new-dot {
+  display: inline-block; width: 9px; height: 9px; margin-left: 5px; border-radius: 50%;
+  background: #e2563c; border: 1px solid var(--ink);
+}
+.icon-btn .new-dot { position: absolute; top: -2px; right: -2px; margin: 0; }
+
+/* A new entry: an inked slip, thumped down in the corner above whatever is open. */
+#stamps {
+  position: fixed; z-index: 15; top: 62px; right: 16px; pointer-events: none;
+  display: flex; flex-direction: column; align-items: flex-end; gap: 6px; max-width: min(340px, 80vw);
+}
+.stamp {
+  background: var(--parch); color: var(--ink); font-size: 16px; padding: 6px 14px 6px 10px; border-radius: 3px;
+  border: 2px solid var(--madder); outline: 1px solid var(--madder); outline-offset: -5px; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+  animation: thump .35s cubic-bezier(.2, 1.4, .4, 1) both;
+}
+.stamp::before { content: '✪'; margin-right: 8px; color: var(--madder); }
+@keyframes thump { from { transform: scale(1.5) rotate(-6deg); opacity: 0; } }
+
+.modal.almanac { max-width: 760px; text-align: center; }
+.book-bar { height: 5px; max-width: 320px; margin: 0 auto 10px; border-radius: 3px; background: var(--parch-3); overflow: hidden; }
+.book-bar i { display: block; height: 100%; background: var(--madder); }
+.almanac .tabs { display: flex; justify-content: center; gap: 8px; margin-bottom: 12px; }
+.almanac .tabs button { padding: 4px 14px; }
+.almanac .tabs button.on, .almanac .tabs button.on:hover { background: var(--ink); color: var(--parch); }
+.almanac .tabs button.on small { color: var(--parch-3); }
+
+button.book-item {
+  position: relative; font: inherit; color: inherit; margin: 0; padding: 0; cursor: help;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+}
+button.book-item:hover:not(:disabled), button.book-item:active:not(:disabled) { transform: none; }
+.plant { display: block; width: 100%; height: 100%; }
+.plant:not(.art) { width: 60%; height: 60%; border-radius: 50%; background: var(--c); border: 1.5px solid var(--ink); }
+.plant.art { background: center / contain no-repeat; }
+/* What hasn't been found is a faint ink silhouette. */
+.book-item.unfound .plant { filter: brightness(0); opacity: 0.16; }
+
+/* Crops: pressed specimens, six to a row, each with its four quality seals. */
+.book-page { min-height: 312px; }
+.book-page.crops { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; align-content: start; }
+button.book-item.specimen, button.book-item.specimen:hover:not(:disabled) {
+  height: 98px; background: radial-gradient(ellipse at 50% 40%, #fbf3e0 30%, #ead9b2); border: 1px solid var(--ink);
+  outline: 1px solid var(--ink); outline-offset: -4px; border-radius: 5px; box-shadow: 0 2px 0 rgba(43, 33, 24, 0.3);
+}
+button.book-item.specimen.unfound, button.book-item.specimen.unfound:hover:not(:disabled) {
+  background: transparent; border-style: dashed; outline: 0; box-shadow: none;
+}
+.specimen .plant { width: 62px; height: 62px; }
+.specimen .plant:not(.art) { width: 36px; height: 36px; margin: 13px 0; }
+.marks { display: flex; gap: 5px; margin-top: 3px; }
+.mark { display: inline-block; width: 14px; height: 14px; border-radius: 50%; border: 1px dashed var(--ink-soft); }
+.mark.found { border: 1.5px solid var(--ink); box-shadow: inset -2px -2px 0 rgba(43, 33, 24, 0.22), inset 1px 1px 0 rgba(255, 255, 255, 0.5); }
+.mark.q0.found { background: var(--sage); }
+.mark.q1.found { background: #d3d6da; }
+.mark.q2.found { background: #e0a82e; }
+.mark.q3.found { background: #9a62b8; }
+/* New since the book was last shut: ringed in madder. */
+button.book-item.fresh, button.book-item.fresh:hover:not(:disabled) { box-shadow: 0 0 0 3px var(--madder); }
+.mark.fresh { animation: breathe 1.4s ease-in-out infinite; }
+@keyframes breathe { 50% { transform: scale(1.35); } }
+
+/* Orders: wax seals, no two poured quite alike. */
+.book-page.orders, .book-page.heirlooms { display: flex; flex-wrap: wrap; justify-content: center; align-content: center; gap: 18px; }
+.book-page.orders { padding: 0 40px; }
+button.book-item.wax, button.book-item.wax:hover:not(:disabled) {
+  width: 128px; height: 128px; border: 2px solid var(--ink); border-radius: 47% 53% 44% 56% / 55% 46% 54% 45%;
+  background: radial-gradient(circle, transparent 50%, rgba(0, 0, 0, 0.28) 52%, transparent 58%),
+    radial-gradient(circle at 32% 28%, rgba(255, 255, 255, 0.35), transparent 40%), var(--wax);
+  box-shadow: 0 4px 0 rgba(43, 33, 24, 0.35);
+}
+.book-item.wax:nth-child(3n + 2) { border-radius: 54% 46% 52% 48% / 45% 55% 45% 55% !important; }
+.book-item.wax:nth-child(3n) { border-radius: 45% 55% 56% 44% / 50% 50% 46% 54% !important; }
+button.book-item.wax.unfound, button.book-item.wax.unfound:hover:not(:disabled) { background: transparent; border: 2px dashed var(--ink-soft); box-shadow: none; }
+button.book-item.wax.fresh { outline: 3px solid var(--madder); outline-offset: 4px; }
+.press { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; width: 76px; height: 76px; border-radius: 50%; background: rgba(251, 243, 224, 0.9); }
+.unfound .press { background: none; }
+.press.n1 .plant { width: 62px; height: 62px; }
+.press.n3 { align-content: center; }
+.press.n3 .plant { width: 34px; height: 34px; }
+.press .plant:not(.art) { transform: scale(.7); }
+
+/* Heirlooms: little oval portraits in gilt frames. */
+.book-page.heirlooms { padding: 0 20px; }
+button.book-item.frame, button.book-item.frame:hover:not(:disabled) {
+  width: 92px; height: 118px; border-radius: 50%; border: 2px solid var(--ink);
+  background: radial-gradient(ellipse, #fbf3e0 54%, var(--ink) 55%, #d9a93e 57%, #f0d486 63%, #a8782a 68%);
+  box-shadow: 0 4px 0 rgba(43, 33, 24, 0.35);
+}
+.frame .glyph { font-size: 38px; line-height: 1; color: var(--madder); }
+button.book-item.frame.unfound, button.book-item.frame.unfound:hover:not(:disabled) { background: transparent; border: 2px dashed var(--ink-soft); box-shadow: none; }
+.frame.unfound .glyph { color: var(--ink); opacity: 0.16; }
+button.book-item.frame.fresh { outline: 3px solid var(--madder); outline-offset: 4px; }
+
+/* The keepsakes a page can earn, along its foot. */
+.keepsakes { display: flex; justify-content: center; gap: 20px; margin-top: 12px; padding-top: 8px; border-top: 1px dashed var(--ink-soft); }
+button.book-item.keepsake, button.book-item.keepsake:hover:not(:disabled) { width: 74px; background: none; border: 0; box-shadow: none; }
+.keepsake .glyph { display: block; width: 56px; height: 56px; font-size: 32px; line-height: 56px; color: var(--sage-ink); }
+.keepsake .glyph.art { background: center / contain no-repeat; }
+.keepsake.locked .glyph { filter: brightness(0); opacity: 0.2; }
+.keepsake .progress { display: flex; align-items: center; gap: 2px; font-size: 14px; color: var(--ink-2); }
+.keepsake .progress .mark { width: 11px; height: 11px; margin-right: 4px; }
+.keepsake .progress b { font-weight: 600; color: var(--ink); }
+.keepsake.earned .progress b { color: var(--sage-ink); font-size: 17px; }
+.almanac .caption { margin: 8px 0 0; font-size: 14px; line-height: 1.3; }
+
 /* Too short to fit: let the page scroll again, with the canvas sized from the width alone. */
 @media (max-height: 679px), (max-width: 1100px) {
   #app { height: auto; }
@@ -661,6 +770,7 @@ table.keys td { padding: 4px 6px; border-bottom: 1px dotted var(--ink-soft); }
   .touch .drawer-open #right { display: flex; }
   /* No hover on a touch screen, so the drawer spells each tile out as a row. */
   .touch #right .tiles { grid-template-columns: 1fr; gap: 5px; }
+  .touch #right .book-open { padding: 7px 4px; font-size: 16px; }
   .touch #right .tile { aspect-ratio: auto; display: flex; align-items: center; gap: 8px; padding: 4px 8px; text-align: left; }
   .touch #right .tile.empty { height: 22px; }
   .touch #right .tile .glyph { flex: none; width: 22px; font-size: 18px; text-align: center; }
@@ -688,7 +798,36 @@ table.keys td { padding: 4px 6px; border-bottom: 1px dotted var(--ink-soft); }
     background: var(--parch); border-top: 1px solid var(--parch-3);
   }
   .touch .modal h2 { font-size: 24px; }
+
+  /* The book, packed into a phone held sideways. The caption rides above the Close button. */
+  .touch .modal.almanac { padding-top: 8px; }
+  .touch .modal.almanac .kicker, .touch .book-bar { display: none; }
+  .touch .modal.almanac h2 { font-size: 20px; margin-bottom: 2px; }
+  .touch .almanac .tabs { margin-bottom: 6px; }
+  .touch .almanac .tabs button { padding: 2px 12px; }
+  .touch .book-page { min-height: 0; gap: 8px; }
+  .touch .book-page.crops { grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 5px; }
+  .touch button.book-item.specimen, .touch button.book-item.specimen:hover:not(:disabled) { height: 70px; min-width: 0; }
+  .touch .specimen .plant { width: 42px; height: 42px; }
+  .touch .specimen .plant:not(.art) { width: 24px; height: 24px; margin: 9px 0; }
+  .touch .marks { gap: 2px; }
+  .touch .mark { width: 10px; height: 10px; }
+  .touch .book-page.orders { flex-wrap: nowrap; gap: 6px; padding: 8px 0; }
+  .touch button.book-item.wax { width: min(88px, 13%); height: auto; aspect-ratio: 1; }
+  .touch .press { width: 70%; height: 70%; }
+  .touch .press.n1 .plant { width: 80%; height: 80%; }
+  .touch .press.n3 .plant { width: 44%; height: 44%; }
+  .touch .book-page.heirlooms { gap: 8px; padding: 4px 0; max-width: 408px; margin: 0 auto; } /* six, then five */
+  .touch button.book-item.frame { width: 60px; height: 70px; }
+  .touch .frame .glyph { font-size: 24px; }
+  .touch .keepsakes { margin-top: 6px; padding-top: 4px; }
+  .touch .keepsake .glyph { width: 34px; height: 34px; font-size: 22px; line-height: 34px; }
+  .touch .almanac .caption {
+    position: sticky; bottom: 38px; z-index: 1; margin: 6px -18px 0; padding: 4px 18px; background: var(--parch);
+    border-top: 1px solid var(--parch-3);
+  }
 }
+@media (max-width: 760px) { .book-page.crops { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 
 /* ---------------------------------------------------------------- card life */
 /* A newly drawn seed is dealt into the hand, each one a beat after the last. */

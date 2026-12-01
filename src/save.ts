@@ -1,9 +1,10 @@
 // Autosave to this browser: one run at a time, under a single key.
-import { SPAWN, groundAt, newRun, type Game, type Seed } from './game';
+import { SPAWN, beginAlmanac, groundAt, newRun, type Game, type Seed } from './game';
+import { newAlmanac } from './almanac';
 import type { FixtureId, HeirloomId } from './data';
 
 const KEY = 'yield.save';
-const VERSION = 4; // bump when saved runs can no longer be read correctly (2: orders replaced quotas; 3: seasons; 4: heirlooms and the homestead)
+const VERSION = 5; // bump when saved runs can no longer be read correctly (2: orders replaced quotas; 3: seasons; 4: heirlooms and the homestead; 5: the Almanac)
 
 export function saveGame(g: Game) {
   try { localStorage.setItem(KEY, JSON.stringify({ version: VERSION, game: g })); }
@@ -14,13 +15,16 @@ export function saveGame(g: Game) {
 export function loadGame(): Game | null {
   try {
     const data = JSON.parse(localStorage.getItem(KEY) ?? 'null');
-    if (![2, 3, VERSION].includes(data?.version)) return null;
+    if (![2, 3, 4, VERSION].includes(data?.version)) return null;
     const g = data.game as Game;
     if (data.version === 2) fromVersion2(g);
     if (data.version <= 3) fromVersion3(g);
+    const bookless = data.version <= 4;
+    if (bookless) g.almanac = newAlmanac();
     if (!Object.keys(newRun(0)).every(key => key in g)) return null; // saved before a field existed
     renameSeedMaker(g);
     relinkSeeds(g);
+    if (bookless) beginAlmanac(g); // after the renaming, so the book knows each heirloom
     // Nothing mid-flight survives a reload: panels, picks, messages and sounds.
     g.modal = null; g.shipSel = []; g.log = []; g.cues = [];
     return g;

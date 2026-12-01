@@ -1,5 +1,6 @@
 // Turns the simulated player's weeks into tables.
-import { FAMILY_HEIRLOOM, HEIRLOOMS, TUNING, type Family } from '../src/data';
+import { FAMILY_HEIRLOOM, FIXTURES, HEIRLOOMS, TUNING, type Family } from '../src/data';
+import { ENTRY_COUNT, SETS } from '../src/almanac';
 import { priceOf, type Context, type Item, type Week } from './player';
 
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
@@ -25,7 +26,7 @@ export function weeklyReport(farms: Week[][]): string {
   const n = farms.length, weeks = farms[0].length;
   const lines = [
     `${n} farms, ${weeks} weeks. Medians for earn, before, after and empty; the rest are averages.`,
-    'week      earn order%  before  after  buys heirl  land sprk canBuy% outTime% dry% empty plant/day',
+    'week      earn order%  before  after  buys heirl  land sprk canBuy% outTime% dry% empty plant/day book',
   ];
   for (let w = 0; w < weeks; w++) {
     const r = farms.map(f => f[w]);
@@ -39,7 +40,7 @@ export function weeklyReport(farms: Week[][]): string {
       col(mean(of(x => x.spend.items)), 5, 1), col(mean(of(x => x.heirlooms)), 5, 1), col(mean(of(x => x.land)), 5, 1),
       col(mean(of(x => x.sprinklers)), 4, 1), col((100 * r.filter(x => x.affordable > 0).length) / n, 7),
       col((100 * sum(of(x => x.tally.outOfTime))) / days, 8), col((100 * sum(of(x => x.tally.dry))) / (sum(of(x => x.tally.growing)) || 1), 4),
-      col(median(of(x => x.empties)), 5), col(sum(of(x => x.tally.planted)) / days, 9, 1),
+      col(median(of(x => x.empties)), 5), col(sum(of(x => x.tally.planted)) / days, 9, 1), col(median(of(x => x.book)), 4),
     ].join(' '));
   }
   lines.push('', 'First week each milestone is reached (median, and 10th to 90th percentile):');
@@ -50,6 +51,9 @@ export function weeklyReport(farms: Week[][]): string {
     ['west meadow', x => x.land >= 1],
     ['east meadow', x => x.land >= 2],
     ['12 sprinklers', x => x.sprinklers >= 12],
+    ['half the book', x => x.book >= ENTRY_COUNT / 2],
+    ...SETS.map((s): [string, (x: Week) => boolean] => [FIXTURES[s.keepsake].name.toLowerCase(), x => x.keepsakes.includes(s.keepsake)]),
+    ['the whole book', x => x.book >= ENTRY_COUNT],
   ];
   for (const [name, reached] of milestones) {
     const at = farms.map(f => f.findIndex(reached) + 1).filter(Boolean).sort((a, b) => a - b);
