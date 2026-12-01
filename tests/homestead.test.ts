@@ -1,0 +1,174 @@
+// Heirlooms and the homestead: land to clear, things to place and lift, and what they change.
+import { describe, expect, it } from 'vitest';
+import { FIXTURES, HOMESTEAD, LAND, TUNING } from '../src/data';
+import {
+  SPAWN, buyHomestead, buy, canSize, cyclePlacing, choosePlacing, groundAt, homestead, interact, landAt, leaveShop,
+  move, newRun, placeFixture, plotAt, previewAction, redrawHand, sleep, stepCost, untill, walkable, type Game,
+} from '../src/game';
+
+function farm(seed = 3): Game {
+  const g = newRun(seed);
+  g.phase = 'farm';
+  return g;
+}
+const lastText = (g: Game) => g.log[g.log.length - 1]?.text ?? '';
+
+describe('the meadows', () => {
+  it('are bramble until cleared: solid, and no plot to till', () => {
+    const g = farm();
+    for (const l of Object.values(LAND)) {
+      expect(landAt(l.x0, l.y0)).toBe(l.id);
+      expect(groundAt(g, l.x1, l.y1)).toBe('brush');
+      expect(plotAt(g, l.x0, l.y0)).toBeNull();
+      expect(walkable(g, l.x0, l.y0)).toBe(false);
+    }
+    expect(landAt(SPAWN.x, SPAWN.y)).toBeNull();
+    g.player = { x: 3, y: 5, facing: 'down' };
+    interact(g);
+    expect(lastText(g)).toMatch(/Cart can have the west meadow cleared/);
+    expect(g.minutes).toBe(0);
+    expect(move(g, 'down')).toBe(false);
+  });
+
+  it('are cleared at the Cart, west first, and become field to till', () => {
+    const g = farm();
+    expect(homestead(g)[0]).toEqual({ kind: 'land', id: 'west', cost: LAND.west.cost });
+    g.money = LAND.west.cost - 1;
+    expect(buyHomestead(g, 0)).toBe('Not enough money.');
+    expect(g.land).toEqual([]);
+    g.money = 5000;
+    expect(buyHomestead(g, 0)).toBeNull();
+    expect(g.cues).toContain('clear');
+    expect(g.land).toEqual(['west']);
+    expect(g.money).toBe(5000 - LAND.west.cost);
+    expect(groundAt(g, 2, 8)).toBe('field');
+    expect(walkable(g, 2, 8)).toBe(true);
+    g.player = { x: 3, y: 5, facing: 'down' };
+    interact(g);
+    expect(plotAt(g, 3, 6)!.tilled).toBe(true);
+    expect(homestead(g)[0]).toEqual({ kind: 'land', id: 'east', cost: LAND.east.cost });
+    buyHomestead(g, 0);
+    expect(g.land).toEqual(['west', 'east']);
+    expect(homestead(g).every(it => it.kind === 'fixture')).toBe(true);
+    expect(homestead(g)).toHaveLength(HOMESTEAD.length);
+  });
+});
+
+describe('things for the farm', () => {
+  it('come from the Cart in bundles, and wait in the shed', () => {
+    const g = farm();
+    g.money = 100;
+    const at = (id: string) => homestead(g).findIndex(it => it.id === id);
+    expect(buyHomestead(g, 99)).toBeNull();
+    buyHomestead(g, at('stones'));
+    expect(g.shed).toEqual({ stones: FIXTURES.stones.per });
+    expect(g.placing).toBe('stones');
+    buyHomestead(g, at('bench'));
+    expect(g.shed).toEqual({ stones: 5, bench: 1 });
+    expect(g.placing).toBe('stones'); // what was chosen stays chosen
+    expect(g.money).toBe(100 - FIXTURES.stones.cost - FIXTURES.bench.cost);
+  });
+
+  it('are chosen by name or in turn', () => {
+    const g = farm();
+    cyclePlacing(g); // an empty shed: nothing to choose
+    expect(g.placing).toBeNull();
+    g.shed = { fence: 2 }; g.placing = 'fence';
+    cyclePlacing(g); // only one kind
+    expect(g.placing).toBe('fence');
+    g.shed = { fence: 2, skep: 1, sprinkler: 1 };
+    cyclePlacing(g); expect(g.placing).toBe('skep');
+    cyclePlacing(g); expect(g.placing).toBe('sprinkler');
+    cyclePlacing(g, -1); expect(g.placing).toBe('skep');
+    choosePlacing(g, 'lantern'); expect(g.placing).toBe('skep'); // not in the shed
+    choosePlacing(g, 'fence'); expect(g.placing).toBe('fence');
+    g.placing = null;
+    cyclePlacing(g); expect(g.placing).toBe('sprinkler');
+  });
+
+  it('go on grass, and lift again with U for nothing', () => {
+    const g = farm();
+    g.shed = { bench: 1 }; g.placing = 'bench';
+    g.player = { x: 10, y: 5, facing: 'up' };
+    placeFixture(g); // the lane is kept clear
+    expect(g.fixtures).toHaveLength(0);
+    g.player = { x: 10, y: 4, facing: 'up' };
+    placeFixture(g);
+    expect(g.fixtures).toEqual([{ id: 'bench', x: 10, y: 3 }]);
+    expect(g.shed).toEqual({});
+    expect(g.placing).toBeNull();
+    expect(walkable(g, 10, 3)).toBe(false);
+    expect(previewAction(g)!.label).toBe('Bench');
+    interact(g);
+    expect(lastText(g)).toMatch(/Bench\. U lifts it/);
+    untill(g);
+    expect(g.fixtures).toHaveLength(0);
+    expect(g.shed).toEqual({ bench: 1 });
+    expect(g.placing).toBe('bench');
+    expect(g.cues).toContain('lift');
+    expect(g.minutes).toBe(0);
+    // lifting chooses what was lifted, so it can be set straight down elsewhere
+    g.shed = { bench: 1, fence: 2 }; g.placing = 'fence';
+    placeFixture(g);
+    choosePlacing(g, 'bench');
+    untill(g); // lifts the fence just placed
+    expect(g.shed).toEqual({ bench: 1, fence: 2 });
+    expect(g.placing).toBe('fence');
+  });
+
+  it('stepping stones are walked on, and quicker underfoot, like the lane', () => {
+    const g = farm();
+    expect(stepCost(g, 5, 4)).toBe(TUNING.pathStepCost); // the lane
+    expect(stepCost(g, 5, 5)).toBe(TUNING.stepCost);
+    g.fixtures.push({ id: 'stones', x: 5, y: 5 }, { id: 'fence', x: 6, y: 5 });
+    expect(stepCost(g, 5, 5)).toBe(TUNING.pathStepCost);
+    expect(walkable(g, 5, 5)).toBe(true);
+    expect(walkable(g, 6, 5)).toBe(false);
+    g.player = { x: 5, y: 4, facing: 'down' };
+    move(g, 'down');
+    expect(g.player).toMatchObject({ x: 5, y: 5 });
+    expect(g.minutes).toBe(TUNING.pathStepCost);
+    move(g, 'down'); // onto the field
+    expect(g.minutes).toBe(TUNING.pathStepCost + TUNING.stepCost);
+  });
+
+  it('a stone or Sprinkler on the field keeps that plot from being tilled', () => {
+    const g = farm();
+    g.fixtures.push({ id: 'stones', x: 6, y: 6 });
+    g.player = { x: 6, y: 5, facing: 'down' };
+    interact(g);
+    expect(plotAt(g, 6, 6)!.tilled).toBe(false);
+  });
+
+  it('a Sprinkler on grass waters the tilled plots beside it', () => {
+    const g = farm();
+    g.fixtures.push({ id: 'sprinkler', x: 6, y: 5 });
+    plotAt(g, 6, 6)!.tilled = true;
+    sleep(g);
+    expect(plotAt(g, 6, 6)!.watered).toBe(true);
+  });
+});
+
+describe('heirlooms', () => {
+  it('the Copper Can holds more, and fills when it comes', () => {
+    const g = farm();
+    expect(canSize(g)).toBe(TUNING.canMax);
+    g.can = 3;
+    g.phase = 'shop';
+    g.money = 100;
+    g.shop = [{ kind: 'heirloom', id: 'copperCan', cost: 60, sold: false }];
+    buy(g, 0);
+    expect(canSize(g)).toBe(TUNING.copperCanMax);
+    expect(g.can).toBe(TUNING.copperCanMax);
+  });
+
+  it('the Seed Tin gives a second redraw each morning', () => {
+    const g = farm();
+    g.heirlooms = ['seedTin'];
+    g.dayInWeek = TUNING.weekDays;
+    sleep(g); leaveShop(g);
+    expect(g.redraws).toBe(2);
+    redrawHand(g); redrawHand(g);
+    expect(g.redraws).toBe(0);
+  });
+});

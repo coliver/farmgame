@@ -2,16 +2,16 @@ import './fonts.css';
 import './style.css';
 import { ambience, play, toggleMusic, toggleMuted } from './audio';
 import {
-  buy, choosePack, compostProduce, compostSeed, fertilise, fillOrder, fillable, interact,
-  leaveFair, leaveShop, move, newRun, placeFixture, redrawHand, say, selectSeed, sellCharm, sellSelected, skipPack,
-  dayLength, facingTile, plotAt, tileAt, sleep, toggleShip, untill, useForecast, walkable, type Dir, type Game,
+  buy, buyHomestead, choosePack, choosePlacing, compostProduce, compostSeed, cyclePlacing, fertilise, fillOrder, fillable, interact,
+  leaveFair, leaveShop, move, newRun, onPath, placeFixture, redrawHand, say, selectSeed, sellSelected, skipPack,
+  dayLength, facingTile, plotAt, sleep, toggleShip, untill, useForecast, walkable, type Dir, type Game,
 } from './game';
 import { CH, CW, actFor, draw, drawPortrait, type View } from './render';
 import { look, randomLook, replaceLook, setLook, type Part } from './farmer';
 import { loadGame, saveGame } from './save';
 import { setSortMode, type SortMode } from './sort';
-import { CROPS } from './data';
-import { armFrost, armSell, armedSell, frostArmed, initTips, renderAll, renderToasts } from './ui';
+import { CROPS, type FixtureId } from './data';
+import { armFrost, frostArmed, initTips, renderAll, renderToasts } from './ui';
 import type { Steer } from './touch';
 
 const canvas = document.getElementById('cv') as HTMLCanvasElement;
@@ -42,11 +42,11 @@ function refresh() {
   saveGame(g);
 }
 
-/** Footsteps crunch higher on the gravel path, and fall dull on turned soil. */
+/** Footsteps crunch higher on the gravel path and the stones, and fall dull on turned soil. */
 function footing() {
-  const t = tileAt(g.player.x, g.player.y);
-  if (t === 'path') return 1.35;
-  if (t === 'field') return plotAt(g, g.player.x, g.player.y)?.tilled ? 0.75 : 0.9;
+  if (onPath(g, g.player.x, g.player.y)) return 1.35;
+  const plot = plotAt(g, g.player.x, g.player.y);
+  if (plot) return plot.tilled ? 0.75 : 0.9;
   return 1;
 }
 
@@ -163,25 +163,16 @@ function tryForecast(slot: number) {
   }
 }
 
-/** A charm sells on its second press, so one stray click or key cannot throw it away. */
-function trySell(i: number) {
-  if (!g.charms[i]) return;
-  if (armedSell() === i) { sellCharm(g, i); armSell(-1); }
-  else { armSell(i); play('select'); }
-}
-
-/** The Traveling Cart and its packs: number keys pick, as the seed hand does on the farm. */
+/** The Traveling Cart and its packs: number keys pick, as the seed hand does on the farm. With
+ *  Shift, they buy from the homestead stock. */
 function cartKey(e: KeyboardEvent) {
   if (e.repeat) return;
   const digit = /^Digit([1-9])$/.exec(e.code);
   const i = digit ? Number(digit[1]) - 1 : -1;
-  if (g.pack) {
-    if (i >= 0) { const err = choosePack(g, i); if (err) flash(err); refresh(); }
-    return;
-  }
-  if (i >= 0 && e.shiftKey) trySell(i);
-  else if (i >= 0) { armSell(-1); const err = buy(g, i); if (err) flash(err); }
-  else return;
+  if (i < 0) return;
+  if (g.pack) { const err = choosePack(g, i); if (err) flash(err); refresh(); return; }
+  const err = e.shiftKey ? buyHomestead(g, i) : buy(g, i);
+  if (err) flash(err);
   refresh();
 }
 
@@ -197,7 +188,6 @@ window.addEventListener('keydown', e => {
   if (e.code === 'Escape') {
     if (g.modal) { closePanel(); refresh(); }
     else if (g.phase === 'shop' && g.pack) { skipPack(g); play('close'); refresh(); }
-    else if (g.phase === 'shop' && armedSell() >= 0) { armSell(-1); refresh(); }
     return;
   }
   if (e.code === 'KeyN') {
@@ -219,7 +209,7 @@ window.addEventListener('keydown', e => {
   if (confirmKey) {
     if (g.phase === 'intro') { begin(); refresh(); }
     else if (g.phase === 'fair') { leaveFair(g); refresh(); }
-    else if (g.phase === 'shop' && !g.pack) { armSell(-1); after(() => leaveShop(g)); }
+    else if (g.phase === 'shop' && !g.pack) after(() => leaveShop(g));
     else if (g.modal === 'sleep') after(() => sleep(g));
     else if (g.modal === 'ship') { binConfirm(); refresh(); }
     return;
@@ -244,6 +234,7 @@ window.addEventListener('keydown', e => {
     case 'KeyF': after(() => fertilise(g)); break;
     case 'KeyR': after(() => placeFixture(g)); break;
     case 'KeyU': after(() => untill(g)); break;
+    case 'KeyT': cyclePlacing(g, e.shiftKey ? -1 : 1); refresh(); break;
     case 'KeyZ': after(() => tryForecast(0)); break;
     case 'KeyX': after(() => tryForecast(1)); break;
     case 'KeyH': openPanel('help'); refresh(); break;
@@ -311,7 +302,6 @@ document.addEventListener('click', e => {
   if (!el) return;
   const i = Number(el.dataset.i);
   const uid = Number(el.dataset.uid);
-  if (el.dataset.act !== 'sell') armSell(-1);
   if (el.dataset.act !== 'forecast') armFrost(null);
   switch (el.dataset.act) {
     case 'begin': begin(); break;
@@ -324,7 +314,6 @@ document.addEventListener('click', e => {
     case 'forecast': if (farming()) after(() => tryForecast(i)); return;
     case 'pick': toggleShip(g, uid); break;
     case 'sellProduce': sellSelected(g); break;
-    case 'sell': trySell(i); break;
     case 'fill': fillOrder(g, i); break;
     case 'redraw': if (farming()) redrawHand(g); break;
     case 'close': closePanel(); break;
@@ -341,6 +330,8 @@ document.addEventListener('click', e => {
     case 'look': if (setLook(el.dataset.part as Part, el.dataset.v ?? '')) play('select'); break;
     case 'randomLook': replaceLook(randomLook()); play('redraw'); break;
     case 'buy': { const err = buy(g, i); if (err) flash(err); break; }
+    case 'buyHome': { const err = buyHomestead(g, i); if (err) flash(err); break; }
+    case 'placing': choosePlacing(g, el.dataset.id as FixtureId); break;
     case 'choose': { const err = choosePack(g, i); if (err) flash(err); break; }
     case 'skip': skipPack(g); play('close'); break;
     case 'leave': after(() => leaveShop(g)); return;

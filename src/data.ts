@@ -73,21 +73,31 @@ export const QUALITY_NAME = ['Normal', 'Silver', 'Gold', 'Iridium'] as const;
 /** Sale price multiplier for each quality, rounded up per produce. */
 export const QUALITY_PRICE = [1, 1.5, 2, 3] as const;
 
-// ---------------------------------------------------------------- charms
+// ---------------------------------------------------------------- heirlooms
 
-export type CharmId =
-  | 'earlyRiser' | 'seedMaker' | 'bigBasket' | 'goldenHoe' | 'rootCellar' | 'sweetTooth' | 'luckyClover';
+/** Heirlooms are kept for good: there is no slot limit, and they are never sold. */
+export type HeirloomId =
+  | 'earlyRiser' | 'hornOfPlenty' | 'bigBasket' | 'goldenHoe' | 'luckyClover' | 'copperCan' | 'seedTin'
+  | 'rootCellar' | 'kitchenGarden' | 'sweetTooth' | 'threshingFloor';
 
-export interface CharmDef { id: CharmId; name: string; text: string; cost: number; glyph: string }
+export interface HeirloomDef { id: HeirloomId; name: string; text: string; cost: number; glyph: string }
 
-export const CHARMS: Record<CharmId, CharmDef> = {
-  earlyRiser:  { id: 'earlyRiser',  name: 'Early Riser',  cost: 50, glyph: '☀', text: '+2 hours of daylight' },
-  seedMaker:   { id: 'seedMaker',   name: 'Seed Maker',   cost: 70, glyph: '✿', text: '1 in 3 harvests add a copy of that seed to your Pouch' },
-  bigBasket:   { id: 'bigBasket',   name: 'Big Basket',   cost: 45, glyph: '◡', text: '+4 Basket size, +1 seed hand size' },
-  goldenHoe:   { id: 'goldenHoe',   name: 'Golden Hoe',   cost: 60, glyph: '⚒', text: 'Tilling costs no time; Gold-or-better produce sells for $1 more' },
-  rootCellar:  { id: 'rootCellar',  name: 'Root Cellar',  cost: 55, glyph: '⌂', text: 'Roots sell for $1 more' },
-  sweetTooth:  { id: 'sweetTooth',  name: 'Sweet Tooth',  cost: 55, glyph: '❦', text: 'Fruit sells for $1 more' },
-  luckyClover: { id: 'luckyClover', name: 'Lucky Clover', cost: 65, glyph: '✤', text: '1 in 4 harvests come up a quality higher' },
+export const HEIRLOOMS: Record<HeirloomId, HeirloomDef> = {
+  earlyRiser:     { id: 'earlyRiser',     name: 'Early Riser',     cost: 240, glyph: '☀', text: '+2 hours of daylight' },
+  hornOfPlenty:   { id: 'hornOfPlenty',   name: 'Horn of Plenty',  cost: 330, glyph: '⁂', text: '1 in 8 harvests give one more produce' },
+  bigBasket:      { id: 'bigBasket',      name: 'Big Basket',      cost: 180, glyph: '◡', text: '+4 Basket size, +1 seed hand size' },
+  goldenHoe:      { id: 'goldenHoe',      name: 'Golden Hoe',      cost: 270, glyph: '⚒', text: 'Tilling costs no time; Gold-or-better produce sells for $1 more' },
+  luckyClover:    { id: 'luckyClover',    name: 'Lucky Clover',    cost: 300, glyph: '✤', text: '1 in 4 harvests come up a quality higher' },
+  copperCan:      { id: 'copperCan',      name: 'Copper Can',      cost: 180, glyph: '⚱', text: 'The watering can holds 20' },
+  seedTin:        { id: 'seedTin',        name: 'Seed Tin',        cost: 150, glyph: '↻', text: 'A second free redraw each day' },
+  rootCellar:     { id: 'rootCellar',     name: 'Root Cellar',     cost: 210, glyph: '⌂', text: 'Roots sell for $1 more' },
+  kitchenGarden:  { id: 'kitchenGarden',  name: 'Kitchen Garden',  cost: 210, glyph: '❧', text: 'Greens sell for $1 more' },
+  sweetTooth:     { id: 'sweetTooth',     name: 'Sweet Tooth',     cost: 210, glyph: '❦', text: 'Fruit sells for $1 more' },
+  threshingFloor: { id: 'threshingFloor', name: 'Threshing Floor', cost: 210, glyph: '≋', text: 'Field crops sell for $1 more' },
+};
+/** The family each price heirloom favours. */
+export const FAMILY_HEIRLOOM: Record<Family, HeirloomId> = {
+  Root: 'rootCellar', Greens: 'kitchenGarden', Fruit: 'sweetTooth', Field: 'threshingFloor',
 };
 
 // ---------------------------------------------------------------- forecasts
@@ -103,15 +113,39 @@ export const FORECASTS: Record<ForecastId, ForecastDef> = {
   longDay:   { id: 'longDay',   name: 'Long Day',   glyph: '◷', text: '+3 hours of daylight today' },
 };
 
-// ---------------------------------------------------------------- fixtures
+// ---------------------------------------------------------------- the homestead
 
-// The Scarecrow is not sold while there are no crows; it stays so a placed one still draws.
-export type FixtureId = 'sprinkler' | 'scarecrow';
-export interface FixtureDef { id: FixtureId; name: string; text: string; cost: number; glyph: string }
+/**
+ * Things you place on the farm with R and lift again with U. They go on grass or untilled field.
+ * Only the Sprinkler does any work; the rest make the farm yours. Stepping stones and fences come
+ * in bundles of `per`. A `solid` one can't be walked through; stepping stones speed your walk.
+ */
+export type FixtureId = 'sprinkler' | 'stones' | 'fence' | 'flowerbed' | 'skep' | 'lantern' | 'bench' | 'scarecrow';
+export interface FixtureDef { id: FixtureId; name: string; text: string; cost: number; glyph: string; per: number; solid: boolean }
 export const FIXTURES: Record<FixtureId, FixtureDef> = {
-  sprinkler: { id: 'sprinkler', name: 'Sprinkler', cost: 60, glyph: '✺', text: 'Waters the 4 adjacent plots every morning' },
-  scarecrow: { id: 'scarecrow', name: 'Scarecrow', cost: 40, glyph: '♰', text: 'Protects plots within 2 tiles from crows' },
+  sprinkler: { id: 'sprinkler', name: 'Sprinkler',       cost: 100, per: 1, solid: true,  glyph: '✺', text: 'Waters the 4 plots beside it every morning' },
+  stones:    { id: 'stones',    name: 'Stepping stones', cost: 10, per: 5, solid: false, glyph: '⁘', text: 'A step onto a stone takes 3 minutes, not 5' },
+  fence:     { id: 'fence',     name: 'Fence',           cost: 15, per: 5, solid: true,  glyph: '♯', text: 'Rails join up with the fence beside them' },
+  flowerbed: { id: 'flowerbed', name: 'Flower bed',      cost: 20, per: 1, solid: true,  glyph: '❀', text: 'Flowers for every season' },
+  skep:      { id: 'skep',      name: 'Bee skep',        cost: 35, per: 1, solid: true,  glyph: '◓', text: 'A straw hive. The bees come out from Spring to Fall' },
+  lantern:   { id: 'lantern',   name: 'Lantern',         cost: 25, per: 1, solid: true,  glyph: '♁', text: 'Lights itself as the sun goes down' },
+  bench:     { id: 'bench',     name: 'Bench',           cost: 30, per: 1, solid: true,  glyph: '⊓', text: 'Somewhere to sit at the end of the day' },
+  scarecrow: { id: 'scarecrow', name: 'Scarecrow',       cost: 25, per: 1, solid: true,  glyph: '♰', text: 'Keeps an eye on the field' },
 };
+/** The Cart's homestead stock, in shelf order. */
+export const HOMESTEAD: FixtureId[] = ['sprinkler', 'stones', 'fence', 'flowerbed', 'skep', 'lantern', 'bench', 'scarecrow'];
+
+/**
+ * Wild ground at either end of the field, thick with bramble until you pay to clear it. Cleared,
+ * it is field like the rest. West comes first.
+ */
+export type LandId = 'west' | 'east';
+export interface LandDef { id: LandId; name: string; cost: number; x0: number; x1: number; y0: number; y1: number }
+export const LAND: Record<LandId, LandDef> = {
+  west: { id: 'west', name: 'West meadow', cost: 800, x0: 1, x1: 3, y0: 6, y1: 11 },
+  east: { id: 'east', name: 'East meadow', cost: 1500, x0: 16, x1: 18, y0: 6, y1: 11 },
+};
+export const LAND_ORDER: LandId[] = ['west', 'east'];
 
 // ---------------------------------------------------------------- weather
 
@@ -139,6 +173,8 @@ export const WEATHER_ODDS: Record<SeasonIdx, Partial<Record<WeatherId, number>>>
 export const TUNING = {
   dayMinutes: 14 * 60,
   stepCost: 5,
+  /** A step onto the lane or a stepping stone. */
+  pathStepCost: 3,
   tillCost: 20,
   untillCost: 10,
   /** Pulling up a sleeping crop is free: a season's turn should not leave a day of chores. */
@@ -149,8 +185,11 @@ export const TUNING = {
   fertiliseCost: 10,
   refillCost: 10,
   canMax: 10,
+  copperCanMax: 20,
   handSize: 7,
   redraws: 1,
+  /** Horn of Plenty: the chance a harvest gives one more produce. Its card text says the same. */
+  plentyChance: 1 / 8,
   basketSize: 10,
   orders: 3,
   /** An order pays this many times what its produce would sell for. */
@@ -158,7 +197,6 @@ export const TUNING = {
   compostCharges: 4,
   weekDays: 5,
   weeksPerSeason: 3,
-  charmSlots: 5,
   forecastSlots: 2,
   startMoney: 10,
   /** A new season brings a bundle of its seeds: one of each the Pouch lacks, then enough to hold this many. */

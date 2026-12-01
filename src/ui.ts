@@ -1,15 +1,16 @@
 // DOM panels and overlays. Pure view: reads Game, writes HTML with data-act hooks.
 import {
-  CHARMS, CROPS, EDITION_TEXT, FIXTURES, FORECASTS,
-  QUALITY_NAME, SEASON_NAMES, TUNING, WEATHER, inSeason, seasonList, type CharmId, type CropId, type ForecastId,
+  CROPS, EDITION_TEXT, FIXTURES, FORECASTS, HEIRLOOMS, LAND,
+  QUALITY_NAME, SEASON_NAMES, TUNING, WEATHER, inSeason, seasonList,
+  type CropId, type FixtureId, type ForecastId, type HeirloomId, type LandId,
 } from './data';
 import { isMusicOn, isMuted } from './audio';
 import { PART_ORDER, PARTS, look, type Part } from './farmer';
-import { PORTRAIT_H, PORTRAIT_W, cropIcon } from './render';
+import { PORTRAIT_H, PORTRAIT_W, cropIcon, fixtureIcon, landIcon } from './render';
 import { SORTS, sortMode, sortProduce, type SortMode } from './sort';
 import {
-  H, W, basketSize, clockText, dayLength, facingTile, fillable, isDormant, priceOf, seasonIdx, sellBonus,
-  plotAt, previewAction, selectedProduce, type Game, type Seed,
+  H, W, basketSize, canSize, clockText, dayLength, facingTile, fillable, fixtureAt, homestead, isDormant, priceOf,
+  seasonIdx, sellBonus, shedKinds, plotAt, previewAction, selectedProduce, type Game, type Seed,
 } from './game';
 import { SISTERS, orderRule, orderTitle, salePrice, saleTotal, type Order, type Produce } from './orders';
 
@@ -84,7 +85,7 @@ function seedCard(s: Seed, i: number, opts: { selected?: boolean; act?: string; 
     ${opts.price ? `<span class="price">${opts.price}</span>` : ''}`, opts.act, `data-i="${i}"`);
 }
 
-/** A produce card. `price` is what it sells for here, charms included. */
+/** A produce card. `price` is what it sells for here, heirlooms included. */
 function produceCard(p: Produce, price: number, opts: { order?: number; act?: string } = {}) {
   const c = CROPS[p.crop];
   return card(`produce q${p.quality} ${opts.order ? 'sel' : ''}`,
@@ -98,9 +99,9 @@ function produceCard(p: Produce, price: number, opts: { order?: number; act?: st
     ${keyBadge(opts.order || undefined)}`, opts.act);
 }
 
-function charmCard(id: CharmId, i: number, opts: { act?: string; price?: string; disabled?: boolean; key?: string; armed?: boolean } = {}) {
-  const c = CHARMS[id];
-  return card(`charm ${opts.disabled ? 'disabled' : ''} ${opts.armed ? 'armed' : ''}`, '', `
+function heirloomCard(id: HeirloomId, i: number, opts: { act?: string; price?: string; key?: string } = {}) {
+  const c = HEIRLOOMS[id];
+  return card('heirloom', '', `
     <span class="glyph">${c.glyph}</span>
     <span class="name">${c.name}</span>
     <span class="text">${c.text}</span>
@@ -165,7 +166,7 @@ function renderHud(g: Game) {
       <div class="days" aria-label="Day ${g.dayInWeek} of ${TUNING.weekDays}">${days}</div>
     </div>
     <div class="res">
-      <span class="can ${g.can === 0 ? 'dry' : ''}" ${tip('Watering can', `${g.can} of ${TUNING.canMax} left. Refill at the well or the pond.`)}>
+      <span class="can ${g.can === 0 ? 'dry' : ''}" ${tip('Watering can', `${g.can} of ${canSize(g)} left. Refill at the well or the pond.`)}>
         <svg viewBox="0 0 12 16" aria-hidden="true"><path d="M6 1C4 5 1.5 7.6 1.5 10.5a4.5 4.5 0 0 0 9 0C10.5 7.6 8 5 6 1z"/></svg><b>${g.can}</b><span class="sr-only"> water in the can</span></span>
       <span class="money" ${tip('Purse', 'Earned at the Shipping Bin, spent at the Traveling Cart.')}>$<b>${g.money}</b></span>
       <span class="hud-menu">
@@ -178,14 +179,17 @@ function renderHud(g: Game) {
     </div>`;
 }
 
-/** A charm, forecast or fixture as a glyph tile. Its words live in the hover card, and in the
- *  drawer on a touch screen, where there is no hover. */
-function tile(cls: string, glyph: string, name: string, text: string, opts: { act?: string; i?: number; key?: string; extra?: string } = {}) {
-  const inner = `<span class="glyph" aria-hidden="true">${glyph}</span>
+/** An heirloom, forecast or fixture as a glyph tile, or a little picture where one is drawn. Its
+ *  words live in the hover card, and in the drawer on a touch screen, where there is no hover. */
+function tile(cls: string, glyph: string, name: string, text: string,
+  opts: { act?: string; i?: number; key?: string; extra?: string; art?: string | null; data?: string } = {}) {
+  const pic = opts.art ? `<span class="glyph art" style="background-image:url(${opts.art})" aria-hidden="true"></span>`
+    : `<span class="glyph" aria-hidden="true">${glyph}</span>`;
+  const inner = `${pic}
     <span class="body"><b>${name}</b><small>${text}</small></span>${opts.key ? `<span class="key">${opts.key}</span>` : ''}${opts.extra ?? ''}`;
   const attrs = `class="tile ${cls}" ${tip(name, text, opts.key)}`;
   return opts.act
-    ? `<button type="button" ${attrs} data-act="${opts.act}" data-i="${opts.i}">${inner}</button>`
+    ? `<button type="button" ${attrs} data-act="${opts.act}" ${opts.i === undefined ? '' : `data-i="${opts.i}"`} ${opts.data ?? ''}>${inner}</button>`
     : `<div ${attrs}>${inner}</div>`;
 }
 const emptyTile = (cls: string) => `<div class="tile empty ${cls}" aria-hidden="true"></div>`;
@@ -214,10 +218,7 @@ function basketTally(g: Game) {
 }
 
 function renderRight(g: Game) {
-  const charms = Array.from({ length: TUNING.charmSlots }, (_, i) => {
-    const id = g.charms[i];
-    return id ? tile('charm', CHARMS[id].glyph, CHARMS[id].name, CHARMS[id].text) : emptyTile('charm');
-  });
+  const heirlooms = g.heirlooms.map(id => tile('heirloom', HEIRLOOMS[id].glyph, HEIRLOOMS[id].name, HEIRLOOMS[id].text));
   const armedTarget = frost ? g.hand.find(s => s.uid === frost!.uid) : undefined;
   const fc = Array.from({ length: TUNING.forecastSlots }, (_, i) => {
     const id = g.forecasts[i];
@@ -227,20 +228,25 @@ function renderRight(g: Game) {
   });
   const armedNote = frost && armedTarget
     ? `<p class="armed-note" role="status">Press ${frost.slot ? 'X' : 'Z'} again to remove ${CROPS[armedTarget.crop].name} for good</p>` : '';
-  const fixtures = g.fixtureInv.map((f, i) => tile(`fixture ${i === 0 ? 'next' : ''}`, FIXTURES[f].glyph, FIXTURES[f].name,
-    FIXTURES[f].text + (i === 0 ? '. Placed next' : ''), { key: i === 0 ? 'R' : undefined }));
+  const kinds = shedKinds(g);
+  const shed = kinds.map(f => {
+    const next = f === g.placing;
+    return tile(`fixture ${next ? 'next' : ''}`, FIXTURES[f].glyph, FIXTURES[f].name,
+      `${FIXTURES[f].text}.${next ? ' R places it' : ' Choose it, then R places it'}${kinds.length > 1 ? '; T steps through the shed' : ''}. U lifts it again.`,
+      { act: 'placing', data: `data-id="${f}" aria-pressed="${next}"`, key: next ? 'R' : undefined, art: fixtureIcon(f),
+        extra: `<span class="count" aria-label="${g.shed[f]} in the shed">${g.shed[f]}</span>` });
+  });
   const stores = [
     `<span ${tip('Compost', `${g.compostLeft} charge${g.compostLeft === 1 ? '' : 's'} left this week. Turn spare seeds or produce into fertiliser at the heap.`)}><i aria-hidden="true">♻</i><b>${g.compostLeft}</b><span class="sr-only"> compost charges</span></span>`,
     g.fertiliser ? `<span ${tip('Fertiliser', 'Fertilised soil grows Silver, then Gold, produce.', 'F')}><i aria-hidden="true">✱</i><b>${g.fertiliser}</b><span class="sr-only"> fertiliser</span></span>` : '',
   ].join('');
   $('right').innerHTML = `
     <section class="plate kit">
-      <div class="label">Charms</div>
-      <div class="tiles charms">${charms.join('')}</div>
+      ${heirlooms.length ? `<div class="label">Heirlooms</div><div class="tiles heirlooms">${heirlooms.join('')}</div>` : ''}
       <div class="label">Forecasts</div>
       <div class="tiles forecasts">${fc.join('')}</div>
       ${armedNote}
-      ${fixtures.length ? `<div class="label">Fixtures</div><div class="tiles fixtures">${fixtures.join('')}</div>` : ''}
+      ${shed.length ? `<div class="label">The shed</div><div class="tiles fixtures">${shed.join('')}</div>` : ''}
       <div class="stores">${stores}</div>
     </section>
     <section class="plate basket">${basketTally(g)}</section>
@@ -281,10 +287,12 @@ function renderPad(g: Game) {
   const a = previewAction(g);
   const { x, y } = facingTile(g);
   const plot = plotAt(g, x, y);
+  const placed = fixtureAt(g, x, y);
   const extra = [
     g.fertiliser > 0 ? `<button data-act="fertilise">Fertilise <b>${g.fertiliser}</b></button>` : '',
-    g.fixtureInv.length ? `<button data-act="place">Place ${FIXTURES[g.fixtureInv[0]].glyph}</button>` : '',
-    plot?.tilled && !plot.crop ? '<button data-act="untill">Un-till</button>' : '',
+    g.placing ? `<button data-act="place">Place ${FIXTURES[g.placing].glyph}</button>` : '',
+    placed ? `<button data-act="untill">Lift ${FIXTURES[placed.id].glyph}</button>` : '',
+    !placed && plot?.tilled && !plot.crop ? '<button data-act="untill">Un-till</button>' : '',
     plot?.crop && isDormant(g, plot.crop) ? '<button data-act="untill">Pull up</button>' : '',
   ].join('');
   el.innerHTML = `
@@ -300,7 +308,7 @@ function renderTray(g: Game) {
       <div class="cards">${g.hand.length ? g.hand.map((s, i) => seedCard(s, i, { selected: i === g.selected, act: 'seed', mini: true })).join('') : '<span class="muted">Hand empty. You draw again tomorrow morning.</span>'}</div>
       ${firstDay(g) && g.hand.length ? '<p class="hint keys-only">Press 1–9 or click to choose a seed, then E to plant it</p>' : ''}
       <button type="button" class="redraw" data-act="redraw" ${g.redraws > 0 && g.hand.length ? '' : 'disabled'} aria-label="Redraw your hand"
-        ${tip('Redraw', g.redraws > 0 ? 'Tip your hand back into the pile and draw a fresh one. Once a day, free.' : 'Used today. A fresh redraw comes with the morning.', 'Q')}>↻</button>
+        ${tip('Redraw', g.redraws > 0 ? `Tip your hand back into the pile and draw as many fresh seeds. Free; ${g.redraws} left today.` : 'Used today. A fresh redraw comes with the morning.', 'Q')}>↻</button>
       <button type="button" class="deck" data-act="pouch" aria-label="Seed pile: ${g.drawPile.length} left. Open the Pouch"
         ${tip('Seed pile', `${g.drawPile.length} seed${g.drawPile.length === 1 ? '' : 's'} left before the pile is reshuffled from your Pouch. Opens your Pouch.`, 'P')}>
         <span class="back" aria-hidden="true"></span><b>${g.drawPile.length}</b></button>
@@ -327,7 +335,7 @@ function orderRow(o: Order, i: number, ready: boolean) {
 
 function shipModal(g: Game) {
   const sel = selectedProduce(g);
-  const coins = saleTotal(sel, g.charms, sellBonus(g));
+  const coins = saleTotal(sel, g.heirlooms, sellBonus(g));
   const ready = fillable(g);
   const first = ready.length ? g.orders[ready[0]] : null;
   const cards = g.basket.length ? sortProduce(g.basket, sortMode()).map(p => {
@@ -424,7 +432,7 @@ function helpModal() {
     <h2>The Almanac's Instructions</h2>
     <div class="cols">
       <div>
-        <p><b>Seeds are cards.</b> Each morning you draw up to ${TUNING.handSize} from your Pouch, and once a day you may redraw the hand for free. Plant them, water them daily, and harvest when ripe.</p>
+        <p><b>Seeds are cards.</b> Each morning you draw up to ${TUNING.handSize} from your Pouch, and once a day you may swap the seeds still in your hand for as many fresh ones, free. Plant them, water them daily, and harvest when ripe.</p>
         <p><b>Sell anything</b> at the Shipping Bin. Better quality fetches more.</p>
         <p><b>Orders</b> come with each week: a few requests, such as three Carrots or the Three Sisters. Fill one at the bin for more than the produce would sell for. Unfilled orders simply lapse.</p>
         <p><b>Every step and action spends daylight.</b> When the sun sets you head home to sleep.</p>
@@ -432,22 +440,23 @@ function helpModal() {
         <p><b>Weather</b> changes with the week: showers that water for you, warm spells, long days, market weeks. None of it does harm.</p>
         <p>Each year ends with the <b>harvest fair</b>, a look back at the year and a prize. Then the farm carries on.</p>
         <p><b>Compost</b> spare seeds or produce for fertiliser. Fertilised soil grows Silver, then Gold, produce.</p>
-        <p>Each weekend the <b>Traveling Cart</b> calls, selling Charms, Sprinklers and Packs.</p>
-        <p class="keys-only"><b>Hover</b> any card, charm, number or button to read what it does.</p>
+        <p>Each weekend the <b>Traveling Cart</b> calls with Heirlooms to keep, seed and forecast packs, and things for the farm: Sprinklers, stepping stones, fences, flowers. It can clear the meadows at either end of the field, too.</p>
+        <p><b>Place</b> what you buy on grass or untilled field, and lift it again whenever you like. Nothing is spent.</p>
+        <p class="keys-only"><b>Hover</b> any card, heirloom, number or button to read what it does.</p>
       </div>
       <table class="keys touch-only">
         <tr><td>Drag on the left</td><td>Walk. A small push only turns you to face a tile.</td></tr>
         <tr><td>Big button</td><td>Till, plant, water, harvest, use. It names what it will do.</td></tr>
-        <tr><td>Small buttons</td><td>Fertilise, place a fixture, un-till or pull up, when you can</td></tr>
+        <tr><td>Small buttons</td><td>Fertilise, place or lift, un-till or pull up, when you can</td></tr>
         <tr><td>Seed cards</td><td>Tap to select</td></tr>
-        <tr><td>☰ Almanac</td><td>Charms, forecasts, basket, pouch</td></tr>
+        <tr><td>☰ Almanac</td><td>Heirlooms, forecasts, the shed, basket, pouch</td></tr>
       </table>
       <table class="keys keys-only">
         <tr><td><kbd>WASD</kbd> / arrows</td><td>Walk</td></tr>
         <tr><td><kbd>E</kbd> / <kbd>Space</kbd></td><td>Till, plant, water, harvest, use</td></tr>
         <tr><td><kbd>F</kbd></td><td>Fertilise the plot ahead</td></tr>
-        <tr><td><kbd>R</kbd></td><td>Place a fixture</td></tr>
-        <tr><td><kbd>U</kbd></td><td>Un-till an empty plot, or pull up a sleeping crop</td></tr>
+        <tr><td><kbd>R</kbd> / <kbd>T</kbd></td><td>Place from the shed / choose what to place</td></tr>
+        <tr><td><kbd>U</kbd></td><td>Lift what you placed, un-till an empty plot, or pull up a sleeping crop</td></tr>
         <tr><td><kbd>1</kbd>–<kbd>9</kbd> / <kbd>Tab</kbd></td><td>Select seed</td></tr>
         <tr><td><kbd>Q</kbd></td><td>Redraw your hand, once a day</td></tr>
         <tr><td><kbd>Z</kbd> / <kbd>X</kbd></td><td>Use forecast</td></tr>
@@ -490,7 +499,7 @@ function introScreen(g: Game) {
         <li><b>Sell</b> anything at the Shipping Bin. Better soil grows better produce, and better produce fetches more.</li>
         <li>Fill the week's <b>orders</b> for a little extra, and now and then a new seed.</li>
         <li>Each <b>season</b> brings its own crops and weather, and each year ends with a harvest fair.</li>
-        <li>Each weekend the <b>Traveling Cart</b> calls with Charms, Sprinklers and seeds.</li>
+        <li>Each weekend the <b>Traveling Cart</b> calls with seeds, Heirlooms, and things to make the farm your own.</li>
       </ul>
       <div class="omen-card">
         <div class="kicker">This week's orders</div>
@@ -501,12 +510,6 @@ function introScreen(g: Game) {
   </div>`;
 }
 
-// The owned charm waiting on a second press to be sold, or -1. Lives here, not in the run,
-// because it is a moment of the interface: any other action forgets it.
-let armed = -1;
-export const armedSell = () => armed;
-export function armSell(i: number) { armed = i; }
-
 function shopScreen(g: Game) {
   const p = g.summary;
   const nextSeason = g.week >= TUNING.weeksPerSeason;
@@ -515,22 +518,30 @@ function shopScreen(g: Game) {
     const act = it.sold ? undefined : 'buy';
     const key = it.sold ? undefined : String(i + 1);
     let inner: string;
-    if (it.kind === 'charm') inner = charmCard(it.id as CharmId, i, { act, price, key });
+    if (it.kind === 'heirloom') inner = heirloomCard(it.id as HeirloomId, i, { act, price, key });
     else {
-      const fx = FIXTURES[it.id as 'sprinkler'];
-      const [glyph, name, text] = it.kind === 'fixture'
-        ? [fx.glyph, fx.name, fx.text]
-        : it.id === 'seed' ? [PACKS.seed[0], PACKS.seed[1], `Choose 1 of 3 ${SEASON_NAMES[nextSeason ? g.season % 4 : seasonIdx(g)]} seeds for your Pouch`]
+      const [glyph, name, text] = it.id === 'seed'
+        ? [PACKS.seed[0], PACKS.seed[1], `Choose 1 of 3 ${SEASON_NAMES[nextSeason ? g.season % 4 : seasonIdx(g)]} seeds for your Pouch`]
         : PACKS[it.id as 'seed'];
       inner = card(it.kind, '', `<span class="glyph">${glyph}</span><span class="name">${name}</span>
         <span class="text">${text}</span><span class="price">${price}</span>${keyBadge(key)}`, act, `data-i="${i}"`);
     }
     return `<div class="item ${it.sold ? 'sold' : ''}">${inner}</div>`;
   });
-  const owned = g.charms.map((c, i) => {
-    const value = Math.floor(CHARMS[c].cost / 2);
-    return charmCard(c, i, { act: 'sell', armed: armed === i, price: armed === i ? `Sell for $${value}?` : `Sell $${value}`, key: `⇧${i + 1}` });
+  const home = homestead(g).map((it, i) => {
+    const key = i < 9 ? `⇧${i + 1}` : undefined;
+    if (it.kind === 'land') {
+      const l = LAND[it.id as LandId];
+      const text = `Clear the bramble for ${(l.x1 - l.x0 + 1) * (l.y1 - l.y0 + 1)} more plots of field`;
+      return card('ware land', tip(l.name, text, key), `${art(landIcon(), '❦')}<span class="name">${l.name}</span>
+        <span class="price">$${it.cost}</span>${keyBadge(key)}<span class="sr-only">${text}</span>`, 'buyHome', `data-i="${i}"`);
+    }
+    const f = FIXTURES[it.id as FixtureId];
+    return card('ware', tip(f.name, `${f.text}.${f.per > 1 ? ` A bundle of ${f.per}.` : ''}`, key),
+      `${art(fixtureIcon(f.id), f.glyph)}<span class="name">${f.name}</span>${f.per > 1 ? `<span class="per">×${f.per}</span>` : ''}
+      <span class="price">$${it.cost}</span>${keyBadge(key)}<span class="sr-only">${f.text}</span>`, 'buyHome', `data-i="${i}"`);
   });
+  const owned = g.heirlooms.map(id => tile('heirloom', HEIRLOOMS[id].glyph, HEIRLOOMS[id].name, HEIRLOOMS[id].text));
   return `<div class="modal shop">
     <div class="kicker">The weekend</div>
     <h2>The Traveling Cart</h2>
@@ -544,14 +555,19 @@ function shopScreen(g: Game) {
       <div class="cards">${[...p.bundle].sort((a, b) => cropOrder.indexOf(a.crop) - cropOrder.indexOf(b.crop))
         .map((s, i) => seedCard(s, i, { mini: true })).join('')}</div>
     </div>` : ''}
-    <div class="cards shelf">${items.join('')}</div>
+    <div class="cards shelf">${items.length ? items.join('') : '<span class="muted">Every heirloom is yours.</span>'}</div>
+    <h4>For the farm</h4>
+    <div class="cards homestead">${home.join('')}</div>
     <div class="actions">
       <button class="primary" data-act="leave">${nextSeason ? `On into ${SEASON_NAMES[g.season % 4]}` : 'On to next week'} <kbd>Enter</kbd></button>
     </div>
-    <h4>Your charms</h4>
-    <div class="cards">${owned.length ? owned.join('') : '<span class="muted">None yet.</span>'}</div>
+    ${owned.length ? `<h4>Your heirlooms</h4><div class="tiles heirlooms">${owned.join('')}</div>` : ''}
   </div>`;
 }
+/** A ware's picture: drawn where the canvas allows, else its glyph. */
+const art = (url: string | null, glyph: string) => url
+  ? `<span class="glyph art" style="background-image:url(${url})" aria-hidden="true"></span>`
+  : `<span class="glyph" aria-hidden="true">${glyph}</span>`;
 const PACKS: Record<'seed' | 'forecast', [string, string, string]> = {
   seed: ['✿', 'Seed Packet', 'Choose 1 of 3 seeds for your Pouch'],
   forecast: ['☂', 'Forecast Pack', 'Choose 1 of 2 forecasts'],
@@ -599,7 +615,7 @@ function packScreen(g: Game) {
 function controlKey(el: HTMLElement): string | null {
   const btn = el.closest<HTMLElement>('[data-act]');
   if (!btn) return null;
-  return ['act', 'i', 'uid', 'sort', 'part', 'v'].filter(k => btn.dataset[k] !== undefined)
+  return ['act', 'i', 'id', 'uid', 'sort', 'part', 'v'].filter(k => btn.dataset[k] !== undefined)
     .map(k => `[data-${k}="${btn.dataset[k]}"]`).join('');
 }
 /** Keyboard focus only: a card focused by a mouse click must not keep Enter from selling. */
@@ -624,7 +640,6 @@ function renderOverlay(g: Game) {
   // appears, or it blinks out on each click.
   const screen = !html ? '' : g.modal === 'farmer' || g.phase === 'farm' ? String(g.modal) : g.phase === 'shop' && g.pack ? 'pack' : g.phase;
   const same = !!html && ov.dataset.screen === screen;
-  if (!same) armed = -1;
 
   // Rebuilding also throws away keyboard focus and the scroll position. Note both, put them back.
   const active = document.activeElement as HTMLElement | null;

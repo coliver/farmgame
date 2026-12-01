@@ -175,7 +175,18 @@ describe('main', () => {
     expect(g.fertiliser).toBe(0);
     click('untill');
     expect(g.plots[6 * 20 + 5].tilled).toBe(false);
-    g.fixtureInv = ['scarecrow'];
+    g.shed = { scarecrow: 1, bench: 1 }; g.placing = 'scarecrow';
+    click('placing', { id: 'bench' });
+    expect(g.placing).toBe('bench');
+    click('placing', { id: 'lantern' }); // not in the shed
+    expect(g.placing).toBe('bench');
+    click('place');
+    expect(g.fixtures).toEqual([{ id: 'bench', x: 5, y: 6 }]);
+    expect(view().act?.kind).toBe('place');
+    click('untill'); // lifts it back into the shed
+    expect(g.fixtures).toHaveLength(0);
+    expect(g.shed.bench).toBe(1);
+    expect(view().act?.kind).toBe('lift');
     click('place');
     expect(g.fixtures).toHaveLength(1);
     const app = document.getElementById('app')!;
@@ -205,9 +216,11 @@ describe('main', () => {
     g.player.x = 7;
     tap('KeyE'); tap('KeyU');
     expect(g.plots[6 * 20 + 7].tilled).toBe(false);
-    g.fixtureInv = ['scarecrow'];
+    g.shed = { scarecrow: 1, bench: 1, lantern: 1 }; g.placing = 'scarecrow';
+    tap('KeyT'); expect(g.placing).toBe('lantern'); // the shed keeps the Cart's order, and wraps
+    key('KeyT', { shiftKey: true }); key('KeyT', { shiftKey: true }); expect(g.placing).toBe('bench');
     g.player.x = 6;
-    tap('KeyR'); expect(g.fixtures).toHaveLength(1);
+    tap('KeyR'); expect(g.fixtures).toEqual([{ id: 'bench', x: 6, y: 6 }]);
     g.forecasts = ['longDay', 'longDay'];
     tap('KeyZ'); tap('KeyX');
     expect(g.forecasts).toHaveLength(1);
@@ -354,7 +367,7 @@ describe('main', () => {
     g.modal = 'sleep'; click('sleep'); expect(g.dayInWeek).toBe(3);
   });
 
-  it('the cart: buy, choose, skip, sell and leave into the next season', () => {
+  it('the cart: buy, choose, skip, clear land, stock the shed and leave into the next season', () => {
     const g = game();
     g.week = 3; g.dayInWeek = 5;
     click('sleep');
@@ -366,11 +379,16 @@ describe('main', () => {
     vi.advanceTimersByTime(2000);
     expect(document.querySelector('.flash')).toBeNull();
 
-    g.money = 100;
-    click('buy', { i: '0' }); expect(g.charms).toHaveLength(1);
-    click('sell', { i: '0' }); expect(g.charms).toHaveLength(1); // armed, not sold
-    expect(document.querySelector('[data-act=sell]')!.textContent).toContain('Sell for');
-    click('sell', { i: '0' }); expect(g.charms).toHaveLength(0);
+    g.money = 5000;
+    click('buy', { i: '0' }); expect(g.heirlooms).toHaveLength(1);
+    expect(document.querySelector('[data-act=sell]')).toBeNull(); // heirlooms are kept
+    click('buyHome', { i: '0' }); expect(g.land).toEqual(['west']);
+    click('buyHome', { i: '0' }); expect(g.land).toEqual(['west', 'east']);
+    click('buyHome', { i: '1' }); expect(g.shed).toEqual({ stones: 5 });
+    g.money = 0;
+    click('buyHome', { i: '0' });
+    expect(document.querySelector('.flash')!.textContent).toBe('Not enough money.');
+    vi.advanceTimersByTime(2000);
 
     g.pack = { kind: 'forecast', forecasts: ['rain'] };
     g.forecasts = ['rain', 'rain'];
@@ -385,7 +403,7 @@ describe('main', () => {
     expect(g.season).toBe(2);
   });
 
-  it('the cart from the keyboard: number keys buy, Shift sells on the second press, Enter leaves', () => {
+  it('the cart from the keyboard: number keys buy, Shift buys for the farm, Enter leaves', () => {
     const g = game();
     g.dayInWeek = 5;
     click('sleep');
@@ -393,25 +411,23 @@ describe('main', () => {
     g.money = 100;
     g.forecasts = [];
     g.shop = [
-      { kind: 'charm', id: 'luckyClover', cost: 4, sold: false },
-      { kind: 'charm', id: 'rootCellar', cost: 5, sold: false },
-      { kind: 'fixture', id: 'sprinkler', cost: 6, sold: false },
+      { kind: 'heirloom', id: 'luckyClover', cost: 4, sold: false },
+      { kind: 'heirloom', id: 'rootCellar', cost: 5, sold: false },
+      { kind: 'heirloom', id: 'copperCan', cost: 6, sold: false },
       { kind: 'pack', id: 'forecast', cost: 4, sold: false },
       { kind: 'pack', id: 'seed', cost: 3, sold: false },
     ];
     tap('Digit1');
-    expect(g.charms).toEqual(['luckyClover']);
+    expect(g.heirlooms).toEqual(['luckyClover']);
     tap('Digit3');
-    expect(g.fixtureInv).toEqual(['sprinkler']);
+    expect(g.heirlooms).toEqual(['luckyClover', 'copperCan']);
     tap('Digit9'); // nothing there
+    g.money = 1000;
+    key('Digit2', { shiftKey: true }); // the first thing after the west meadow: a Sprinkler
+    expect(g.shed).toEqual({ sprinkler: 1 });
     key('Digit1', { shiftKey: true });
-    expect(g.charms).toHaveLength(1);
-    expect(document.querySelector('.card.charm.armed')).not.toBeNull();
-    tap('Escape'); // changes its mind
-    expect(document.querySelector('.card.charm.armed')).toBeNull();
-    key('Digit1', { shiftKey: true }); key('Digit1', { shiftKey: true });
-    expect(g.charms).toHaveLength(0);
-    key('Digit5', { shiftKey: true }); // no charm in that slot
+    expect(g.land).toEqual(['west']);
+    g.money = 100;
     const money = g.money;
     tap('KeyR'); tap('KeyQ'); // unbound on the cart
     expect(g.money).toBe(money);

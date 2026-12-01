@@ -1,8 +1,9 @@
 // Autosave to this browser: one run at a time, under a single key.
-import { newRun, type Game, type Seed } from './game';
+import { SPAWN, groundAt, newRun, type Game, type Seed } from './game';
+import type { FixtureId, HeirloomId } from './data';
 
 const KEY = 'yield.save';
-const VERSION = 3; // bump when saved runs can no longer be read correctly (2: orders replaced quotas; 3: seasons)
+const VERSION = 4; // bump when saved runs can no longer be read correctly (2: orders replaced quotas; 3: seasons; 4: heirlooms and the homestead)
 
 export function saveGame(g: Game) {
   try { localStorage.setItem(KEY, JSON.stringify({ version: VERSION, game: g })); }
@@ -13,10 +14,12 @@ export function saveGame(g: Game) {
 export function loadGame(): Game | null {
   try {
     const data = JSON.parse(localStorage.getItem(KEY) ?? 'null');
-    if (data?.version !== VERSION && data?.version !== 2) return null;
+    if (![2, 3, VERSION].includes(data?.version)) return null;
     const g = data.game as Game;
     if (data.version === 2) fromVersion2(g);
+    if (data.version <= 3) fromVersion3(g);
     if (!Object.keys(newRun(0)).every(key => key in g)) return null; // saved before a field existed
+    renameSeedMaker(g);
     relinkSeeds(g);
     // Nothing mid-flight survives a reload: panels, picks, messages and sounds.
     g.modal = null; g.shipSel = []; g.log = []; g.cues = [];
@@ -35,6 +38,37 @@ function fromVersion2(g: Game) {
   g.weather ??= 'fair';
   g.year ??= fresh.year;
   g.fair ??= null;
+}
+
+interface Version3 {
+  charms?: HeirloomId[];
+  fixtureInv?: FixtureId[];
+  shop: { kind: string; id: string; cost: number; sold: boolean }[];
+}
+
+/**
+ * A farm saved with Charms keeps them as Heirlooms, and its unplaced fixtures go to the shed. The
+ * Cart's Sprinkler moved to its homestead stock, so it leaves a saved shelf.
+ */
+function fromVersion3(g: Game) {
+  const old = g as unknown as Version3;
+  g.heirlooms ??= old.charms ?? [];
+  g.shed ??= {};
+  for (const id of old.fixtureInv ?? []) g.shed[id] = (g.shed[id] ?? 0) + 1;
+  g.placing ??= old.fixtureInv?.[0] ?? null;
+  g.land ??= [];
+  g.shop = (old.shop ?? []).filter(it => it.kind !== 'fixture')
+    .map(it => (it.kind === 'charm' ? { ...it, kind: 'heirloom' } : it)) as Game['shop'];
+  delete old.charms; delete old.fixtureInv;
+  // Bramble now grows where a few trees stood: a farmer standing there goes home.
+  if (groundAt(g, g.player.x, g.player.y) === 'brush') g.player = { ...SPAWN, facing: 'down' };
+}
+
+/** Seed Maker became the Horn of Plenty: a farm that had it, or was offered it, gets the Horn. */
+function renameSeedMaker(g: Game) {
+  const now = (id: string) => (id === 'seedMaker' ? 'hornOfPlenty' : id);
+  g.heirlooms = g.heirlooms.map(h => now(h) as HeirloomId);
+  g.shop = g.shop.map(it => ({ ...it, id: now(it.id) }));
 }
 
 /** A seed in the pile, hand or ground is the same object as its Pouch entry. JSON loses that. */

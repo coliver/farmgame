@@ -24,6 +24,8 @@ npm run dev        # play at http://localhost:5173
 | `npm run build:single` | Typecheck, then build the whole game into one file, `dist-single/yield.html`, that opens from disk with a double-click and plays offline |
 | `npm test` | Run all tests |
 | `npm run coverage` | Run tests with coverage; fails below 90% for branches, statements, functions or lines. HTML report in `coverage/` |
+| `npm run sim` | Play 200 simulated farms for two years and report income, coins and when things are bought |
+| `npm run sim -- value` | Measure what each heirloom, meadow and the Sprinklers add to a week's income (about 12 minutes on 12 cores) |
 
 The fonts ship with the game (from the `@fontsource` packages), so it needs no network: EB Garamond for all text and numbers, and IM Fell English SC for titles.
 
@@ -31,11 +33,14 @@ Every push to `main` runs the tests, builds the game and publishes it to GitHub 
 
 ## How to play
 
-1. **Seeds are cards.** Each morning you draw up to 7 from your Seed Pouch, from the seeds that grow this season. Once a day you can redraw the whole hand for free, and when the pile runs out it is reshuffled from the Pouch. Walk to the field, till a plot, plant a seed and water it every day it is growing.
+1. **Seeds are cards.** Each morning you draw up to 7 from your Seed Pouch, from the seeds that grow this season. Once a day you can swap the seeds still in your hand for as many fresh ones, for free, and when the pile runs out it is reshuffled from the Pouch. Walk to the field, till a plot, plant a seed and water it every day it is growing.
 2. **Daylight sets the pace.** Walking and farm actions move the clock. At sunset you head home to sleep; you can also sleep early at the farmhouse door. A tag at the tile you face says what `E` will do there and how many minutes it costs.
 3. **Sell anything.** Harvested produce goes into your Basket. At the Shipping Bin, pick any produce and sell it. Each crop has a price; Silver sells for 1.5×, Gold 2×, Iridium 3×. Sort the cards by harvest order, crop, family, quality or price.
 4. **Fill orders.** Each week posts three orders, such as "3 Carrots", "4 Roots, Silver or better", "Three Sisters" or "4 different crops". Pick exactly what one asks for and fill it at the bin for about four times what the produce would sell for, and sometimes a new seed. Unfilled orders lapse quietly at the end of the week.
-5. **Visit the Traveling Cart.** Every week runs 5 days; then the Cart calls with Charms, a Sprinkler, Seed Packets and Forecast Packs.
+5. **Visit the Traveling Cart.** Every week runs 5 days; then the Cart calls with two Heirlooms, two packs (Seed Packets or Forecast Packs), and everything for the farm.
+6. **Make the farm your own.** The Cart can clear the bramble meadows at either end of the field for more ground, and sells Sprinklers, stepping stones, fences, flower beds, a bee skep, lanterns, benches and a scarecrow. Place them with `R` on grass or untilled field; `U` lifts one back into your shed whenever you like, for nothing. Stepping stones, like the lane, take 3 minutes a step instead of 5.
+
+**Heirlooms** are kept for good: no slots, no selling. Eleven of them, from more daylight and a bigger watering can to a second daily redraw and a better price for each family of crop.
 
 **Compost** unwanted seeds or produce (4 charges a week) for fertiliser. Fertilised soil grows Silver, then Gold, produce.
 
@@ -47,7 +52,7 @@ Every push to `main` runs the tests, builds the game and publishes it to GitHub 
 
 ### Saving
 
-The farm saves automatically after every action, so you can close or reload the page and pick up where you left off. One farm is kept, in the browser's local storage. It belongs to that browser and address: another browser, or the dev server on a different port, starts its own. **New farm** (in Help, or the touch menu) starts over. Farms saved before seasons carry on, with crops already in the ground sleeping if they're out of season. Saves from the earlier quota version can't be read and start a new farm.
+The farm saves automatically after every action, so you can close or reload the page and pick up where you left off. One farm is kept, in the browser's local storage. It belongs to that browser and address: another browser, or the dev server on a different port, starts its own. **New farm** (in Help, or the touch menu) starts over. Farms saved before seasons carry on, with crops already in the ground sleeping if they're out of season. Farms saved with Charms keep them as Heirlooms, and unplaced fixtures wait in the shed. Saves from the earlier quota version can't be read and start a new farm.
 
 ### Controls
 
@@ -56,8 +61,9 @@ The farm saves automatically after every action, so you can close or reload the 
 | `WASD` / arrows | Tap a new direction to turn; press again or hold to walk |
 | `E` / `Space` | Till, plant, water, harvest, or use what you face (door, bin, compost, well, pond) |
 | `F` | Fertilise the plot you face |
-| `R` | Place the next Fixture on the plot you face |
-| `U` | Turn the empty tilled plot you face back to grass, or pull up a sleeping crop |
+| `R` | Place the chosen thing from your shed on the grass or untilled field you face |
+| `T` / `Shift+T` | Choose what `R` places (or click it in the shed) |
+| `U` | Lift what you placed back into the shed; turn an empty tilled plot back to grass; or pull up a sleeping crop |
 | `1`–`9`, `Tab` / `Shift+Tab` | Select a seed (or click it) |
 | `Q` | Redraw your seed hand, once a day |
 | `Z` / `X` | Use Forecast slot 1 / 2 (or click it). Hard Frost asks for a second press before it removes a seed |
@@ -72,8 +78,8 @@ At the Traveling Cart:
 
 | Key | Action |
 |---|---|
-| `1`–`5` | Buy that shelf item (or choose from an open pack: `1`–`3`) |
-| `Shift`+`1`–`5` | Sell that charm. Press twice: the first press asks, the second sells |
+| `1`–`4` | Buy that shelf item (or choose from an open pack: `1`–`3`) |
+| `Shift`+`1`–`9` | Buy that item for the farm: a meadow to clear, or something to place |
 | `Enter` | Leave for the next week |
 
 #### On a phone or tablet
@@ -82,17 +88,17 @@ Touch screens (detected with the CSS `pointer: coarse` media query) get a landsc
 
 - **Drag anywhere on the left** to bring up a joystick ([nipplejs](https://github.com/yoannmoinet/nipplejs)). A small push turns you to face a tile; a full push walks.
 - **The big button on the right** does what `E` does, and names it ("Water Kale, 10 min").
-- **Fertilise, Place, Un-till and Pull up** buttons appear above it when there is something for them to do.
+- **Fertilise, Place, Lift, Un-till and Pull up** buttons appear above it when there is something for them to do.
 - **Seed cards** in the top left: tap to select.
-- **☰ Almanac** opens a drawer with the charms, forecasts (tap to use), fixtures, basket, pouch and help. The week's orders stay in the top bar.
+- **☰ Almanac** opens a drawer with the heirlooms, forecasts (tap to use), the shed (tap to choose what to place), basket, pouch and help. The week's orders stay in the top bar.
 
 On any panel, `Tab` moves between its buttons and cards, and `Enter` or `Space` presses the one in focus. On the farm, `Tab` cycles the seed hand instead.
 
 ## Prototype contents
 
-18 crops across four seasons · 6 kinds of weather · the harvest fair · 4 kinds of order · 7 Charms · 6 Forecasts · 4 seed editions · the Sprinkler · the Cart · synthesised sound and music · autosave.
+18 crops across four seasons · 6 kinds of weather · the harvest fair · 4 kinds of order · 11 Heirlooms · 6 Forecasts · 4 seed editions · 2 meadows to clear · 8 things to place · the Cart · synthesised sound and music · autosave.
 
-**Planned next:** permanent heirlooms in place of Charms, farm expansion and decorations, and an Almanac collection book. Prices are a first pass, set with a simulated player; from Summer on, coins pile up faster than the Cart can take them until there is more to buy.
+**Planned next:** an Almanac collection book. Heirloom and homestead prices were set with a simulated player; once everything lasting is bought, during the second year, coins gather again.
 
 ## Code map
 
@@ -108,8 +114,16 @@ On any panel, `Tab` moves between its buttons and cards, and `Enter` or `Space` 
 | [src/sort.ts](src/sort.ts) | Sort orders for produce at the Shipping Bin |
 | [src/main.ts](src/main.ts) | Input handling and the frame loop |
 | [src/style.css](src/style.css) | Styling |
+| [sim/player.ts](sim/player.ts) | The simulated player |
+| [sim/report.ts](sim/report.ts) · [sim/run.ts](sim/run.ts) | Its tables and command line |
 
 Runs are driven by a seeded random generator (`newRun(seed)`), so tests are reproducible. In the browser console, `__yield.game()` returns the live state.
+
+## The simulated player
+
+[sim/](sim/) holds a bot that farms through the real rules, used to set prices. It walks, waters, fills orders and shops, so its figures follow any change to the game. It is greedy and simple: it buys as soon as it can and never decorates, so compare one setting with another more than you trust any figure as what a person will do. The same farms are played on every run. To try a price or a rule, change it in [src/data.ts](src/data.ts) and run it again.
+
+`npm run sim -- --help` lists the options, such as `--farms`, `--weeks`, `--order sprinklers` (buy Sprinklers before land), `--idle` (buy nothing) and `--water-cap` (stop planting when too much needs watering). The work is shared across the processor's cores. `npx tsc -p sim --noEmit` typechecks it.
 
 ## Tests
 
@@ -120,6 +134,7 @@ Tests use Vitest. Browser-facing files run under jsdom with a stubbed canvas, so
 | [tests/orders.test.ts](tests/orders.test.ts) | Sale prices, filling orders, and the weekly board |
 | [tests/game.test.ts](tests/game.test.ts) | Core farming, the week and the Cart |
 | [tests/game-rules.test.ts](tests/game-rules.test.ts) | Edge cases for every rule: selling, orders, the seed hand, Forecasts and the Cart |
+| [tests/homestead.test.ts](tests/homestead.test.ts) | Heirlooms, clearing the meadows, and placing and lifting things on the farm |
 | [tests/render.test.ts](tests/render.test.ts) | Canvas renderer |
 | [tests/audio.test.ts](tests/audio.test.ts) | Synth, mute preference and sound cues |
 | [tests/ui.test.ts](tests/ui.test.ts) | Panels, modals and screens |
@@ -129,6 +144,7 @@ Tests use Vitest. Browser-facing files run under jsdom with a stubbed canvas, so
 | [tests/save.test.ts](tests/save.test.ts) | Saving, restoring and rejecting bad saves |
 | [tests/resume.test.ts](tests/resume.test.ts) | Starting the game with a saved farm |
 | [tests/sort.test.ts](tests/sort.test.ts) | Sort orders and the remembered choice |
+| [tests/sim.test.ts](tests/sim.test.ts) | The simulated player still plays the rules, and its reports |
 
 ## License
 

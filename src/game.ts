@@ -1,8 +1,8 @@
 // Run state and all rules that mutate it. No DOM here.
 import {
-  CROPS, CHARMS, FIXTURES, FORECASTS, SEASON_NAMES, STARTING_POUCH, TUNING, WEATHER, WEATHER_ODDS,
+  CROPS, FIXTURES, FORECASTS, HEIRLOOMS, HOMESTEAD, LAND, LAND_ORDER, SEASON_NAMES, STARTING_POUCH, TUNING, WEATHER, WEATHER_ODDS,
   inSeason, seasonCrops,
-  type CharmId, type CropId, type Edition, type FixtureId, type ForecastId, type Quality, type SeasonIdx, type WeatherId,
+  type CropId, type Edition, type FixtureId, type ForecastId, type HeirloomId, type LandId, type Quality, type SeasonIdx, type WeatherId,
 } from './data';
 import { fills, makeOrders, orderTitle, salePrice, saleTotal, type Order, type Produce } from './orders';
 
@@ -10,7 +10,8 @@ import { fills, makeOrders, orderTitle, salePrice, saleTotal, type Order, type P
 
 export const W = 20;
 export const H = 13;
-export type Tile = 'grass' | 'field' | 'path' | 'tree' | 'house' | 'door' | 'bin' | 'compost' | 'well' | 'pond';
+/** `brush` is the bramble on land not yet cleared: field once it is. */
+export type Tile = 'grass' | 'field' | 'path' | 'tree' | 'house' | 'door' | 'bin' | 'compost' | 'well' | 'pond' | 'brush';
 export const FIELD = { x0: 4, x1: 15, y0: 6, y1: 11 };
 export const SPAWN = { x: 3, y: 4 };
 
@@ -27,13 +28,24 @@ function buildMap(): Tile[] {
   set(8, 3, 'compost');
   set(16, 3, 'well');
   for (let x = FIELD.x0; x <= FIELD.x1; x++) for (let y = FIELD.y0; y <= FIELD.y1; y++) set(x, y, 'field');
-  // a few decorative trees
-  for (const [x, y] of [[1, 8], [2, 10], [17, 7], [18, 9], [11, 2], [1, 6]]) set(x, y, 'tree');
+  for (const l of Object.values(LAND)) for (let x = l.x0; x <= l.x1; x++) for (let y = l.y0; y <= l.y1; y++) set(x, y, 'brush');
+  set(11, 2, 'tree');
   return m;
 }
 export const MAP = buildMap();
+/** The map as it was first laid out, before any land was cleared. */
 export const tileAt = (x: number, y: number): Tile =>
   x < 0 || y < 0 || x >= W || y >= H ? 'tree' : MAP[y * W + x];
+/** The meadow a tile belongs to, if any. */
+export function landAt(x: number, y: number): LandId | null {
+  for (const l of Object.values(LAND)) if (x >= l.x0 && x <= l.x1 && y >= l.y0 && y <= l.y1) return l.id;
+  return null;
+}
+/** The ground on this farm: cleared bramble is field. */
+export function groundAt(g: Game, x: number, y: number): Tile {
+  const t = tileAt(x, y);
+  return t === 'brush' && g.land.includes(landAt(x, y)!) ? 'field' : t;
+}
 
 // ---------------------------------------------------------------- state
 
@@ -46,7 +58,10 @@ export type Phase = 'intro' | 'farm' | 'fair' | 'shop';
 export type Modal = null | 'ship' | 'compost' | 'sleep' | 'help' | 'pouch' | 'restart' | 'farmer';
 export type Dir = 'up' | 'down' | 'left' | 'right';
 
-export interface ShopItem { kind: 'charm' | 'fixture' | 'pack'; id: string; cost: number; sold: boolean }
+/** The Cart's changing shelf. Its homestead stock is always there, and is listed by `homestead`. */
+export interface ShopItem { kind: 'heirloom' | 'pack'; id: string; cost: number; sold: boolean }
+/** Something for the farm itself: land to clear, or a bundle of things to place. */
+export interface HomesteadItem { kind: 'land' | 'fixture'; id: string; cost: number }
 export type PackKind = 'seed' | 'forecast';
 export interface PackChoice { kind: PackKind; seeds?: Seed[]; forecasts?: ForecastId[] }
 
@@ -65,10 +80,10 @@ const freshYear = (): YearStats => ({ earned: 0, ordersFilled: 0, harvested: 0, 
 
 /** Something audible that happened. The rules only name it; the entry point plays and clears it. */
 export type Cue =
-  | 'step' | 'till' | 'untill' | 'plant' | 'water' | 'refill' | 'harvest' | 'fertilise' | 'place' | 'compost'
+  | 'step' | 'till' | 'untill' | 'lift' | 'plant' | 'water' | 'refill' | 'harvest' | 'fertilise' | 'place' | 'compost'
   | 'forecast' | 'rain' | 'select' | 'deselect' | 'open' | 'deny' | 'redraw'
   | 'newDay' | 'cart' | 'fair'
-  | 'coin' | 'pack' | 'choose' | 'sell' | 'order';
+  | 'coin' | 'pack' | 'choose' | 'sell' | 'order' | 'clear';
 
 export interface Game {
   seed: number;
@@ -97,10 +112,15 @@ export interface Game {
   selected: number;      // index into hand, -1 none
   basket: Produce[];
   shipSel: number[];     // produce uids selected for shipping, in click order
-  charms: CharmId[];
+  heirlooms: HeirloomId[];
   forecasts: ForecastId[];
-  fixtureInv: FixtureId[];
+  /** Things bought for the farm and not yet placed, by kind. */
+  shed: Partial<Record<FixtureId, number>>;
+  /** The kind R places next. */
+  placing: FixtureId | null;
   fixtures: PlacedFixture[];
+  /** Land cleared of bramble. */
+  land: LandId[];
   fertiliser: number;
   can: number;
 
@@ -140,7 +160,7 @@ function shuffle<T>(g: Game, arr: T[]): T[] {
 
 // ---------------------------------------------------------------- derived values
 
-const hasCharm = (g: Game, c: CharmId) => g.charms.includes(c);
+const has = (g: Game, h: HeirloomId) => g.heirlooms.includes(h);
 export const seasonIdx = (g: Game) => ((g.season - 1) % 4) as SeasonIdx;
 export const yearOf = (g: Game) => Math.floor((g.season - 1) / 4) + 1;
 /** The season the next week falls in: the Cart sells for it. */
@@ -160,11 +180,13 @@ export function wakesIn(g: Game, crop: CropId) {
 /** Coins added to every produce sold this week. */
 export const sellBonus = (g: Game) => (g.weather === 'market' ? 1 : 0);
 /** What one produce fetches at the bin today. */
-export const priceOf = (g: Game, p: Produce) => salePrice(p, g.charms, sellBonus(g));
-export const dayLength = (g: Game) => TUNING.dayMinutes + (hasCharm(g, 'earlyRiser') ? 120 : 0)
+export const priceOf = (g: Game, p: Produce) => salePrice(p, g.heirlooms, sellBonus(g));
+export const dayLength = (g: Game) => TUNING.dayMinutes + (has(g, 'earlyRiser') ? 120 : 0)
   + (g.weather === 'long' ? TUNING.longDays : 0) + g.extraDaylight;
-export const handSize = (g: Game) => TUNING.handSize + (hasCharm(g, 'bigBasket') ? 1 : 0);
-export const basketSize = (g: Game) => TUNING.basketSize + (hasCharm(g, 'bigBasket') ? 4 : 0);
+export const handSize = (g: Game) => TUNING.handSize + (has(g, 'bigBasket') ? 1 : 0);
+export const basketSize = (g: Game) => TUNING.basketSize + (has(g, 'bigBasket') ? 4 : 0);
+export const canSize = (g: Game) => (has(g, 'copperCan') ? TUNING.copperCanMax : TUNING.canMax);
+const redrawsPerDay = (g: Game) => TUNING.redraws + (has(g, 'seedTin') ? 1 : 0);
 /** The produce picked at the bin, in the order it was picked. */
 export const selectedProduce = (g: Game): Produce[] =>
   g.shipSel.map(u => g.basket.find(p => p.uid === u)).filter((p): p is Produce => !!p);
@@ -179,8 +201,10 @@ export const clockText = (g: Game) => {
   return `${((h + 11) % 12) + 1}:${String(mm).padStart(2, '0')} ${h < 12 || h >= 24 ? 'am' : 'pm'}`;
 };
 export const plotAt = (g: Game, x: number, y: number): Plot | null =>
-  tileAt(x, y) === 'field' ? g.plots[y * W + x] : null;
+  groundAt(g, x, y) === 'field' ? g.plots[y * W + x] : null;
 export const fixtureAt = (g: Game, x: number, y: number) => g.fixtures.find(f => f.x === x && f.y === y) ?? null;
+/** The lane and stepping stones: quicker underfoot. */
+export const onPath = (g: Game, x: number, y: number) => tileAt(x, y) === 'path' || fixtureAt(g, x, y)?.id === 'stones';
 export function facingTile(g: Game) {
   const { x, y, facing } = g.player;
   const d = DIRS[facing];
@@ -189,8 +213,18 @@ export function facingTile(g: Game) {
 const DIRS: Record<Dir, { dx: number; dy: number }> = {
   up: { dx: 0, dy: -1 }, down: { dx: 0, dy: 1 }, left: { dx: -1, dy: 0 }, right: { dx: 1, dy: 0 },
 };
-const SOLID: Tile[] = ['tree', 'house', 'door', 'bin', 'compost', 'well', 'pond'];
-export const walkable = (g: Game, x: number, y: number) => !SOLID.includes(tileAt(x, y)) && !fixtureAt(g, x, y);
+const SOLID: Tile[] = ['tree', 'house', 'door', 'bin', 'compost', 'well', 'pond', 'brush'];
+export const walkable = (g: Game, x: number, y: number) => {
+  const f = fixtureAt(g, x, y);
+  return !SOLID.includes(groundAt(g, x, y)) && !(f && FIXTURES[f.id].solid);
+};
+/** Grass or untilled field with nothing on it: where a fixture can go. */
+export function buildable(g: Game, x: number, y: number) {
+  const t = groundAt(g, x, y);
+  if (t !== 'grass' && t !== 'field') return false;
+  if (t === 'field' && plotAt(g, x, y)!.tilled) return false;
+  return !fixtureAt(g, x, y) && !(g.player.x === x && g.player.y === y);
+}
 
 // ---------------------------------------------------------------- messages
 
@@ -214,7 +248,7 @@ export function newRun(seed = Date.now() >>> 0): Game {
     season: 1, week: 1, dayInWeek: 1, dayCount: 1, minutes: 0, extraDaylight: 0,
     weather: 'fair', orders: [], weekEarned: 0, redraws: 0, compostLeft: 0,
     money: TUNING.startMoney, pouch: [], drawPile: [], hand: [], selected: 0,
-    basket: [], shipSel: [], charms: [], forecasts: [], fixtureInv: [], fixtures: [],
+    basket: [], shipSel: [], heirlooms: [], forecasts: [], shed: {}, placing: null, fixtures: [], land: [],
     fertiliser: 0, can: TUNING.canMax,
     plots: Array.from({ length: W * H }, () => ({ tilled: false, richness: 0 as const, watered: false, crop: null })),
     player: { ...SPAWN, facing: 'down' },
@@ -255,7 +289,7 @@ const wetWeather = (g: Game) => g.weather === 'showers' || g.weather === 'snow';
 function morning(g: Game) {
   g.minutes = 0;
   g.extraDaylight = 0;
-  g.redraws = TUNING.redraws;
+  g.redraws = redrawsPerDay(g);
   g.player = { ...SPAWN, facing: 'down' };
   if (wetWeather(g)) for (const p of g.plots) if (p.tilled) p.watered = true;
   drawToHand(g);
@@ -263,11 +297,11 @@ function morning(g: Game) {
 }
 
 /**
- * Fill the hand. An empty pile is reshuffled from the Pouch's seeds for this season (less the seeds
- * in hand), so seeds never run out.
+ * Draw until the hand holds `size` seeds, a full hand unless told otherwise. An empty pile is
+ * reshuffled from the Pouch's seeds for this season (less the seeds in hand), so seeds never run out.
  */
-function drawToHand(g: Game) {
-  while (g.hand.length < handSize(g)) {
+function drawToHand(g: Game, size = handSize(g)) {
+  while (g.hand.length < size) {
     if (!g.drawPile.length) {
       const inHand = new Set(g.hand.map(s => s.uid));
       g.drawPile = shuffle(g, seasonSeeds(g).filter(s => !inHand.has(s.uid)));
@@ -277,17 +311,21 @@ function drawToHand(g: Game) {
   }
 }
 
-/** Once a day, for free: the hand goes back into the pile and a fresh one is drawn. */
+/**
+ * Once a day, for free: the hand goes back into the pile and as many seeds are drawn afresh. It
+ * swaps seeds; it never tops the hand back up.
+ */
 export function redrawHand(g: Game) {
   if (g.redraws <= 0) { deny(g, 'You have redrawn today already. A fresh redraw comes with the morning.', 'info'); return; }
   if (!g.hand.length) { deny(g, 'Your hand is empty.', 'info'); return; }
+  const held = g.hand.length;
   g.drawPile = shuffle(g, [...g.drawPile, ...g.hand]);
   g.hand = [];
   g.redraws--;
-  drawToHand(g);
+  drawToHand(g, held);
   g.selected = g.hand.length ? 0 : -1;
   cue(g, 'redraw');
-  say(g, 'You tip the seeds back into the pile and draw a fresh hand.');
+  say(g, 'You tip the seeds back into the pile and draw as many fresh ones.');
 }
 
 // ---------------------------------------------------------------- time
@@ -314,14 +352,20 @@ export function move(g: Game, dir: Dir): boolean {
   const d = DIRS[dir];
   const nx = g.player.x + d.dx, ny = g.player.y + d.dy;
   if (!walkable(g, nx, ny)) return false;
-  spend(g, TUNING.stepCost, () => {
+  spend(g, stepCost(g, nx, ny), () => {
     g.player.x = nx; g.player.y = ny;
     cue(g, 'step');
   });
   return true;
 }
 
+/** Daylight for a step onto this tile. */
+export const stepCost = (g: Game, x: number, y: number) => (onPath(g, x, y) ? TUNING.pathStepCost : TUNING.stepCost);
+
 // ---------------------------------------------------------------- actions: farming
+
+/** The meadow that the Cart clears next, if any is left. */
+export const nextLand = (g: Game) => LAND_ORDER.find(l => !g.land.includes(l)) ?? null;
 
 export function interact(g: Game) {
   const { x, y } = facingTile(g);
@@ -330,16 +374,22 @@ export function interact(g: Game) {
   if (t === 'bin') { g.modal = 'ship'; g.shipSel = []; cue(g, 'open'); return; }
   if (t === 'compost') { g.modal = 'compost'; cue(g, 'open'); return; }
   if (t === 'well' || t === 'pond') {
-    if (g.can >= TUNING.canMax) { deny(g, 'The watering can is already full.', 'info'); return; }
-    spend(g, TUNING.refillCost, () => { g.can = TUNING.canMax; cue(g, 'refill'); say(g, 'Watering can refilled.'); });
+    if (g.can >= canSize(g)) { deny(g, 'The watering can is already full.', 'info'); return; }
+    spend(g, TUNING.refillCost, () => { g.can = canSize(g); cue(g, 'refill'); say(g, 'Watering can refilled.'); });
     return;
   }
+  if (groundAt(g, x, y) === 'brush') {
+    cue(g, 'select');
+    say(g, `Bramble. The Traveling Cart can have the ${LAND[landAt(x, y)!].name.toLowerCase()} cleared.`);
+    return;
+  }
+  const fx = fixtureAt(g, x, y);
+  if (fx) { cue(g, 'select'); say(g, `${FIXTURES[fx.id].name}. U lifts it, to place again.`); return; }
   const plot = plotAt(g, x, y);
   if (!plot) return;
-  if (fixtureAt(g, x, y)) { deny(g, `A ${FIXTURES[fixtureAt(g, x, y)!.id].name} stands here.`, 'info'); return; }
 
   if (!plot.tilled) {
-    const cost = hasCharm(g, 'goldenHoe') ? 0 : TUNING.tillCost;
+    const cost = has(g, 'goldenHoe') ? 0 : TUNING.tillCost;
     spend(g, cost, () => { plot.tilled = true; cue(g, 'till'); });
     return;
   }
@@ -396,12 +446,13 @@ export function previewAction(g: Game): ActionPreview | null {
   if (t === 'door') return say('Sleep');
   if (t === 'bin') return say('Sell produce');
   if (t === 'compost') return say('Compost');
-  if (t === 'well' || t === 'pond') return g.can >= TUNING.canMax ? say('The can is full') : go('Refill the can', TUNING.refillCost);
-  const plot = plotAt(g, x, y);
-  if (!plot) return null;
+  if (t === 'well' || t === 'pond') return g.can >= canSize(g) ? say('The can is full') : go('Refill the can', TUNING.refillCost);
+  if (groundAt(g, x, y) === 'brush') return say('Bramble');
   const fx = fixtureAt(g, x, y);
   if (fx) return say(FIXTURES[fx.id].name);
-  if (!plot.tilled) return go('Till', hasCharm(g, 'goldenHoe') ? 0 : TUNING.tillCost);
+  const plot = plotAt(g, x, y);
+  if (!plot) return null;
+  if (!plot.tilled) return go('Till', has(g, 'goldenHoe') ? 0 : TUNING.tillCost);
   if (!plot.crop) {
     const seed = g.hand[g.selected];
     return seed ? go(`Plant ${CROPS[seed.crop].name}`, TUNING.plantCost) : say('No seed in hand', 'blocked');
@@ -428,18 +479,17 @@ function harvest(g: Game, plot: Plot) {
   if (crop.seed.edition === 'twin') count++;
   if (def.id === 'potato' && rand(g) < 0.25) count++;
   count = Math.min(count, room);
+  const plenty = has(g, 'hornOfPlenty') && rand(g) < TUNING.plentyChance && count < room;
+  if (plenty) count++;
   let quality: Quality = crop.seed.edition === 'iridium' ? 3 : plot.richness;
-  const lucky = quality < 3 && hasCharm(g, 'luckyClover') && rand(g) < 0.25;
+  const lucky = quality < 3 && has(g, 'luckyClover') && rand(g) < 0.25;
   if (lucky) quality = (quality + 1) as Quality;
   for (let i = 0; i < count; i++) g.basket.push({ uid: g.nextUid++, crop: def.id, quality });
   noteHarvest(g, def.id, quality, count);
   let msg = `Harvested ${count > 1 ? count + '× ' : ''}${def.name}.`;
   if (lucky) msg += ' Lucky Clover: a quality higher!';
+  if (plenty) msg += ' Horn of Plenty: one more!';
   if (crop.seed.edition === 'gold') { g.money += 2; msg += ' +$2'; cue(g, 'coin'); }
-  if (hasCharm(g, 'seedMaker') && rand(g) < 1 / 3) {
-    g.pouch.push(newSeed(g, def.id, 'none'));
-    msg += ' Seed Maker saved a seed.';
-  }
   say(g, msg, 'good');
   const regrow = crop.seed.edition === 'perennial' ? 2 : def.regrow;
   if (regrow) { crop.age = 0; crop.target = regrow; crop.ripe = false; }
@@ -469,13 +519,16 @@ export function fertilise(g: Game) {
 }
 
 /**
- * Turn an empty tilled plot back to grass, so a fixture can go there. The soil keeps its richness.
- * A crop sleeping out of season is pulled up first; its seed was never spent, so nothing is lost.
+ * U on the facing tile. A fixture is lifted back into the shed, for nothing. An empty tilled plot
+ * turns back to grass, so a fixture can go there; the soil keeps its richness. A crop sleeping out
+ * of season is pulled up; its seed was never spent, so nothing is lost.
  */
 export function untill(g: Game) {
   const { x, y } = facingTile(g);
+  const fx = fixtureAt(g, x, y);
+  if (fx) { lift(g, fx); return; }
   const plot = plotAt(g, x, y);
-  if (!plot || !plot.tilled) { deny(g, 'Face a tilled plot to un-till it.', 'info'); return; }
+  if (!plot || !plot.tilled) { deny(g, 'Face a tilled plot to un-till it, or something you placed to lift it.', 'info'); return; }
   if (plot.crop && isDormant(g, plot.crop)) {
     const name = CROPS[plot.crop.seed.crop].name;
     spend(g, TUNING.pullCost, () => {
@@ -493,18 +546,38 @@ export function untill(g: Game) {
   });
 }
 
+/** Kinds in the shed, in the Cart's order. */
+export const shedKinds = (g: Game) => HOMESTEAD.filter(id => (g.shed[id] ?? 0) > 0);
+
 export function placeFixture(g: Game) {
-  const id = g.fixtureInv[0];
-  if (!id) { deny(g, 'No fixtures to place. Buy them at the Traveling Cart.', 'info'); return; }
+  const id = g.placing;
+  if (!id || !g.shed[id]) { deny(g, 'Nothing to place. The Traveling Cart sells things for the farm.', 'info'); return; }
   const { x, y } = facingTile(g);
-  const plot = plotAt(g, x, y);
-  if (!plot || plot.tilled || fixtureAt(g, x, y) || (g.player.x === x && g.player.y === y)) {
-    deny(g, 'Fixtures go on untilled field ground.'); return;
-  }
+  if (!buildable(g, x, y)) { deny(g, 'Things go on grass or untilled field, with nothing on it.', 'info'); return; }
   g.fixtures.push({ id, x, y });
-  g.fixtureInv.shift();
+  g.shed[id]!--;
+  if (!g.shed[id]) { delete g.shed[id]; g.placing = shedKinds(g)[0] ?? null; }
   cue(g, 'place');
-  say(g, `${FIXTURES[id].name} placed.`, 'good');
+}
+
+/** Back into the shed, and chosen, so R puts it straight down somewhere else. It costs no daylight. */
+function lift(g: Game, f: PlacedFixture) {
+  g.fixtures = g.fixtures.filter(o => o !== f);
+  g.shed[f.id] = (g.shed[f.id] ?? 0) + 1;
+  g.placing = f.id;
+  cue(g, 'lift');
+}
+
+/** Choose what R places: a kind by name, or step through the shed's kinds. */
+export function choosePlacing(g: Game, id: FixtureId) {
+  if (g.shed[id]) { g.placing = id; cue(g, 'select'); }
+}
+export function cyclePlacing(g: Game, step = 1) {
+  const kinds = shedKinds(g);
+  if (kinds.length < 2) return;
+  const i = g.placing ? kinds.indexOf(g.placing) : -1;
+  g.placing = kinds[(i + step + kinds.length) % kinds.length];
+  cue(g, 'select');
 }
 
 export function selectSeed(g: Game, i: number) {
@@ -565,7 +638,7 @@ function earn(g: Game, coins: number) {
 export function sellSelected(g: Game): number {
   if (!g.shipSel.length) return 0;
   const sold = takeSelected(g);
-  const coins = saleTotal(sold, g.charms, sellBonus(g));
+  const coins = saleTotal(sold, g.heirlooms, sellBonus(g));
   earn(g, coins);
   cue(g, 'sell');
   say(g, `Sold ${sold.length} produce for $${coins}.`, 'good');
@@ -594,7 +667,7 @@ export function compostSeed(g: Game, i: number) {
   g.hand.splice(i, 1);
   g.compostLeft--; g.fertiliser++;
   cue(g, 'compost');
-  drawToHand(g);
+  drawToHand(g, g.hand.length + 1);
   g.selected = Math.min(Math.max(g.selected, 0), g.hand.length - 1);
   say(g, `Composted ${CROPS[s.crop].name} seed. +1 fertiliser, drew a replacement.`, 'good');
 }
@@ -683,17 +756,14 @@ export function leaveFair(g: Game) {
 
 // ---------------------------------------------------------------- the traveling cart
 
+/** Two heirlooms you don't have yet, while any are left, and two packs. */
 function rollShop(g: Game) {
-  const ownedOrShown = new Set<string>(g.charms);
-  const charms: ShopItem[] = [];
-  const pool = (Object.keys(CHARMS) as CharmId[]).filter(c => !ownedOrShown.has(c));
-  for (const c of shuffle(g, pool).slice(0, 2)) charms.push({ kind: 'charm', id: c, cost: CHARMS[c].cost, sold: false });
-  const fx: FixtureId = 'sprinkler';
+  const pool = (Object.keys(HEIRLOOMS) as HeirloomId[]).filter(h => !has(g, h));
+  const heirlooms: ShopItem[] = shuffle(g, pool).slice(0, 2).map(h => ({ kind: 'heirloom', id: h, cost: HEIRLOOMS[h].cost, sold: false }));
   const packs = (['seed', 'forecast'] as PackKind[]);
   const p1 = pick(g, packs), p2 = pick(g, packs);
   g.shop = [
-    ...charms,
-    { kind: 'fixture', id: fx, cost: FIXTURES[fx].cost, sold: false },
+    ...heirlooms,
     { kind: 'pack', id: p1, cost: TUNING.packCost[p1], sold: false },
     { kind: 'pack', id: p2, cost: TUNING.packCost[p2], sold: false },
   ];
@@ -703,13 +773,41 @@ export function buy(g: Game, i: number): string | null {
   const item = g.shop[i];
   if (!item || item.sold) return null;
   if (g.money < item.cost) { cue(g, 'deny'); return 'Not enough money.'; }
-  if (item.kind === 'charm' && g.charms.length >= TUNING.charmSlots) { cue(g, 'deny'); return 'Charm slots are full. Sell one first.'; }
   cue(g, item.kind === 'pack' ? 'pack' : 'coin');
   g.money -= item.cost;
   item.sold = true;
-  if (item.kind === 'charm') g.charms.push(item.id as CharmId);
-  if (item.kind === 'fixture') g.fixtureInv.push(item.id as FixtureId);
+  if (item.kind === 'heirloom') {
+    g.heirlooms.push(item.id as HeirloomId);
+    if (item.id === 'copperCan') g.can = canSize(g);
+  }
   if (item.kind === 'pack') g.pack = openPack(g, item.id as PackKind);
+  return null;
+}
+
+/** The Cart's stock for the farm, always on offer: the next meadow to clear, then things to place. */
+export function homestead(g: Game): HomesteadItem[] {
+  const land = nextLand(g);
+  return [
+    ...(land ? [{ kind: 'land' as const, id: land, cost: LAND[land].cost }] : []),
+    ...HOMESTEAD.map(id => ({ kind: 'fixture' as const, id, cost: FIXTURES[id].cost })),
+  ];
+}
+
+/** Buy homestead item `i`. Land is cleared at once; things go to the shed, ready to place. */
+export function buyHomestead(g: Game, i: number): string | null {
+  const item = homestead(g)[i];
+  if (!item) return null;
+  if (g.money < item.cost) { cue(g, 'deny'); return 'Not enough money.'; }
+  g.money -= item.cost;
+  if (item.kind === 'land') {
+    g.land.push(item.id as LandId);
+    cue(g, 'clear');
+  } else {
+    const id = item.id as FixtureId;
+    g.shed[id] = (g.shed[id] ?? 0) + FIXTURES[id].per;
+    g.placing ??= id;
+    cue(g, 'coin');
+  }
   return null;
 }
 
@@ -740,14 +838,6 @@ export function choosePack(g: Game, i: number): string | null {
   return null;
 }
 export function skipPack(g: Game) { g.pack = null; }
-
-export function sellCharm(g: Game, i: number) {
-  const c = g.charms[i];
-  if (!c) return;
-  g.charms.splice(i, 1);
-  g.money += Math.floor(CHARMS[c].cost / 2);
-  cue(g, 'coin');
-}
 
 export function leaveShop(g: Game) {
   g.pack = null;

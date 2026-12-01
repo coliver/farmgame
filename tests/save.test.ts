@@ -26,7 +26,7 @@ describe('saving', () => {
     expect(back.money).toBe(42);
     expect(back.plots).toEqual(g.plots);
     expect(back.hand).toEqual(g.hand);
-    for (const run of [g, back]) { run.charms = ['luckyClover']; sleep(run); }
+    for (const run of [g, back]) { run.heirlooms = ['luckyClover']; sleep(run); }
     expect(back.plots).toEqual(g.plots);
     expect(back.rngState).toBe(g.rngState);
   });
@@ -76,6 +76,47 @@ describe('saving', () => {
     expect(back.weather).toBe('fair');
     expect(back.year).toEqual({ earned: 0, ordersFilled: 0, harvested: 0, kinds: [], best: null });
     expect(back.fair).toBeNull();
+  });
+
+  it('carries a farm saved with Charms on: they become Heirlooms, and fixtures go to the shed', () => {
+    const g = farm();
+    g.phase = 'shop';
+    saveGame(g);
+    const old = stored();
+    for (const key of ['heirlooms', 'shed', 'placing', 'land']) Reflect.deleteProperty(old.game, key);
+    old.game.charms = ['luckyClover', 'rootCellar'];
+    old.game.fixtureInv = ['sprinkler', 'scarecrow', 'sprinkler'];
+    old.game.shop = [
+      { kind: 'charm', id: 'seedMaker', cost: 70, sold: false },
+      { kind: 'fixture', id: 'sprinkler', cost: 60, sold: true },
+      { kind: 'pack', id: 'seed', cost: 20, sold: false },
+    ];
+    old.game.player = { x: 2, y: 8, facing: 'left' }; // where bramble grows now
+    localStorage.setItem('yield.save', JSON.stringify({ ...old, version: 3 }));
+    const back = loadGame()!;
+    expect(back.heirlooms).toEqual(['luckyClover', 'rootCellar']);
+    expect(back.shed).toEqual({ sprinkler: 2, scarecrow: 1 });
+    expect(back.placing).toBe('sprinkler');
+    expect(back.land).toEqual([]);
+    expect(back.shop.map(s => s.kind)).toEqual(['heirloom', 'pack']);
+    expect(back.player).toEqual({ x: 3, y: 4, facing: 'down' });
+    expect('charms' in back || 'fixtureInv' in back).toBe(false);
+    // a farmer standing on open ground stays put
+    old.game.player = { x: 10, y: 5, facing: 'up' };
+    localStorage.setItem('yield.save', JSON.stringify({ ...old, version: 3 }));
+    expect(loadGame()!.player).toEqual({ x: 10, y: 5, facing: 'up' });
+  });
+
+  it('gives the Horn of Plenty to a farm that had Seed Maker', () => {
+    const g = farm();
+    saveGame(g);
+    const old = stored();
+    old.game.heirlooms = ['seedMaker', 'bigBasket'];
+    old.game.shop = [{ kind: 'heirloom', id: 'seedMaker', cost: 110, sold: false }];
+    localStorage.setItem('yield.save', JSON.stringify(old));
+    const back = loadGame()!;
+    expect(back.heirlooms).toEqual(['hornOfPlenty', 'bigBasket']);
+    expect(back.shop[0].id).toBe('hornOfPlenty');
   });
 
   it('carries on without storage', () => {
