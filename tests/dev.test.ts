@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FIELD, cheats, interact, move, newRun, plotAt, seasonIdx, setCalendar, type Game } from '../src/game';
 import { devWanted } from '../src/dev-flag';
-import { buildAllWorks, clearAllLand, giveFixture, giveForecast, giveHeirloom, giveMoney, giveSeeds, mountDevMenu, removeCrops, ripenCrops, setMoney } from '../src/dev';
+import { removeAllWorks, buildAllWorks, clearAllLand, giveFixture, giveForecast, giveHeirloom, giveMoney, giveSeeds, mountDevMenu, removeCrops, ripenCrops, setMoney } from '../src/dev';
 import { HEIRLOOMS, LAND_ORDER, SHED_ORDER, TUNING, WORKS, WORK_ORDER } from '../src/data';
 
 function farm() {
@@ -100,6 +100,9 @@ describe('dev items', () => {
     expect(g.land).toEqual(LAND_ORDER);
     expect(buildAllWorks(g)).toBe(WORK_ORDER.length * 3);
     expect(WORK_ORDER.every(w => g.works[w] === WORKS[w].stages.length)).toBe(true);
+    expect(removeAllWorks(g)).toBe(WORK_ORDER.length * 3);
+    expect(g.works).toEqual({});
+    expect(removeAllWorks(g)).toBe(0);
   });
 });
 

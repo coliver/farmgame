@@ -94,6 +94,13 @@ export function buildAllWorks(g: Game): number {
   return added;
 }
 
+/** Take every work back to nothing. Returns how many stages that removed. */
+export function removeAllWorks(g: Game): number {
+  const stages = WORK_ORDER.reduce((n, id) => n + (g.works[id] ?? 0), 0);
+  g.works = {};
+  return stages;
+}
+
 // ---------------------------------------------------------------- panel
 
 const num = (root: ParentNode, name: string) => Number((root.querySelector(`[name="${name}"]`) as HTMLInputElement).value);
@@ -130,6 +137,7 @@ function panelHtml(g: Game) {
       <div class="row"><select name="fixture" aria-label="Fixture">${options(SHED_ORDER.map(f => [f, FIXTURES[f].name]))}</select>
         <button data-dev="fixture">Give</button></div>
       <div class="row"><button data-dev="land">Clear all land</button><button data-dev="works">Build all works</button></div>
+      <div class="row"><button data-dev="noWorks">Remove all works</button></div>
       <div class="row"><button data-dev="everything">Give everything</button></div></section>
     <section><h3>Time</h3>
       <label class="check"><input name="freeTime" type="checkbox"${cheats.freeTime ? ' checked' : ''}> Actions and steps cost no time</label></section>
@@ -184,6 +192,7 @@ export function mountDevMenu(host: DevHost) {
     fixture: g => { const id = val(panel, 'fixture') as FixtureId; giveFixture(g, id); done(`${FIXTURES[id].name} is in the shed. R places it.`); },
     land: g => done(`${clearAllLand(g)} meadows cleared.`),
     works: g => done(`${buildAllWorks(g)} stages built.`),
+    noWorks: g => done(`${removeAllWorks(g)} stages removed.`),
     everything: g => {
       HEIRLOOM_IDS.forEach(h => giveHeirloom(g, h));
       SHED_ORDER.forEach(f => giveFixture(g, f));
