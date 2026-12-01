@@ -3,13 +3,14 @@
 // and its keys never reach the game.
 import './dev.css';
 import {
-  CROPS, EDITION_TEXT, FEASTS, FEAST_ORDER, FIXTURES, FORECASTS, HEIRLOOMS, LAND_ORDER, SEASON_NAMES, SHED_ORDER, TUNING, WORKS, WORK_ORDER, inSeason, seasonList,
-  type CropId, type Edition, type FixtureId, type ForecastId, type FeastId, type HeirloomId, type WorkId,
+  CROPS, EDITION_TEXT, FEASTS, FEAST_ORDER, FIXTURES, FORECASTS, HEIRLOOMS, WEATHER, LAND_ORDER, SEASON_NAMES, SHED_ORDER, TUNING, WORKS, WORK_ORDER, inSeason, seasonList,
+  type CropId, type Edition, type FixtureId, type ForecastId, type FeastId, type HeirloomId, type WeatherId, type WorkId,
 } from './data';
-import { canSize, cheats, facingTile, plotAt, seasonIdx, setCalendar, yearOf, say, type Game, type Plot } from './game';
+import { canSize, cheats, dayLength, facingTile, plotAt, seasonIdx, setCalendar, yearOf, say, type Game, type Plot } from './game';
 
 const HEIRLOOM_IDS = Object.keys(HEIRLOOMS) as HeirloomId[];
 const FORECAST_IDS = Object.keys(FORECASTS) as ForecastId[];
+const WEATHER_IDS = Object.keys(WEATHER) as WeatherId[];
 const EDITIONS = Object.keys(EDITION_TEXT) as Edition[];
 const CROP_IDS = Object.keys(CROPS) as CropId[];
 
@@ -101,6 +102,16 @@ export function setWork(g: Game, id: WorkId, stage: number): number {
   return at;
 }
 
+/**
+ * Change this week's weather now, not at the next dawn: showers and snow water every tilled plot at
+ * once, and a day that has lost its long hours is cut to what is left.
+ */
+export function setWeather(g: Game, id: WeatherId) {
+  g.weather = id;
+  if (id === 'showers' || id === 'snow') for (const p of g.plots) if (p.tilled) p.watered = true;
+  g.minutes = Math.min(g.minutes, dayLength(g) - 1);
+}
+
 /** Record a feast as hosted at the fair that closed `year`, in place of any held that year. */
 export function setFeast(g: Game, year: number, size: FeastId) {
   const y = Math.max(1, Math.floor(year));
@@ -147,6 +158,9 @@ function panelHtml(g: Game) {
     <section><h3>Money <small id="dev-money">$${g.money}</small></h3>
       <div class="row"><input name="money" type="number" value="100" aria-label="Amount">
         <button data-dev="give">Give</button><button data-dev="setMoney">Set</button></div></section>
+    <section><h3>Weather <small id="dev-weather">${WEATHER[g.weather].name}</small></h3>
+      <div class="row"><select name="weather" aria-label="Weather">${options(WEATHER_IDS.map(w => [w, `${WEATHER[w].glyph} ${WEATHER[w].name}`]), g.weather)}</select>
+        <button data-dev="weather">Set</button></div></section>
     <section><h3>Calendar</h3>
       <div class="row">
         <label>Year <input name="year" type="number" min="1" value="${yearOf(g)}"></label>
@@ -205,6 +219,8 @@ export function mountDevMenu(host: DevHost) {
     host.refresh();
     const m = panel.querySelector('#dev-money');
     if (m) m.textContent = `$${host.game().money}`;
+    const w = panel.querySelector('#dev-weather');
+    if (w) w.textContent = WEATHER[host.game().weather].name;
     const f = panel.querySelector('#dev-feasts');
     if (f) f.textContent = feastList(host.game());
   };
@@ -234,6 +250,12 @@ export function mountDevMenu(host: DevHost) {
       const [id, stage] = val(panel, 'work').split(':');
       const at = setWork(g, id as WorkId, Number(stage));
       done(at ? `${WORKS[id as WorkId].name}: ${WORKS[id as WorkId].stages[at - 1].name}.` : `${WORKS[id as WorkId].name}: nothing built.`);
+    },
+    weather: g => {
+      const id = val(panel, 'weather') as WeatherId;
+      setWeather(g, id);
+      say(g, `${WEATHER[id].name} this week. ${WEATHER[id].text}.`);
+      done(`${WEATHER[id].name} until the week ends.`);
     },
     feast: g => {
       const size = val(panel, 'feast') as FeastId, year = num(panel, 'feastYear');

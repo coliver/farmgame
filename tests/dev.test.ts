@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FIELD, cheats, feastShowing, interact, move, newRun, plotAt, seasonIdx, setCalendar, type Game } from '../src/game';
 import { devWanted } from '../src/dev-flag';
-import { clearFeasts, setFeast, removeAllWorks, setWork, buildAllWorks, clearAllLand, giveFixture, giveForecast, giveHeirloom, giveMoney, giveSeeds, mountDevMenu, removeCrops, ripenCrops, setMoney } from '../src/dev';
+import { setWeather, clearFeasts, setFeast, removeAllWorks, setWork, buildAllWorks, clearAllLand, giveFixture, giveForecast, giveHeirloom, giveMoney, giveSeeds, mountDevMenu, removeCrops, ripenCrops, setMoney } from '../src/dev';
 import { HEIRLOOMS, LAND_ORDER, SHED_ORDER, TUNING, WORKS, WORK_ORDER } from '../src/data';
 
 function farm() {
@@ -127,6 +127,21 @@ describe('dev feasts', () => {
   });
 });
 
+describe('dev weather', () => {
+  it('showers water tilled plots now; a lost long day cannot leave the clock past its end', () => {
+    const g = farm();
+    const wet = plant(g, FIELD.x0, FIELD.y0);
+    wet.watered = false;
+    setWeather(g, 'showers');
+    expect(g.weather).toBe('showers');
+    expect(wet.watered).toBe(true);
+    setWeather(g, 'long');
+    g.minutes = TUNING.dayMinutes + 100;
+    setWeather(g, 'fair');
+    expect(g.minutes).toBe(TUNING.dayMinutes - 1);
+  });
+});
+
 describe('dev free time', () => {
   it('steps and actions cost no daylight while it is on, and cost it again once off', () => {
     const g = farm();
@@ -172,6 +187,9 @@ describe('dev panel', () => {
     expect(g.money).toBe(TUNING.startMoney + 250);
     set('year', '3'); set('season', '1'); set('week', '3'); set('day', '2'); press('go');
     expect([g.season, g.week, g.dayInWeek]).toEqual([10, 3, 2]);
+    set('weather', 'market'); press('weather');
+    expect(g.weather).toBe('market');
+    expect(panel.querySelector('#dev-weather')!.textContent).toBe('Market week');
     set('feast', 'grand'); set('feastYear', '1'); press('feast');
     expect(g.feasts).toEqual([{ year: 1, size: 'grand' }]);
     expect(panel.querySelector('#dev-feasts')!.textContent).toBe('Y1 Grand feast');
