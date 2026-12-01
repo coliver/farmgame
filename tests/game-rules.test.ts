@@ -3,10 +3,10 @@ import { describe, expect, it } from 'vitest';
 import {
   FIELD, SPAWN, basketSize, buy, choosePack, clockText, compostProduce, compostSeed,
   dayLength, facingTile, fertilise, fillOrder, fillable, fixtureAt, handSize, interact,
-  leaveShop, move, newRun, placeFixture, plotAt, redrawHand, selectSeed, selectedProduce, sellCharm,
+  leaveShop, move, newRun, placeFixture, plotAt, redrawHand, selectSeed, selectedProduce,
   sellSelected, previewAction, skipPack, sleep, tileAt, toggleShip, untill, useForecast, type Game,
 } from '../src/game';
-import { CHARMS, TUNING, type CropId, type Edition } from '../src/data';
+import { HEIRLOOMS, TUNING, type CropId, type Edition, type HeirloomId } from '../src/data';
 
 const fx = FIELD.x0, fy = FIELD.y0;
 const lastText = (g: Game) => g.log[g.log.length - 1]?.text ?? '';
@@ -44,10 +44,10 @@ describe('map and derived values', () => {
     g.minutes = 19 * 60; expect(clockText(g)).toBe('1:00 am');
   });
 
-  it('charms change day length, hand size and basket size', () => {
+  it('heirlooms change day length, hand size and basket size', () => {
     const g = farm();
     expect(dayLength(g)).toBe(TUNING.dayMinutes);
-    g.charms = ['earlyRiser', 'bigBasket'];
+    g.heirlooms = ['earlyRiser', 'bigBasket'];
     expect(dayLength(g)).toBe(TUNING.dayMinutes + 120);
     expect(handSize(g)).toBe(TUNING.handSize + 1);
     expect(basketSize(g)).toBe(TUNING.basketSize + 4);
@@ -122,7 +122,7 @@ describe('un-tilling', () => {
     expect(p).toMatchObject({ tilled: false, watered: false, richness: 2 });
     expect(g.minutes).toBe(TUNING.untillCost);
     expect(g.cues).toEqual(['untill']);
-    g.fixtureInv = ['sprinkler'];
+    g.shed = { sprinkler: 1 }; g.placing = 'sprinkler';
     placeFixture(g);
     expect(g.fixtures).toHaveLength(1);
   });
@@ -208,12 +208,13 @@ describe('interact', () => {
     g.fixtures.push({ id: 'scarecrow', x: fx, y: fy });
     faceField(g);
     interact(g);
-    expect(lastText(g)).toMatch(/Scarecrow stands here/);
+    expect(lastText(g)).toMatch(/Scarecrow\. U lifts it/);
+    expect(g.minutes).toBe(0);
   });
 
   it('Golden Hoe tills for free', () => {
     const g = farm();
-    g.charms = ['goldenHoe'];
+    g.heirlooms = ['goldenHoe'];
     faceField(g);
     interact(g);
     expect(plotAt(g, fx, fy)!.tilled).toBe(true);
@@ -287,7 +288,7 @@ describe('harvest', () => {
     let extraPotato = false, saved = false;
     for (let s = 1; s < 60 && !(extraPotato && saved); s++) {
       const g = farm(s);
-      g.charms = ['seedMaker'];
+      g.heirlooms = ['seedMaker'];
       const pouch = g.pouch.length;
       planted(g, 'potato').crop!.ripe = true;
       faceField(g); interact(g);
@@ -302,7 +303,7 @@ describe('harvest', () => {
     let lifted = false, plain = false;
     for (let s = 1; s < 40 && !(lifted && plain); s++) {
       const g = farm(s);
-      g.charms = ['luckyClover'];
+      g.heirlooms = ['luckyClover'];
       planted(g, 'kale').crop!.ripe = true;
       faceField(g); interact(g);
       if (g.basket[0].quality === 1) { lifted = true; expect(lastText(g)).toMatch(/Lucky Clover/); }
@@ -310,7 +311,7 @@ describe('harvest', () => {
     }
     expect(lifted && plain).toBe(true);
     const g = farm();
-    g.charms = ['luckyClover'];
+    g.heirlooms = ['luckyClover'];
     planted(g, 'kale', 'iridium').crop!.ripe = true;
     faceField(g); interact(g);
     expect(g.basket[0].quality).toBe(3);
@@ -331,18 +332,24 @@ describe('fertilise, fixtures, seeds', () => {
     expect(g.fertiliser).toBe(1);
   });
 
-  it('fixtures need inventory and open, untilled field ground', () => {
+  it('fixtures need something in the shed and open grass or untilled field', () => {
     const g = farm();
     faceField(g);
-    placeFixture(g); expect(lastText(g)).toMatch(/No fixtures/);
-    g.fixtureInv = ['sprinkler', 'scarecrow'];
+    placeFixture(g); expect(lastText(g)).toMatch(/Nothing to place/);
+    g.shed = { sprinkler: 1, scarecrow: 1 }; g.placing = 'sprinkler';
     plotAt(g, fx, fy)!.tilled = true;
-    placeFixture(g); expect(lastText(g)).toMatch(/untilled field/);
+    placeFixture(g); expect(lastText(g)).toMatch(/grass or untilled field/);
     plotAt(g, fx, fy)!.tilled = false;
-    placeFixture(g); expect(g.fixtures).toHaveLength(1);
+    placeFixture(g); expect(g.fixtures).toEqual([{ id: 'sprinkler', x: fx, y: fy }]);
+    expect(g.shed).toEqual({ scarecrow: 1 });
+    expect(g.placing).toBe('scarecrow'); // the next kind in the shed
     placeFixture(g); expect(g.fixtures).toHaveLength(1); // occupied
-    g.player = { x: 10, y: 5, facing: 'up' }; // facing the path
+    g.player = { x: 10, y: 5, facing: 'up' }; // facing the lane
     placeFixture(g); expect(g.fixtures).toHaveLength(1);
+    g.player.facing = 'down'; // grass
+    placeFixture(g); expect(g.fixtures).toHaveLength(2);
+    expect(g.placing).toBeNull();
+    expect(g.minutes).toBe(0);
   });
 
   it('selectSeed ignores out-of-range indexes', () => {
@@ -435,15 +442,21 @@ describe('the shipping bin and compost', () => {
     expect(lastText(g)).toBe('Sold 4 produce for $16.');
   });
 
-  it('charms raise prices: Roots, Fruit, and Gold-or-better with the Golden Hoe', () => {
+  it('heirlooms raise prices: each family, and Gold-or-better with the Golden Hoe', () => {
     const g = farm();
-    g.charms = ['rootCellar', 'sweetTooth', 'goldenHoe'];
+    g.heirlooms = ['rootCellar', 'sweetTooth', 'goldenHoe'];
     produce(g, 'radish', 1, 0);   // 1 + 1 root
     produce(g, 'squash', 1, 0);   // 4 + 1 fruit
     produce(g, 'kale', 1, 2);     // 4 + 1 gold
     produce(g, 'kale', 1, 1);     // 3, Silver gets nothing
     g.basket.forEach(p => toggleShip(g, p.uid));
     expect(sellSelected(g)).toBe(2 + 5 + 5 + 3);
+    g.heirlooms = ['kitchenGarden', 'threshingFloor'];
+    produce(g, 'kale', 1, 0);     // 2 + 1 greens
+    produce(g, 'corn', 1, 0);     // 3 + 1 field
+    produce(g, 'radish', 1, 0);   // 1
+    g.basket.forEach(p => toggleShip(g, p.uid));
+    expect(sellSelected(g)).toBe(3 + 4 + 1);
   });
 
   it('fills an order with exactly the produce it asks for, paying its reward and any seed', () => {
@@ -588,38 +601,39 @@ describe('the traveling cart', () => {
     return g;
   }
 
-  it('stocks two charms, a Sprinkler and two packs', () => {
+  it('stocks two heirlooms and two packs', () => {
     const g = cart();
-    expect(g.shop.map(s => s.kind)).toEqual(['charm', 'charm', 'fixture', 'pack', 'pack']);
-    expect(g.shop[2].id).toBe('sprinkler');
-    expect(g.shop.slice(3).every(s => s.id === 'seed' || s.id === 'forecast')).toBe(true);
+    expect(g.shop.map(s => s.kind)).toEqual(['heirloom', 'heirloom', 'pack', 'pack']);
+    expect(g.shop.slice(2).every(s => s.id === 'seed' || s.id === 'forecast')).toBe(true);
     expect(g.summary).not.toBeNull();
   });
 
-  it('never offers a charm you own', () => {
+  it('never offers an heirloom you own, and offers none once you have them all', () => {
     const g = farm();
-    g.charms = ['earlyRiser', 'seedMaker', 'bigBasket', 'goldenHoe', 'rootCellar'];
+    const all = Object.keys(HEIRLOOMS) as HeirloomId[];
+    g.heirlooms = all.filter(h => h !== 'luckyClover');
     g.dayInWeek = TUNING.weekDays;
     sleep(g);
-    const offered = g.shop.filter(s => s.kind === 'charm').map(s => s.id);
-    expect(offered.sort()).toEqual(['luckyClover', 'sweetTooth']);
+    expect(g.shop.filter(s => s.kind === 'heirloom').map(s => s.id)).toEqual(['luckyClover']);
+    leaveShop(g);
+    g.heirlooms = all;
+    g.dayInWeek = TUNING.weekDays;
+    sleep(g);
+    expect(g.shop.map(s => s.kind)).toEqual(['pack', 'pack']);
   });
 
-  it('buy handles sold, unaffordable, full slots, charms, fixtures and every pack', () => {
+  it('buy handles sold, unaffordable, heirlooms and every pack, with no limit on heirlooms', () => {
     const g = cart(0);
     expect(buy(g, 99)).toBeNull();
     expect(buy(g, 0)).toBe('Not enough money.');
     g.money = 100;
-    g.charms = ['seedMaker', 'bigBasket', 'rootCellar', 'sweetTooth', 'earlyRiser'];
-    g.shop[0] = { kind: 'charm', id: 'luckyClover', cost: 7, sold: false };
-    expect(buy(g, 0)).toMatch(/slots are full/);
-    g.charms = [];
+    g.heirlooms = ['seedMaker', 'bigBasket', 'rootCellar', 'sweetTooth', 'earlyRiser', 'goldenHoe'];
+    g.shop[0] = { kind: 'heirloom', id: 'luckyClover', cost: 7, sold: false };
     expect(buy(g, 0)).toBeNull();
-    expect(g.charms).toEqual(['luckyClover']);
+    expect(g.heirlooms).toHaveLength(7);
+    expect(g.heirlooms).toContain('luckyClover');
     expect(buy(g, 0)).toBeNull(); // already sold
-    g.shop[2] = { kind: 'fixture', id: 'sprinkler', cost: 6, sold: false };
-    buy(g, 2);
-    expect(g.fixtureInv).toEqual(['sprinkler']);
+    expect(g.money).toBe(93);
 
     for (const kind of ['seed', 'forecast'] as const) {
       g.shop[3] = { kind: 'pack', id: kind, cost: 3, sold: false };
@@ -665,15 +679,6 @@ describe('the traveling cart', () => {
     expect(editions.size).toBeGreaterThan(2);
   });
 
-  it('sells charms for half, ignoring empty slots', () => {
-    const g = cart(0);
-    g.charms = ['luckyClover'];
-    sellCharm(g, 5);
-    expect(g.charms).toHaveLength(1);
-    sellCharm(g, 0);
-    expect(g.charms).toHaveLength(0);
-    expect(g.money).toBe(Math.floor(CHARMS.luckyClover.cost / 2));
-  });
 });
 
 describe('previewAction', () => {
@@ -686,7 +691,9 @@ describe('previewAction', () => {
     ['the well, can full', g => { g.player = { x: 16, y: 4, facing: 'up' }; }, 'The can is full'],
     ['the well, can low', g => { g.player = { x: 16, y: 4, facing: 'up' }; g.can = 2; }, 'Refill the can'],
     ['untilled ground', g => faceField(g), 'Till'],
-    ['untilled ground, Golden Hoe', g => { faceField(g); g.charms = ['goldenHoe']; }, 'Till'],
+    ['untilled ground, Golden Hoe', g => { faceField(g); g.heirlooms = ['goldenHoe']; }, 'Till'],
+    ['bramble', g => { g.player = { x: 3, y: 5, facing: 'down' }; }, 'Bramble'],
+    ['the well, Copper Can', g => { g.player = { x: 16, y: 4, facing: 'up' }; g.heirlooms = ['copperCan']; }, 'Refill the can'],
     ['a fixture', g => { faceField(g); g.fixtures.push({ id: 'scarecrow', x: fx, y: fy }); }, 'Scarecrow'],
     ['an empty plot', g => { faceField(g); plotAt(g, fx, fy)!.tilled = true; }, 'Plant '],
     ['an empty plot, no seeds', g => { faceField(g); plotAt(g, fx, fy)!.tilled = true; g.hand = []; }, 'No seed in hand'],

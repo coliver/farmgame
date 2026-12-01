@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CHARMS, FORECASTS, TUNING, type CharmId, type ForecastId } from '../src/data';
+import { FIXTURES, FORECASTS, HEIRLOOMS, TUNING, type ForecastId, type HeirloomId } from '../src/data';
 import { FIELD, newRun, plotAt, say, sleep, toggleShip, type Game, type Modal } from '../src/game';
 import type { Order } from '../src/orders';
 import { armFrost, initTips, renderAll, renderToasts } from '../src/ui';
@@ -102,7 +102,7 @@ describe('panels and focus', () => {
 });
 
 describe('panels', () => {
-  it('shows the order board, tallies, hand, empty basket and empty slots', () => {
+  it('shows the order board, tallies, hand, empty basket and empty forecast slots', () => {
     const g = farm();
     renderAll(g);
     expect(text('#hud .board')).toContain('Week I · Spring');
@@ -111,8 +111,9 @@ describe('panels', () => {
     expect($$('#tray .hand .card.mini')).toHaveLength(TUNING.handSize);
     expect(text('#tray .deck').trim()).toBe(String(g.drawPile.length));
     expect(text('#right .basket')).toContain('Empty');
-    expect($$('#right .tile.empty')).toHaveLength(6);
+    expect($$('#right .tile.empty')).toHaveLength(TUNING.forecastSlots - g.forecasts.length);
     expect($('#right .tiles.fixtures')).toBeNull(); // nothing to show, so no heading either
+    expect($('#right .tiles.heirlooms')).toBeNull();
     expect($('#overlay')!.className).toBe('');
     g.week = 14; // beyond the roman numeral table
     g.season = 2;
@@ -148,11 +149,11 @@ describe('panels', () => {
     expect(text('#right .basket')).not.toContain('sell them at the bin');
   });
 
-  it('shows owned charms, forecasts, fixtures, produce and editions', () => {
+  it('shows owned heirlooms, forecasts, the shed, produce and editions', () => {
     const g = farm();
-    g.charms = ['luckyClover'];
+    g.heirlooms = ['luckyClover'];
     g.forecasts = ['rain', 'longDay'];
-    g.fixtureInv = ['sprinkler', 'scarecrow'];
+    g.shed = { sprinkler: 1, scarecrow: 3 }; g.placing = 'scarecrow';
     g.hand[0].edition = 'gold';
     g.hand[1].crop = 'bean';
     stock(g, 4);
@@ -160,7 +161,9 @@ describe('panels', () => {
     expect(text('#right')).toContain('Lucky Clover');
     expect($$('#right .tile.forecast .key').map(e => e.textContent)).toEqual(['Z', 'X']);
     expect($$('#right .tile.fixture')).toHaveLength(2);
-    expect($$('#right .tile.fixture.next')).toHaveLength(1);
+    expect($('#right .tile.fixture.next')!.dataset.id).toBe('scarecrow');
+    expect($('#right .tile.fixture.next .key')!.textContent).toBe('R');
+    expect($$('#right .tile.fixture .count').map(e => e.textContent)).toEqual(['1', '3']);
     expect($('#tray .card.ed-gold .ed')!.textContent).toBe('gold');
     expect(text('#right .basket')).toContain('4/10');
     expect(text('#tray .card.seed')).toContain('$');
@@ -196,9 +199,14 @@ describe('panels', () => {
     expect($('#tray [data-act=redraw]')!.hasAttribute('disabled')).toBe(true);
   });
 
-  it('renders every charm and forecast', () => {
+  it('renders every heirloom, forecast and fixture', () => {
     const g = farm();
-    for (const id of Object.keys(CHARMS) as CharmId[]) { g.charms = [id]; renderAll(g); expect(text('#right')).toContain(CHARMS[id].name); }
+    g.heirlooms = Object.keys(HEIRLOOMS) as HeirloomId[];
+    renderAll(g);
+    for (const h of Object.values(HEIRLOOMS)) expect(text('#right')).toContain(h.name);
+    g.shed = Object.fromEntries(Object.keys(FIXTURES).map(f => [f, 1]));
+    renderAll(g);
+    for (const f of Object.values(FIXTURES)) expect(text('#right')).toContain(f.name);
     for (const id of Object.keys(FORECASTS) as ForecastId[]) { g.forecasts = [id]; renderAll(g); expect(text('#right')).toContain(FORECASTS[id].name); }
   });
 
@@ -252,12 +260,19 @@ describe('panels', () => {
     expect($('#pad .pad-extra')).toBeNull();
     plotAt(g, FIELD.x0, FIELD.y0)!.tilled = true;
     g.fertiliser = 2;
-    g.fixtureInv = ['scarecrow'];
+    g.shed = { scarecrow: 1 }; g.placing = 'scarecrow';
     renderAll(g);
     expect($$('#pad .pad-extra button').map(b => b.dataset.act)).toEqual(['fertilise', 'place', 'untill']);
     expect(text('#pad [data-act="fertilise"]')).toContain('2');
+    expect(text('#pad .pad-extra')).toContain('Un-till');
+    plotAt(g, FIELD.x0, FIELD.y0)!.tilled = false;
+    g.fixtures.push({ id: 'bench', x: FIELD.x0, y: FIELD.y0 });
+    renderAll(g);
+    expect(text('#pad .pad-extra')).toContain('Lift');
+    expect(text('#pad .pad-extra')).not.toContain('Un-till');
+    g.fixtures = [];
     g.player = { x: 1, y: 1, facing: 'up' }; // facing a tree: nothing to do there
-    g.fertiliser = 0; g.fixtureInv = [];
+    g.fertiliser = 0; g.shed = {}; g.placing = null;
     renderAll(g);
     expect(text('#pad .pad-act').trim()).toBe('Act');
     expect($('#pad .pad-act')!.className).toContain('none');
@@ -283,22 +298,22 @@ describe('panels', () => {
   it("keeps each tile's words in a hover card, and drops it when the tile goes", () => {
     initTips();
     const g = farm();
-    g.charms = ['luckyClover'];
+    g.heirlooms = ['luckyClover'];
     renderAll(g);
     const card = $('#tip')!;
     const over = (sel: string) => $(sel)!.dispatchEvent(new MouseEvent('pointerover', { bubbles: true }));
     expect(card.hidden).toBe(true);
-    over('#right .tile.charm');
+    over('#right .tile.heirloom');
     expect(card.hidden).toBe(false);
     expect(text('#tip')).toContain('Lucky Clover');
-    expect(text('#tip')).toContain(CHARMS.luckyClover.text);
+    expect(text('#tip')).toContain(HEIRLOOMS.luckyClover.text);
     over('#tray .deck');
     expect(text('#tip')).toContain('Seed pile');
     expect(text('#tip kbd')).toBe('P');
     over('#right');
     expect(card.hidden).toBe(true);
-    over('#right .tile.charm');
-    g.charms = [];
+    over('#right .tile.heirloom');
+    g.heirlooms = [];
     renderAll(g); // the hovered tile is gone
     expect(card.hidden).toBe(true);
   });
@@ -333,10 +348,10 @@ describe('shipping bin', () => {
     expect(text('.order-rows')).toContain('Fill · $40 ✿');
   });
 
-  it('prices each card, charms included, and sells a selection as the main action', () => {
+  it('prices each card, heirlooms included, and sells a selection as the main action', () => {
     const g = farm();
     board(g);
-    g.charms = ['goldenHoe'];
+    g.heirlooms = ['goldenHoe'];
     stock(g, 3); // kale: Normal, Silver, Gold
     open(g, 'ship');
     expect($$('.modal .card.produce .yv').map(e => e.textContent)).toEqual(['$2', '$3', '$5']);
@@ -439,33 +454,44 @@ describe('screens', () => {
     expect($('#hud [data-act=farmer]')).not.toBeNull();
   });
 
-  it('the cart: the week in two numbers, stock, sold items and owned charms', () => {
+  it('the cart: the week in two numbers, stock, sold items, the homestead and owned heirlooms', () => {
     const g = farm();
     g.dayInWeek = TUNING.weekDays;
     sleep(g);
     g.summary = { earned: 57, filled: 2, orders: 3 };
     renderAll(g);
     expect(text('.modal.shop .payout')).toBe(' $57Earned this week 2 of 3Orders filled ');
-    expect(text('.modal.shop')).toContain('None yet.');
+    expect(text('.modal.shop')).not.toContain('Your heirlooms');
     expect(text('.modal.shop')).toContain('On to next week');
-    expect($$('.shelf [data-act=buy]')).toHaveLength(5);
+    expect($$('.shelf [data-act=buy]')).toHaveLength(4);
     expect($('[data-act=reroll]')).toBeNull();
+    // the homestead: the west meadow first, then everything to place, each with its Shift key
+    const wares = $$('.homestead [data-act=buyHome]');
+    expect(wares).toHaveLength(1 + Object.keys(FIXTURES).length);
+    expect(text('.homestead .ware.land')).toContain('West meadow');
+    expect(wares.map(w => w.dataset.i)).toEqual(wares.map((_, i) => String(i)));
+    expect($('.homestead .ware.land .key')!.textContent).toBe('⇧1');
+    expect(text('.homestead')).toContain('×5');
 
     g.shop = [
-      { kind: 'charm', id: 'luckyClover', cost: 4, sold: true },
-      { kind: 'fixture', id: 'sprinkler', cost: 6, sold: true },
+      { kind: 'heirloom', id: 'luckyClover', cost: 4, sold: true },
       { kind: 'pack', id: 'seed', cost: 3, sold: true },
-      { kind: 'fixture', id: 'scarecrow', cost: 4, sold: false },
       { kind: 'pack', id: 'forecast', cost: 4, sold: false },
     ];
-    g.charms = ['rootCellar'];
+    g.heirlooms = ['rootCellar'];
+    g.land = ['west', 'east'];
     g.week = TUNING.weeksPerSeason; g.summary = null; g.money = 0;
     renderAll(g);
-    expect($$('.shelf .item.sold')).toHaveLength(3);
-    expect($$('.shelf [data-act=buy]')).toHaveLength(2);
+    expect($$('.shelf .item.sold')).toHaveLength(2);
+    expect($$('.shelf [data-act=buy]')).toHaveLength(1);
     expect(text('.modal.shop')).toContain('On into Summer');
     expect($('.modal.shop .payout')).toBeNull();
-    expect($('[data-act=sell]')).not.toBeNull();
+    expect($('.homestead .ware.land')).toBeNull(); // all the land is cleared
+    expect(text('.modal.shop')).toContain('Your heirlooms');
+    expect($('.modal.shop .tile.heirloom')).not.toBeNull();
+    g.shop = [];
+    renderAll(g);
+    expect(text('.shelf')).toContain('Every heirloom is yours');
   });
 
   it('each pack type', () => {

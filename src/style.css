@@ -198,8 +198,6 @@ button.card .meta, .card .meta { display: flex; }
 .card:focus-visible, .tile:focus-visible { outline: 3px solid var(--madder); outline-offset: 2px; }
 .card:focus-visible { transform: translateY(-4px); }
 .modal:focus-visible, .modal:focus { outline: 2px solid var(--parch-3); outline-offset: -8px; }
-.card.charm.armed { box-shadow: 0 0 0 2px var(--madder), 0 3px 0 rgba(43,33,24,0.35); }
-.card.charm.armed .price { background: var(--madder); }
 .sr-only {
   position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
   clip: rect(0 0 0 0); white-space: nowrap; border: 0;
@@ -208,8 +206,8 @@ button.card .meta, .card .meta { display: flex; }
 .modal h4 { margin: 6px 0 6px; font-weight: 600; font-size: 17px; }
 
 /*
- * The right column sits straight on the dark table, with no frames: the omen, then the charms,
- * forecasts and fixtures as glyph tiles, then the basket. Each tile's words are in its hover card.
+ * The right column sits straight on the dark table, with no frames: heirlooms, forecasts and the
+ * shed as glyph tiles, then the basket. Each tile's words are in its hover card.
  */
 #right { display: flex; flex-direction: column; gap: 16px; padding: 2px 2px 8px; color: var(--parch-2); }
 #right .plate { background: none; border: 0; outline: 0; box-shadow: none; padding: 0; }
@@ -240,6 +238,15 @@ button.tile { font: inherit; cursor: pointer; margin: 0; }
 @keyframes armed { 50% { transform: translateY(-3px); } }
 .tile.fixture .glyph { color: var(--sage-ink); }
 .tile.fixture.next { box-shadow: 0 0 0 2px var(--ochre), 0 2px 0 rgba(0, 0, 0, 0.45); }
+/* A drawn picture in place of a glyph, for the things in the shed. */
+.tile .glyph.art, .card .glyph.art {
+  display: block; width: 86%; height: 86%; background: center / contain no-repeat;
+}
+.tile .count {
+  position: absolute; left: -5px; top: -6px; min-width: 16px; padding: 0 3px; line-height: 15px; font-size: 12px;
+  font-weight: 600; text-align: center; color: var(--parch); background: var(--ink); border-radius: 8px;
+}
+.tile.heirloom .glyph { color: var(--madder); }
 .armed-note { margin: 8px 0 0; font-size: 14px; line-height: 1.25; color: #f0b3a3; }
 .stores { display: flex; gap: 16px; margin-top: 12px; }
 .stores > span { display: flex; align-items: baseline; gap: 5px; }
@@ -370,9 +377,8 @@ button.deck b {
 .card.produce.scoring { box-shadow: 0 0 0 2px var(--sage), 0 3px 0 rgba(43,33,24,0.35); }
 .card.produce.sel.scoring { box-shadow: 0 0 0 2px var(--sage), 0 0 0 4px var(--madder), 0 8px 0 rgba(43,33,24,0.3); }
 
-.card.charm { background: linear-gradient(180deg, #f4e7cc, #e0caa0); }
-.card.charm .glyph { color: var(--madder); }
-.card.charm.disabled { filter: grayscale(1); opacity: 0.55; }
+.card.heirloom { background: linear-gradient(180deg, #f4e7cc, #e0caa0); }
+.card.heirloom .glyph { color: var(--madder); }
 .card.forecast { background: linear-gradient(180deg, #e9ecf0, #ccd5e0); }
 .card.forecast .glyph { color: var(--indigo); }
 
@@ -467,8 +473,17 @@ table.keys td { padding: 4px 6px; border-bottom: 1px dotted var(--ink-soft); }
 .shop .purse { font-size: 26px; color: var(--ochre); margin-bottom: 8px; }
 .shop .purse b { color: var(--madder); }
 .shelf { justify-content: center; padding: 10px 0; }
-.shelf .card.charm { width: 120px; min-height: 160px; }
-.shop .card.charm { width: 112px; }
+.shelf .card.heirloom { width: 120px; min-height: 160px; }
+/* The homestead stock: small cards, each a picture of the thing, its name and price. */
+.shop .homestead { justify-content: center; gap: 10px; padding: 8px 0 4px; }
+.card.ware { width: 84px; min-height: 0; padding: 4px 4px 5px; background: linear-gradient(180deg, #f1e6cb, #dccaa2); }
+.card.ware .glyph { width: 58px; height: 58px; margin: 0 auto; font-size: 30px; line-height: 58px; color: var(--sage-ink); }
+.card.ware .glyph.art { width: 58px; height: 58px; }
+.card.ware .name { font-size: 13px; line-height: 1.15; margin-top: 0; height: 2.3em; display: flex; align-items: center; justify-content: center; }
+.card.ware .price { margin-top: 3px; font-size: 14px; }
+.card.ware .per { position: absolute; top: 4px; right: 5px; font-size: 12px; font-weight: 600; color: var(--ink-2); }
+.card.ware.land { background: linear-gradient(180deg, #e3ead0, #c3cfa0); }
+.shop .tiles.heirlooms { grid-template-columns: repeat(auto-fill, 40px); justify-content: center; }
 .item.sold { opacity: 0.4; }
 /* A new season's gift of seeds, dealt in a row above the shelf. */
 .shop .bundle { margin: 4px 0 8px; padding: 8px 10px; border: 1px dashed var(--ink-soft); border-radius: 4px; background: rgba(125, 143, 90, 0.12); }
@@ -636,7 +651,7 @@ table.keys td { padding: 4px 6px; border-bottom: 1px dotted var(--ink-soft); }
   .touch #pad .pad-act.blocked { background: var(--parch-2); color: var(--madder); border-color: var(--madder); }
   .touch #pad .pad-act:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--ink); }
 
-  /* The drawer: quota and omen, then charms, forecasts and the basket, over a dimmed field. */
+  /* The drawer: the orders, then heirlooms, forecasts, the shed and the basket, over a dimmed field. */
   .touch #right {
     display: none; position: fixed; z-index: 9; top: 0; bottom: 0; overflow-y: auto; overscroll-behavior: contain;
     flex-direction: column; flex-wrap: nowrap; padding: 8px; background: var(--table-2);

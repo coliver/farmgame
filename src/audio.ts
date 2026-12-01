@@ -36,6 +36,7 @@ export const SOUNDS: Record<Sound, Voice[]> = {
   harvest: [noise(900, 0.04, 0.3, 0, 300), tone('sine', 280, 0.06, 0.3, 0, 720), ...run([659, 988], 0.06, 0.22, 0.2, 0.05), tone('sine', 1976, 0.25, 0.05, 0.11)],
   fertilise: [noise(300, 0.2, 0.4, 0, 900), tone('triangle', 220, 0.2, 0.18, 0, 330)],
   place: [tone('square', 160, 0.1, 0.18, 0, 90), noise(1200, 0.04, 0.3)],
+  lift: [noise(900, 0.06, 0.25, 0, 1600), tone('square', 110, 0.08, 0.14, 0, 180)],
   compost: [noise(250, 0.25, 0.55, 0, 120), tone('sine', 90, 0.2, 0.3, 0, 60)],
   forecast: run([659, 880, 1175, 1319], 0.05, 0.2, 0.15, 0, 'sine'),
   rain: [noise(3000, 1.8, 0.45, 0, 1800, 0.5), noise(700, 1.6, 0.18, 0.1, 500, 0.6), ...[0.2, 0.45, 0.6, 0.9, 1.1, 1.35].map((at, i) => tone('sine', 1500 - i * 90, 0.04, 0.06, at, 700))],
@@ -61,6 +62,8 @@ export const SOUNDS: Record<Sound, Voice[]> = {
   pack: [noise(3000, 0.15, 0.35, 0, 800), ...run([587, 784, 988], 0.06, 0.2, 0.16, 0.1)],
   choose: run([523, 784, 1047], 0.06, 0.22, 0.2),
   redraw: [0, 0.07, 0.14].map(at => noise(2200, 0.05, 0.35, at, 1200)),
+  // a meadow cleared: brush swished away, then a rising call
+  clear: [0, 0.12, 0.24].map(at => noise(1800, 0.14, 0.4, at, 500)).concat(run([392, 523, 659, 784], 0.09, 0.3, 0.15, 0.35)),
   // the shipping bin: produce thuds into the bin and coins ring; a filled order gets a fanfare
   sell: [tone('sine', 130, 0.18, 0.45, 0, 70), noise(500, 0.08, 0.35), tone('square', 988, 0.07, 0.1, 0.12), tone('square', 1319, 0.2, 0.1, 0.19)],
   order: [tone('sine', 130, 0.18, 0.4, 0, 70), ...run([523, 659, 784, 1047], 0.11, 0.4, 0.22, 0.15)],
@@ -152,7 +155,7 @@ export function play(sound: Sound, pitch = 1) {
   for (const v of SOUNDS[sound]) schedule(ctx, master!, v, ctx.currentTime, pitch);
 }
 
-const VARY: ReadonlySet<Sound> = new Set(['step', 'till', 'untill', 'plant', 'water', 'harvest', 'compost', 'fertilise', 'place', 'refill']);
+const VARY: ReadonlySet<Sound> = new Set(['step', 'till', 'untill', 'plant', 'water', 'harvest', 'compost', 'fertilise', 'place', 'lift', 'refill']);
 
 /** A small room: a decaying noise impulse, so the synth sits somewhere rather than in a void. */
 function room(ctx: AudioContext) {

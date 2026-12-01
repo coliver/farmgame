@@ -122,7 +122,7 @@ describe('cues', () => {
     expect(heard(g, () => toggleShip(g, 5))).toEqual(['deselect']);
     expect(heard(g, () => toggleShip(g, 99))).toEqual([]);
     g.money = 0;
-    g.shop = [{ kind: 'fixture', id: 'sprinkler', cost: 5, sold: false }];
+    g.shop = [{ kind: 'heirloom', id: 'seedTin', cost: 5, sold: false }];
     expect(heard(g, () => buy(g, 0))).toEqual(['deny']);
   });
 });

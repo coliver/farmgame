@@ -1,7 +1,10 @@
 // Canvas renderer: woodcut / almanac look, everything drawn procedurally.
-import { CROPS, type CropId, type Family } from './data';
+import { CROPS, LAND, type CropId, type Family, type FixtureId, type LandId } from './data';
 import { CHIMNEY, WINDOWS, drawAir, pondPath, drawLights, drawWorld, wind, type Ambience, type Season } from './ambient';
-import { FIELD, H, MAP, W, dayLength, facingTile, isDormant, plotAt, type Cue, type Dir, type Game, type Growing } from './game';
+import {
+  FIELD, H, MAP, W, dayLength, facingTile, fixtureAt, isDormant, landAt, plotAt,
+  type Cue, type Dir, type Game, type Growing, type Tile,
+} from './game';
 import { DEFAULT_LOOK, colorOf, type Look } from './farmer';
 
 export const TILE = 40;
@@ -40,8 +43,8 @@ const SEASON_PAL = [
   { grass: '#e9e5da', ink: '#a8ab9a', leaves: ['#7f8c7c', '#6d7a6c'], flowers: [] as string[] },
 ];
 
-/** The background is static, so it is painted once per render scale and season and reused. */
-let bg: { canvas: HTMLCanvasElement; scale: number; season: number } | null = null;
+/** The background is static, so it is painted once per render scale, season and cleared land, and reused. */
+let bg: { canvas: HTMLCanvasElement; scale: number; season: number; land: string } | null = null;
 
 function line(ctx: CanvasRenderingContext2D, x1: number, y1: number, x2: number, y2: number) {
   ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
@@ -55,8 +58,12 @@ function hatch(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h
   ctx.restore();
 }
 
-function buildBackground(scale: number, season: number): HTMLCanvasElement {
+function buildBackground(scale: number, season: number, land: readonly LandId[]): HTMLCanvasElement {
   const pal = SEASON_PAL[season];
+  const ground = (x: number, y: number): Tile => {
+    const t = MAP[y * W + x];
+    return t === 'brush' && land.includes(landAt(x, y)!) ? 'field' : t;
+  };
   const c = document.createElement('canvas');
   c.width = CW * scale; c.height = CH * scale;
   const ctx = c.getContext('2d')!;
@@ -64,9 +71,9 @@ function buildBackground(scale: number, season: number): HTMLCanvasElement {
   ctx.fillStyle = C.parchment; ctx.fillRect(0, 0, CW, CH);
 
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    const t = MAP[y * W + x];
+    const t = ground(x, y);
     const px = x * TILE, py = y * TILE;
-    if (t === 'grass' || t === 'tree' || t === 'house' || t === 'door' || t === 'pond' || t === 'bin' || t === 'compost' || t === 'well') {
+    if (t === 'grass' || t === 'brush' || t === 'tree' || t === 'house' || t === 'door' || t === 'pond' || t === 'bin' || t === 'compost' || t === 'well') {
       ctx.fillStyle = pal.grass; ctx.fillRect(px, py, TILE, TILE);
       ctx.strokeStyle = pal.ink; ctx.lineWidth = 1;
       for (let k = 0; k < 4; k++) {
@@ -125,16 +132,18 @@ function buildBackground(scale: number, season: number): HTMLCanvasElement {
     }
   }
 
-  // field border: double ink rule like an almanac plate
-  const fx = FIELD.x0 * TILE, fy = FIELD.y0 * TILE;
-  const fw = (FIELD.x1 - FIELD.x0 + 1) * TILE, fh = (FIELD.y1 - FIELD.y0 + 1) * TILE;
+  // field border: double ink rule like an almanac plate, taking in any meadow cleared beside it
+  const x0 = land.includes('west') ? LAND.west.x0 : FIELD.x0, x1 = land.includes('east') ? LAND.east.x1 : FIELD.x1;
+  const fx = x0 * TILE, fy = FIELD.y0 * TILE;
+  const fw = (x1 - x0 + 1) * TILE, fh = (FIELD.y1 - FIELD.y0 + 1) * TILE;
   ctx.strokeStyle = C.ink; ctx.lineWidth = 2; ctx.strokeRect(fx - 3, fy - 3, fw + 6, fh + 6);
   ctx.lineWidth = 1; ctx.strokeRect(fx - 7, fy - 7, fw + 14, fh + 14);
 
   drawPondBed(ctx, season);
   drawHouse(ctx, season);
+  for (const l of Object.values(LAND)) if (!land.includes(l.id)) drawThicket(ctx, l.id, season);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    const t = MAP[y * W + x];
+    const t = ground(x, y);
     if (t === 'tree') drawTree(ctx, x * TILE, y * TILE, x, y, pal.leaves, season);
     if (t === 'bin') drawBin(ctx, x * TILE, y * TILE);
     if (t === 'compost') drawCompost(ctx, x * TILE, y * TILE);
@@ -147,6 +156,111 @@ function buildBackground(scale: number, season: number): HTMLCanvasElement {
 function blobPath(ctx: CanvasRenderingContext2D, blobs: number[][], grow = 0) {
   ctx.beginPath();
   for (const [x, y, r] of blobs) { ctx.moveTo(x + r + grow, y); ctx.arc(x, y, r + grow, 0, Math.PI * 2); }
+}
+
+/** Where the wild meadows' own trees stand, among the bramble. They go when the land is cleared. */
+const THICKET_TREES: Record<LandId, [number, number][]> = { west: [[1, 8], [2, 10]], east: [[17, 7], [18, 10]] };
+const BRAMBLE = [
+  { leaf: ['#5f7446', '#6f8350'], fruit: ['#fbf6ea', '#f0b8c0'], blossom: true },
+  { leaf: ['#4f6a36', '#5d7a3e'], fruit: ['#9c3b2a', '#3a2238'], blossom: false },
+  { leaf: ['#7a6a34', '#8b5a2a', '#6f7040'], fruit: ['#3a2238', '#5a2a48'], blossom: false },
+  { leaf: [] as string[], fruit: [] as string[], blossom: false },
+];
+
+/**
+ * A wild meadow not yet cleared: mounds of bramble with arching canes, tall grass between, a tree or
+ * two, and the season's blossom or berries. Clumps are laid in rows so the lower ones overlap the
+ * upper, and spill a little past the ground's edge so it reads as a thicket, not a block.
+ */
+function drawThicket(ctx: CanvasRenderingContext2D, id: LandId, season: number) {
+  const l = LAND[id], pal = BRAMBLE[season];
+  const x0 = l.x0 * TILE, x1 = (l.x1 + 1) * TILE, y0 = l.y0 * TILE, y1 = (l.y1 + 1) * TILE;
+  // tall grass and dry stalks underneath
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 70; i++) {
+    const gx = x0 + hash(i, l.x0, 80) * (x1 - x0), gy = y0 + 6 + hash(i, l.x0, 81) * (y1 - y0 - 6);
+    const h = 8 + hash(i, l.x0, 82) * 9, lean = (hash(i, l.x0, 83) - 0.5) * 8;
+    ctx.strokeStyle = season === 3 ? '#b8a77a' : season === 2 ? '#a89150' : SEASON_PAL[season].ink; ctx.lineWidth = 1.1;
+    ctx.beginPath(); ctx.moveTo(gx, gy); ctx.quadraticCurveTo(gx + lean * 0.3, gy - h * 0.6, gx + lean, gy - h); ctx.stroke();
+  }
+  ctx.lineCap = 'butt';
+  const STEP = 15;
+  for (let y = y0 + 4; y <= y1 - 2; y += STEP) {
+    for (let x = x0 + 2, k = 0; x <= x1 - 2; x += STEP, k++) {
+      const jx = x + (hash(x, y, 84) - 0.5) * 8 + ((y / STEP) % 2) * 6, jy = y + (hash(x, y, 85) - 0.5) * 6;
+      if (hash(x, y, 86) < 0.12) continue; // a gap now and then, where the grass shows
+      drawBramble(ctx, jx, jy, 8 + hash(x, y, 87) * 5, x * 7 + y, pal, season);
+    }
+  }
+  for (const [tx, ty] of THICKET_TREES[id]) drawTree(ctx, tx * TILE, ty * TILE, tx, ty, SEASON_PAL[season].leaves, season);
+}
+
+/** One bramble clump: a lumpy mound of leaves, thorny canes arching out of it, blossom or fruit. */
+function drawBramble(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, n: number, pal: typeof BRAMBLE[number], season: number) {
+  if (season === 3) {
+    // winter: a drift of snow, dead grass standing out of it, bare canes over the top
+    ctx.fillStyle = '#fbf6ea'; ctx.strokeStyle = 'rgba(43,33,24,0.35)'; ctx.lineWidth = 0.8;
+    ctx.beginPath(); ctx.ellipse(cx, cy + 3, r * 1.1, r * 0.38, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.lineCap = 'round'; ctx.lineWidth = 1.1;
+    for (let i = 0; i < 9; i++) {
+      const a = -Math.PI / 2 + (i / 8 - 0.5) * 2.2 + (hash(n, i, 88) - 0.5) * 0.3, len = r * (0.9 + hash(n, i, 89) * 0.6);
+      ctx.strokeStyle = i % 3 ? '#b8a77a' : '#9a8a5e';
+      ctx.beginPath(); ctx.moveTo(cx, cy + 3);
+      ctx.quadraticCurveTo(cx + Math.cos(a) * len * 0.4, cy + 3 + Math.sin(a) * len * 0.7, cx + Math.cos(a) * len, cy + 3 + Math.sin(a) * len * 0.8);
+      ctx.stroke();
+    }
+    ctx.lineCap = 'butt';
+  }
+  // canes first, so the mound sits over their roots
+  ctx.strokeStyle = season === 3 ? '#6b4a2e' : '#7a4a36'; ctx.lineWidth = 1.3;
+  const canes = season === 3 ? 4 : 3;
+  for (let i = 0; i < canes; i++) {
+    const a = -Math.PI / 2 + (hash(n, i, 90) - 0.5) * 2.6, len = r * (1.3 + hash(n, i, 91) * 0.6);
+    const ex = cx + Math.cos(a) * len, ey = cy + Math.sin(a) * len * 0.6 + 4;
+    const mx = cx + Math.cos(a) * len * 0.6, my = cy - r * 0.9 - hash(n, i, 92) * 4;
+    ctx.beginPath(); ctx.moveTo(cx, cy); ctx.quadraticCurveTo(mx, my, ex, ey); ctx.stroke();
+    // a couple of thorns
+    for (const q of [0.45, 0.75]) {
+      const tx = (1 - q) * (1 - q) * cx + 2 * (1 - q) * q * mx + q * q * ex, ty = (1 - q) * (1 - q) * cy + 2 * (1 - q) * q * my + q * q * ey;
+      line(ctx, tx, ty, tx + 1.5, ty - 2);
+    }
+    if (season === 3 && i < 2) { ctx.fillStyle = '#fbf6ea'; ctx.beginPath(); ctx.ellipse(mx, my + 2, 2.4, 1.1, 0, 0, Math.PI * 2); ctx.fill(); }
+  }
+  if (!pal.leaf.length) return; // winter: no leaves
+  const blobs: number[][] = [[cx, cy, r * 0.75]];
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + hash(n, i, 93);
+    blobs.push([cx + Math.cos(a) * r * 0.55, cy + Math.sin(a) * r * 0.35, r * (0.42 + hash(n, i, 94) * 0.2)]);
+  }
+  ctx.fillStyle = C.ink; blobPath(ctx, blobs, 1.2); ctx.fill('nonzero');
+  ctx.fillStyle = pal.leaf[Math.floor(hash(n, 0, 95) * pal.leaf.length)]; blobPath(ctx, blobs); ctx.fill('nonzero');
+  ctx.save(); blobPath(ctx, blobs); ctx.clip('nonzero');
+  ctx.fillStyle = 'rgba(30,24,14,0.3)';
+  ctx.beginPath(); ctx.ellipse(cx + r * 0.4, cy + r * 0.5, r, r * 0.6, -0.4, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = 'rgba(255,248,210,0.18)';
+  ctx.beginPath(); ctx.ellipse(cx - r * 0.35, cy - r * 0.45, r * 0.5, r * 0.3, -0.4, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(30,24,14,0.45)'; ctx.lineWidth = 0.9;
+  for (let i = 0; i < 3; i++) {
+    const lx = cx + (hash(n, i, 96) - 0.5) * r * 1.4, ly = cy + (hash(n, i, 97) - 0.5) * r * 0.9;
+    ctx.beginPath(); ctx.arc(lx, ly, r * 0.22, 0.2, Math.PI - 0.2); ctx.stroke();
+  }
+  ctx.restore();
+  // blossom in spring, berries in summer and fall
+  if (!pal.fruit.length || hash(n, 0, 98) < 0.3) return;
+  for (let i = 0; i < 3; i++) {
+    const bx = cx + (hash(n, i, 99) - 0.5) * r * 1.3, by = cy + (hash(n, i, 100) - 0.6) * r * 0.9;
+    ctx.fillStyle = pal.fruit[i % pal.fruit.length];
+    if (pal.blossom) {
+      for (let k = 0; k < 5; k++) {
+        const a = (k / 5) * Math.PI * 2;
+        ctx.beginPath(); ctx.arc(bx + Math.cos(a) * 1.6, by + Math.sin(a) * 1.6, 1.3, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.fillStyle = '#ffd36b'; ctx.beginPath(); ctx.arc(bx, by, 0.8, 0, Math.PI * 2); ctx.fill();
+    } else {
+      ctx.strokeStyle = C.ink; ctx.lineWidth = 0.6;
+      for (const [dx, dy] of [[0, 0], [1.6, 0.8], [-0.6, 1.6]]) { ctx.beginPath(); ctx.arc(bx + dx, by + dy, 1.3, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
+    }
+  }
 }
 
 /**
@@ -722,9 +836,27 @@ function drawPlant(ctx: CanvasRenderingContext2D, fam: Family, id: string, color
   }
 }
 
-function drawFixture(ctx: CanvasRenderingContext2D, id: string, px: number, py: number) {
+/** What a placed thing needs to know about its surroundings to be drawn. */
+interface FixtureScene {
+  season: number;
+  t: number;
+  calm: boolean;
+  /** Fence neighbours, for the rails. */
+  link?: { l: boolean; r: boolean; u: boolean; d: boolean };
+}
+
+/** Anything placed on the farm, on its tile. */
+function drawFixture(ctx: CanvasRenderingContext2D, id: FixtureId, px: number, py: number, scene: FixtureScene) {
   const cx = px + TILE / 2, cy = py + TILE / 2;
   ctx.strokeStyle = C.ink; ctx.lineWidth = 1.5;
+  switch (id) {
+    case 'stones': return drawStones(ctx, px, py, scene.season);
+    case 'fence': return drawFence(ctx, px, py, scene.link ?? { l: false, r: false, u: false, d: false }, scene.season);
+    case 'flowerbed': return drawFlowerbed(ctx, px, py, scene);
+    case 'skep': return drawSkep(ctx, px, py, scene.season);
+    case 'lantern': return drawLantern(ctx, px, py, scene.season);
+    case 'bench': return drawBench(ctx, px, py, scene.season);
+  }
   if (id === 'sprinkler') {
     // a brass rotor on a stubby standpipe, four nozzles and a puddle of wet around it
     ctx.fillStyle = 'rgba(52,70,107,0.25)';
@@ -775,14 +907,263 @@ function drawFixture(ctx: CanvasRenderingContext2D, id: string, px: number, py: 
   ctx.restore();
 }
 
+const shadow = (ctx: CanvasRenderingContext2D, x: number, y: number, rx: number, ry: number) => {
+  ctx.fillStyle = 'rgba(52,40,28,0.2)';
+  ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
+};
+const snowCap = (ctx: CanvasRenderingContext2D, x: number, y: number, rx: number) => {
+  ctx.fillStyle = '#fbf6ea'; ctx.strokeStyle = 'rgba(43,33,24,0.45)'; ctx.lineWidth = 0.8;
+  ctx.beginPath(); ctx.ellipse(x, y, rx, rx * 0.32, 0, Math.PI, 0); ctx.fill(); ctx.stroke();
+};
+
+/** Three or four flat flagstones, set a little askew, with moss in the cracks. */
+function drawStones(ctx: CanvasRenderingContext2D, px: number, py: number, season: number) {
+  const n = px * 3 + py;
+  const spots = hash(n, 1, 110) < 0.5
+    ? [[12, 12, 9, 6.5], [28, 15, 8, 6], [15, 29, 8.5, 6], [30, 30, 7, 5.5]]
+    : [[11, 14, 8, 6], [27, 10, 9, 6], [21, 27, 10, 7]];
+  ctx.fillStyle = season === 3 ? '#a8ab9a' : '#7d8f5a';
+  for (let i = 0; i < 5; i++) ctx.fillRect(px + 6 + hash(n, i, 111) * 28, py + 6 + hash(n, i, 112) * 28, 2, 1.4);
+  for (const [i, [sx, sy, rx, ry]] of spots.entries()) {
+    const x = px + sx + (hash(n, i, 113) - 0.5) * 3, y = py + sy + (hash(n, i, 114) - 0.5) * 3, a = (hash(n, i, 115) - 0.5) * 0.7;
+    ctx.fillStyle = 'rgba(52,40,28,0.25)';
+    ctx.beginPath(); ctx.ellipse(x + 1, y + 1.6, rx, ry, a, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = hash(n, i, 116) < 0.5 ? '#c9bea6' : '#b5ab98'; ctx.strokeStyle = C.ink; ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    for (let k = 0; k <= 6; k++) {
+      const t = (k / 6) * Math.PI * 2, wob = 1 + (hash(n, i * 7 + k, 117) - 0.5) * 0.22;
+      const ex = Math.cos(t) * rx * wob, ey = Math.sin(t) * ry * wob;
+      const qx = x + ex * Math.cos(a) - ey * Math.sin(a), qy = y + ex * Math.sin(a) + ey * Math.cos(a);
+      if (k === 0) ctx.moveTo(qx, qy); else ctx.lineTo(qx, qy);
+    }
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = season === 3 ? 'rgba(251,246,234,0.9)' : 'rgba(255,248,220,0.35)';
+    ctx.beginPath(); ctx.ellipse(x - rx * 0.25, y - ry * 0.3, rx * 0.45, ry * 0.35, a, 0, Math.PI * 2); ctx.fill();
+  }
+}
+
+/**
+ * A split-rail fence: a post on its tile, two rails running to each fence beside it. A post on its
+ * own carries short rail stubs, so a single length still reads as fence.
+ */
+function drawFence(ctx: CanvasRenderingContext2D, px: number, py: number, link: { l: boolean; r: boolean; u: boolean; d: boolean }, season: number) {
+  const cx = px + TILE / 2, base = py + TILE - 8, top = base - 20;
+  const wood = '#8a6a46', dark = '#5a3e28';
+  const rail = (x1: number, y1: number, x2: number, y2: number) => {
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = C.ink; ctx.lineWidth = 4.2; line(ctx, x1, y1, x2, y2);
+    ctx.strokeStyle = wood; ctx.lineWidth = 2.4; line(ctx, x1, y1, x2, y2);
+    ctx.lineCap = 'butt';
+  };
+  shadow(ctx, cx + 2, base + 1, 5, 2);
+  const alone = !link.l && !link.r && !link.u && !link.d;
+  // rails across: to the right neighbour's post, and stubs where nothing joins
+  const reachR = link.r ? TILE : alone ? 15 : 0, reachL = alone ? 15 : 0;
+  for (const h of [6, 14]) {
+    // a rail back to the fence below is laid before this post, so both posts stand over it
+    if (link.d) rail(cx, base - h, cx, base + TILE - h);
+    if (reachR || reachL) rail(cx - reachL, base - h, cx + reachR, base - h);
+    if (link.r) { ctx.fillStyle = 'rgba(52,40,28,0.15)'; ctx.fillRect(cx + 3, base + 2, TILE - 6, 2); }
+  }
+  // the post, split and weathered, with a pointed top
+  ctx.fillStyle = wood; ctx.strokeStyle = C.ink; ctx.lineWidth = 1.3;
+  ctx.beginPath(); ctx.moveTo(cx - 3, base); ctx.lineTo(cx - 3, top + 3); ctx.lineTo(cx, top); ctx.lineTo(cx + 3, top + 3); ctx.lineTo(cx + 3, base); ctx.closePath();
+  ctx.fill(); ctx.stroke();
+  ctx.fillStyle = dark; ctx.fillRect(cx + 1, top + 3, 2, base - top - 3);
+  ctx.strokeStyle = 'rgba(30,24,14,0.5)'; ctx.lineWidth = 0.7; line(ctx, cx - 1, top + 6, cx - 1, base - 3);
+  if (season === 3) snowCap(ctx, cx, top + 2, 4);
+}
+
+/** The flowers a bed holds each season: tulips, then marigolds and daisies, asters, and hellebores in snow. */
+const BED_FLOWERS = [
+  ['#c3302c', '#f0b8c0', '#f1c84b'],
+  ['#f1c84b', '#d36b4a', '#fbf6ea'],
+  ['#7b4f8f', '#d9772a', '#b8475a'],
+  ['#fbf6ea', '#e9a6a0'],
+];
+
+/** A round bed of dark earth ringed with stones, full of the season's flowers, nodding in the wind. */
+function drawFlowerbed(ctx: CanvasRenderingContext2D, px: number, py: number, scene: FixtureScene) {
+  const cx = px + TILE / 2, cy = py + TILE / 2 + 6, n = px * 5 + py;
+  shadow(ctx, cx + 2, cy + 3, 17, 7);
+  ctx.fillStyle = '#4a3624'; ctx.strokeStyle = C.ink; ctx.lineWidth = 1.2;
+  ctx.beginPath(); ctx.ellipse(cx, cy, 16, 8.5, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  // a ring of edging stones
+  for (let k = 0; k < 12; k++) {
+    const a = (k / 12) * Math.PI * 2;
+    const sx = cx + Math.cos(a) * 16, sy = cy + Math.sin(a) * 8.5;
+    ctx.fillStyle = k % 3 ? '#c9bea6' : '#b5ab98';
+    ctx.beginPath(); ctx.ellipse(sx, sy, 3, 2, a, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  }
+  const cols = BED_FLOWERS[scene.season];
+  const spots = [[-9, -1], [-3, -4], [4, -3], [10, 0], [-6, 3], [1, 2], [7, 4]];
+  for (const [i, [dx, dy]] of spots.entries()) {
+    const fx = cx + dx, fy = cy + dy, h = 9 + hash(n, i, 120) * 6;
+    const sway = scene.calm ? 0 : wind(px + dx * 3, scene.t) * 2.2;
+    const hx = fx + sway, hy = fy - h;
+    ctx.strokeStyle = scene.season === 3 ? '#4b6845' : '#5f7446'; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(fx, fy); ctx.quadraticCurveTo(fx, fy - h * 0.5, hx, hy); ctx.stroke();
+    ctx.fillStyle = '#6f8350'; ctx.strokeStyle = C.ink; ctx.lineWidth = 0.6;
+    ctx.beginPath(); ctx.ellipse(fx + 2.5, fy - h * 0.35, 2.6, 1.1, -0.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    const col = cols[(i + Math.floor(hash(n, 0, 121) * 3)) % cols.length];
+    ctx.fillStyle = col; ctx.lineWidth = 0.7;
+    if (scene.season === 0) {
+      // a tulip cup
+      ctx.beginPath(); ctx.moveTo(hx - 3, hy - 3); ctx.lineTo(hx - 1.5, hy); ctx.quadraticCurveTo(hx, hy + 2.5, hx + 1.5, hy);
+      ctx.lineTo(hx + 3, hy - 3); ctx.lineTo(hx + 1, hy - 1.5); ctx.lineTo(hx, hy - 3.5); ctx.lineTo(hx - 1, hy - 1.5); ctx.closePath(); ctx.fill(); ctx.stroke();
+    } else {
+      const petals = scene.season === 2 ? 8 : 6, pr = scene.season === 2 ? 2.6 : 2.2;
+      for (let k = 0; k < petals; k++) {
+        const a = (k / petals) * Math.PI * 2;
+        ctx.beginPath(); ctx.ellipse(hx + Math.cos(a) * pr, hy + Math.sin(a) * pr * 0.8, 1.6, 1, a, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.fillStyle = scene.season === 3 ? '#c9d36b' : '#c08a2e';
+      ctx.beginPath(); ctx.arc(hx, hy, 1.1, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  if (scene.season === 3) { ctx.fillStyle = 'rgba(251,246,234,0.85)'; ctx.beginPath(); ctx.ellipse(cx - 6, cy + 3, 6, 2, 0, 0, Math.PI * 2); ctx.fill(); }
+}
+
+/** A straw skep: coiled bands of straw in a dome, a dark doorway at its foot, on a little stool. */
+function drawSkep(ctx: CanvasRenderingContext2D, px: number, py: number, season: number) {
+  const cx = px + TILE / 2, base = py + TILE - 9;
+  shadow(ctx, cx + 3, base + 4, 15, 4);
+  // the stool
+  ctx.fillStyle = '#6b4a2e'; ctx.strokeStyle = C.ink; ctx.lineWidth = 1.2;
+  for (const dx of [-10, 8]) { ctx.fillRect(cx + dx, base, 2.5, 6); ctx.strokeRect(cx + dx, base, 2.5, 6); }
+  ctx.fillStyle = '#8a6a46'; ctx.fillRect(cx - 14, base - 2, 28, 4); ctx.strokeRect(cx - 14, base - 2, 28, 4);
+  // the dome
+  const w = 13, h = 24, top = base - 2 - h;
+  const dome = () => { ctx.beginPath(); ctx.moveTo(cx - w, base - 2); ctx.bezierCurveTo(cx - w - 1, top + 4, cx + w + 1, top + 4, cx + w, base - 2); ctx.closePath(); };
+  dome(); ctx.fillStyle = '#d9b45a'; ctx.fill(); ctx.lineWidth = 1.5; ctx.stroke();
+  ctx.save(); dome(); ctx.clip();
+  // coils, each band shaded beneath
+  for (let y = base - 6, k = 0; y > top; y -= 4.2, k++) {
+    ctx.fillStyle = k % 2 ? 'rgba(160,110,40,0.35)' : 'rgba(160,110,40,0.18)';
+    ctx.fillRect(cx - w - 2, y, w * 2 + 4, 2);
+    ctx.strokeStyle = 'rgba(43,33,24,0.55)'; ctx.lineWidth = 0.7;
+    ctx.beginPath(); ctx.moveTo(cx - w - 2, y + 2); ctx.quadraticCurveTo(cx, y + 3.4, cx + w + 2, y + 2); ctx.stroke();
+  }
+  ctx.fillStyle = 'rgba(30,24,14,0.25)'; ctx.fillRect(cx + 4, top, w, h);
+  ctx.fillStyle = 'rgba(255,240,200,0.3)'; ctx.beginPath(); ctx.ellipse(cx - 5, top + 9, 3, 6, 0.3, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+  // the doorway
+  ctx.fillStyle = '#2b2118';
+  ctx.beginPath(); ctx.moveTo(cx - 3.5, base - 2); ctx.arc(cx, base - 4, 3.5, Math.PI, 0); ctx.lineTo(cx + 3.5, base - 2); ctx.closePath(); ctx.fill();
+  if (season === 3) snowCap(ctx, cx, top + 6, 8);
+}
+
+/** A lantern hung from a crooked post. Its glass lights at dusk (see `drawLanternGlow`). */
+function drawLantern(ctx: CanvasRenderingContext2D, px: number, py: number, season: number) {
+  const x = px + 15, base = py + TILE - 6;
+  shadow(ctx, x + 3, base, 7, 2.5);
+  ctx.fillStyle = '#6b4a2e'; ctx.strokeStyle = C.ink; ctx.lineWidth = 1.2;
+  ctx.fillRect(x - 2, py + 2, 4, base - py - 2); ctx.strokeRect(x - 2, py + 2, 4, base - py - 2);
+  // the arm and its brace
+  ctx.fillRect(x - 2, py + 2, 16, 3); ctx.strokeRect(x - 2, py + 2, 16, 3);
+  ctx.strokeStyle = '#6b4a2e'; ctx.lineWidth = 1.6; line(ctx, x + 1, py + 11, x + 8, py + 5);
+  ctx.strokeStyle = C.ink; ctx.lineWidth = 0.8; line(ctx, x + 12, py + 5, x + 12, py + 8);
+  drawLanternBox(ctx, x + 12, py + 8, false);
+  if (season === 3) snowCap(ctx, x + 6, py + 2, 8);
+}
+/** The lantern itself, hanging from (x, y): a peaked cap, four panes, a ring underneath. */
+function drawLanternBox(ctx: CanvasRenderingContext2D, x: number, y: number, lit: boolean) {
+  ctx.strokeStyle = C.ink; ctx.lineWidth = 1;
+  ctx.fillStyle = '#3d3a38';
+  ctx.beginPath(); ctx.moveTo(x - 5, y + 4); ctx.lineTo(x, y); ctx.lineTo(x + 5, y + 4); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = lit ? '#ffd36b' : '#e6dcc0';
+  ctx.fillRect(x - 4, y + 4, 8, 9); ctx.strokeRect(x - 4, y + 4, 8, 9);
+  line(ctx, x, y + 4, x, y + 13);
+  ctx.fillStyle = '#3d3a38'; ctx.fillRect(x - 5, y + 13, 10, 2); ctx.strokeRect(x - 5, y + 13, 10, 2);
+}
+
+/** A plank bench with a back rail, seen from the front and a little above. */
+function drawBench(ctx: CanvasRenderingContext2D, px: number, py: number, season: number) {
+  const L = px + 4, R = px + TILE - 4, seat = py + 24, base = py + TILE - 6;
+  shadow(ctx, (L + R) / 2 + 3, base + 1, 17, 3.5);
+  ctx.strokeStyle = C.ink; ctx.lineWidth = 1.2; ctx.fillStyle = '#5a3e28';
+  // legs and back posts
+  for (const x of [L + 3, R - 6]) { ctx.fillRect(x, seat, 3, base - seat); ctx.strokeRect(x, seat, 3, base - seat); }
+  for (const x of [L + 3, R - 6]) { ctx.fillRect(x, py + 9, 3, seat - py - 9); ctx.strokeRect(x, py + 9, 3, seat - py - 9); }
+  // back rails
+  ctx.fillStyle = '#8a6a46';
+  for (const y of [py + 10, py + 16]) { ctx.fillRect(L, y, R - L, 3.5); ctx.strokeRect(L, y, R - L, 3.5); }
+  // the seat: two planks, the front one catching the light
+  ctx.fillStyle = '#7a5634'; ctx.fillRect(L - 1, seat - 3, R - L + 2, 4); ctx.strokeRect(L - 1, seat - 3, R - L + 2, 4);
+  ctx.fillStyle = '#9a7246'; ctx.fillRect(L - 2, seat + 1, R - L + 4, 4); ctx.strokeRect(L - 2, seat + 1, R - L + 4, 4);
+  ctx.strokeStyle = 'rgba(30,24,14,0.4)'; ctx.lineWidth = 0.7;
+  for (const x of [L + 9, R - 12]) line(ctx, x, seat + 2, x + 4, seat + 2);
+  if (season === 3) { ctx.fillStyle = '#fbf6ea'; ctx.fillRect(L, seat - 4, R - L, 2); ctx.fillRect(L + 1, py + 9, R - L - 2, 1.5); }
+}
+
+/** Bees about a skep, from Spring to Fall: a few specks looping out and back on the breeze. */
+function drawBees(ctx: CanvasRenderingContext2D, px: number, py: number, t: number, calm: boolean) {
+  const cx = px + TILE / 2, cy = py + TILE / 2;
+  for (let i = 0; i < 4; i++) {
+    const ph = t / (700 + i * 130) + i * 1.7;
+    const x = cx + Math.sin(ph) * (10 + i * 4) + (calm ? 0 : wind(px, t) * 3);
+    const y = cy - 6 + Math.sin(ph * 2 + i) * (5 + i);
+    ctx.fillStyle = 'rgba(255,255,255,0.7)';
+    ctx.beginPath(); ctx.ellipse(x - 0.5, y - 1.6, 1.4, 0.9, -0.4, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#e8b830'; ctx.strokeStyle = C.ink; ctx.lineWidth = 0.6;
+    ctx.beginPath(); ctx.ellipse(x, y, 1.6, 1.1, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  }
+}
+
+/** Lit lanterns at dusk: the glass turns amber and a pool of light spreads around it. */
+function drawLanternGlow(ctx: CanvasRenderingContext2D, g: Game, day: number, t: number, calm: boolean) {
+  const dusk = Math.max(0, (day - 0.68) / 0.3);
+  if (!dusk) return;
+  const flick = calm ? 1 : 0.92 + 0.08 * Math.sin(t / 80) * Math.sin(t / 210);
+  for (const f of g.fixtures) {
+    if (f.id !== 'lantern') continue;
+    const x = f.x * TILE + 27, y = f.y * TILE + 8;
+    const grd = ctx.createRadialGradient(x, y + 8, 2, x, y + 8, 46);
+    grd.addColorStop(0, `rgba(255,205,110,${0.55 * Math.min(1, dusk) * flick})`);
+    grd.addColorStop(1, 'rgba(255,205,110,0)');
+    ctx.fillStyle = grd; ctx.fillRect(x - 46, y - 38, 92, 92);
+    ctx.save(); ctx.globalAlpha = Math.min(1, dusk * 1.5);
+    drawLanternBox(ctx, x, y, true);
+    ctx.restore();
+  }
+}
+
+const fixtureIcons = new Map<string, string | null>();
+/** A picture drawn once into a small image, for cards and tiles. Null where the canvas can't be read back. */
+function iconOf(key: string, paint: (ctx: CanvasRenderingContext2D) => void): string | null {
+  if (fixtureIcons.has(key)) return fixtureIcons.get(key)!;
+  let url: string | null = null;
+  try {
+    const c = document.createElement('canvas');
+    c.width = 96; c.height = 96;
+    const ctx = c.getContext('2d')!;
+    paint(ctx);
+    url = c.toDataURL?.() || null;
+    if (url && !url.startsWith('data:image/png')) url = null;
+  } catch { url = null; }
+  fixtureIcons.set(key, url);
+  return url;
+}
+/** A thing for the farm, as it stands on the ground, in summer. */
+export const fixtureIcon = (id: FixtureId) => iconOf(id, ctx => {
+  ctx.translate(8, 8); ctx.scale(2, 2);
+  drawFixture(ctx, id, 0, 0, { season: 1, t: 0, calm: true });
+});
+/** A meadow to clear: a clump of bramble in fruit. */
+export const landIcon = () => iconOf('land', ctx => {
+  ctx.translate(48, 60); ctx.scale(2.6, 2.6);
+  drawBramble(ctx, -6, 2, 10, 3, BRAMBLE[1], 1);
+  drawBramble(ctx, 7, 4, 9, 11, BRAMBLE[1], 1);
+});
+
 // ---------------------------------------------------------------- motion
 
 /** The farming actions that play a pose, keyed to the sound cue each one already sends. */
-export type ActKind = 'till' | 'untill' | 'water' | 'plant' | 'harvest' | 'fertilise' | 'refill' | 'place';
+export type ActKind = 'till' | 'untill' | 'water' | 'plant' | 'harvest' | 'fertilise' | 'refill' | 'place' | 'lift';
 
 /** How long each pose plays, in ms. Input never waits for one: a step ends it at once. */
 export const ACT_MS: Record<ActKind, number> = {
-  till: 340, untill: 340, water: 480, plant: 340, harvest: 460, fertilise: 400, refill: 440, place: 280,
+  till: 340, untill: 340, water: 480, plant: 340, harvest: 460, fertilise: 400, refill: 440, place: 280, lift: 280,
 };
 
 /** An action pose: what was done, when, and to which tile. Harvest keeps the crop it lifted. */
@@ -794,7 +1175,7 @@ export function actFor(c: Cue): ActKind | null {
 }
 
 const DUST_MS = 280;
-const CROUCH: ReadonlySet<ActKind> = new Set(['plant', 'harvest', 'fertilise', 'refill', 'place']);
+const CROUCH: ReadonlySet<ActKind> = new Set(['plant', 'harvest', 'fertilise', 'refill', 'place', 'lift']);
 
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
@@ -1217,6 +1598,7 @@ function drawEffects(ctx: CanvasRenderingContext2D, act: Act, p: number, reach: 
       break;
     }
     case 'place':
+    case 'lift':
       dust(ctx, tx, ty + 12, p);
       break;
   }
@@ -1248,7 +1630,10 @@ export interface View {
  */
 export function draw(ctx: CanvasRenderingContext2D, g: Game, view: View, t: number, scale = 1) {
   const season = (g.season - 1) % 4;
-  if (!bg || bg.scale !== scale || bg.season !== season) bg = { canvas: buildBackground(scale, season), scale, season };
+  const land = [...g.land].sort().join();
+  if (!bg || bg.scale !== scale || bg.season !== season || bg.land !== land) {
+    bg = { canvas: buildBackground(scale, season, g.land), scale, season, land };
+  }
   ctx.setTransform(scale, 0, 0, scale, 0, 0);
   ctx.drawImage(bg.canvas, 0, 0, CW, CH);
   const amb: Ambience = {
@@ -1262,9 +1647,14 @@ export function draw(ctx: CanvasRenderingContext2D, g: Game, view: View, t: numb
   const act = ap === null ? null : view.act!;
   const acting = (kind: ActKind, x: number, y: number) => !!act && act.kind === kind && act.x === x && act.y === y;
 
+  // stepping stones lie flat, under everything else
+  const scene: FixtureScene = { season, t, calm: !!view.calm };
+  for (const f of g.fixtures) if (f.id === 'stones') drawFixture(ctx, f.id, f.x * TILE, f.y * TILE, scene);
+
   // field plots
-  for (let y = FIELD.y0; y <= FIELD.y1; y++) for (let x = FIELD.x0; x <= FIELD.x1; x++) {
-    const p = plotAt(g, x, y)!;
+  for (let y = FIELD.y0; y <= FIELD.y1; y++) for (let x = 0; x < W; x++) {
+    const p = plotAt(g, x, y);
+    if (!p) continue;
     const px = x * TILE, py = y * TILE;
     if (p.tilled) {
       ctx.save();
@@ -1279,7 +1669,17 @@ export function draw(ctx: CanvasRenderingContext2D, g: Game, view: View, t: numb
     // A new seed shows once it has dropped from the hand.
     if (p.crop && !(acting('plant', x, y) && ap! < 0.55)) drawCrop(ctx, px, py, p.crop, t, isDormant(g, p.crop));
   }
-  for (const f of g.fixtures) drawFixture(ctx, f.id, f.x * TILE, f.y * TILE);
+  // the rest, nearer ones over farther ones
+  const fenceAt = (x: number, y: number) => fixtureAt(g, x, y)?.id === 'fence';
+  const standing = g.fixtures.filter(f => f.id !== 'stones').sort((a, b) => a.y - b.y || a.x - b.x);
+  for (const f of standing) {
+    const link = f.id === 'fence'
+      ? { l: fenceAt(f.x - 1, f.y), r: fenceAt(f.x + 1, f.y), u: fenceAt(f.x, f.y - 1), d: fenceAt(f.x, f.y + 1) } : undefined;
+    drawFixture(ctx, f.id, f.x * TILE, f.y * TILE, { ...scene, link });
+  }
+  if (season < 3 && g.minutes / dayLength(g) < 0.85) {
+    for (const f of standing) if (f.id === 'skep') drawBees(ctx, f.x * TILE, f.y * TILE, t, !!view.calm);
+  }
 
   // facing marker
   if (g.phase === 'farm' && !g.modal) {
@@ -1314,6 +1714,7 @@ export function draw(ctx: CanvasRenderingContext2D, g: Game, view: View, t: numb
     if (a > 0.5) { ctx.fillStyle = `rgba(52,70,107,${0.35 * (a - 0.5) * 2})`; ctx.fillRect(0, 0, CW, CH); }
   }
 
+  drawLanternGlow(ctx, g, f, t, !!view.calm);
   drawLights(ctx, amb);
 
   // vignette

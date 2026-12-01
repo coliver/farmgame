@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { CROPS, type CropId, type Edition } from '../src/data';
+import { CROPS, FIXTURES, type CropId, type Edition, type FixtureId } from '../src/data';
 import { FIELD, dayLength, newRun, plotAt, type Dir } from '../src/game';
 import { DEFAULT_LOOK, PARTS, PART_ORDER, type Look } from '../src/farmer';
-import { ACT_MS, CH, CW, PORTRAIT_H, PORTRAIT_W, TILE, actFor, draw, drawPortrait, type ActKind, type View } from '../src/render';
+import { ACT_MS, CH, CW, PORTRAIT_H, PORTRAIT_W, TILE, actFor, draw, drawPortrait, fixtureIcon, landIcon, type ActKind, type View } from '../src/render';
 import { stubCanvas } from './dom';
 
 let calls: string[];
@@ -39,6 +39,33 @@ describe('draw', () => {
     const before = calls.length;
     draw(ctx(), g, view(), 1000);
     expect(calls.length - before).toBeGreaterThan(500);
+  });
+
+  it('paints the meadows wild and cleared, and every thing for the farm, in every season and at dusk', () => {
+    const g = newRun(4);
+    g.phase = 'farm';
+    const ids = Object.keys(FIXTURES) as FixtureId[];
+    ids.forEach((id, i) => g.fixtures.push({ id, x: 5 + i, y: 3 }));
+    // a run of fence with a corner, and a post standing alone
+    g.fixtures.push({ id: 'fence', x: 14, y: 5 }, { id: 'fence', x: 15, y: 5 }, { id: 'fence', x: 15, y: 6 }, { id: 'fence', x: 10, y: 5 });
+    for (const land of [[], ['west'], ['west', 'east']] as const) {
+      g.land = [...land];
+      for (let season = 1; season <= 4; season++) {
+        g.season = season;
+        for (const f of [0.2, 0.97]) {
+          g.minutes = dayLength(g) * f;
+          const before = calls.length;
+          draw(ctx(), g, { ...view(), calm: season === 2 }, 2000);
+          expect(calls.length - before).toBeGreaterThan(300);
+        }
+      }
+    }
+    // the canvas can't be read back here, so the cards fall back to glyphs
+    for (const id of ids) expect(fixtureIcon(id)).toBeNull();
+    expect(landIcon()).toBeNull();
+    for (const kind of ['place', 'lift'] as ActKind[]) {
+      draw(ctx(), g, { ...view(), act: { kind, at: 0, x: 6, y: 5 } }, ACT_MS[kind] / 2);
+    }
   });
 
   it('draws the player in each facing, mid-step and at rest', () => {

@@ -1,7 +1,7 @@
 // Sale prices and the weekly order board. Pure: no DOM, no game state.
 import {
-  CROPS, FAMILIES, QUALITY_NAME, QUALITY_PRICE, TUNING, inSeason, seasonCrops,
-  type CharmId, type CropId, type Family, type Quality, type SeasonIdx,
+  CROPS, FAMILIES, FAMILY_HEIRLOOM, QUALITY_NAME, QUALITY_PRICE, TUNING, inSeason, seasonCrops,
+  type CropId, type Family, type HeirloomId, type Quality, type SeasonIdx,
 } from './data';
 
 export interface Produce { uid: number; crop: CropId; quality: Quality }
@@ -9,17 +9,16 @@ export interface Produce { uid: number; crop: CropId; quality: Quality }
 // ---------------------------------------------------------------- selling
 
 /** Coins one produce fetches at the Shipping Bin. `bonus` is added to each, as in a Market week. */
-export function salePrice(p: Produce, charms: readonly CharmId[], bonus = 0): number {
+export function salePrice(p: Produce, heirlooms: readonly HeirloomId[], bonus = 0): number {
   const c = CROPS[p.crop];
   let coins = Math.ceil(c.price * QUALITY_PRICE[p.quality]) + bonus;
-  if (charms.includes('rootCellar') && c.family === 'Root') coins++;
-  if (charms.includes('sweetTooth') && c.family === 'Fruit') coins++;
-  if (charms.includes('goldenHoe') && p.quality >= 2) coins++;
+  if (heirlooms.includes(FAMILY_HEIRLOOM[c.family])) coins++;
+  if (heirlooms.includes('goldenHoe') && p.quality >= 2) coins++;
   return coins;
 }
 
-export const saleTotal = (list: readonly Produce[], charms: readonly CharmId[], bonus = 0) =>
-  list.reduce((sum, p) => sum + salePrice(p, charms, bonus), 0);
+export const saleTotal = (list: readonly Produce[], heirlooms: readonly HeirloomId[], bonus = 0) =>
+  list.reduce((sum, p) => sum + salePrice(p, heirlooms, bonus), 0);
 
 // ---------------------------------------------------------------- orders
 
