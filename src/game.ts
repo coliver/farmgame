@@ -1,9 +1,10 @@
 // Run state and all rules that mutate it. No DOM here.
 import {
-  CROPS, FIXTURES, FORECASTS, HEIRLOOMS, HOMESTEAD, LAND, LAND_ORDER, SEASON_NAMES, SHED_ORDER, STARTING_POUCH, TUNING, WEATHER, WEATHER_ODDS,
+  CROPS, FIXTURES, FORECASTS, HEIRLOOMS, HOMESTEAD, LAND, LAND_ORDER, SEASON_NAMES, SHED_ORDER, STARTING_POUCH, TUNING, WEATHER, WEATHER_ODDS, WORKS,
+  WORK_ORDER,
   inSeason, seasonCrops,
   type CropId, type Edition, type FixtureId, type ForecastId, type HeirloomId, type KeepsakeId, type LandId, type Quality, type SeasonIdx,
-  type WeatherId,
+  type WeatherId, type WorkId,
 } from './data';
 import {
   claim, cropEntries, entryTitle, heirloomEntry, newAlmanac, orderEntry, record, stampOf, yearOfSeason, type Almanac, type EntryId,
@@ -88,7 +89,7 @@ export type Cue =
   | 'forecast' | 'rain' | 'select' | 'deselect' | 'open' | 'deny' | 'redraw'
   | 'newDay' | 'cart' | 'fair'
   | 'coin' | 'pack' | 'choose' | 'sell' | 'order' | 'clear'
-  | 'stamp' | 'keepsake';
+  | 'stamp' | 'keepsake' | 'build';
 
 export type Tone = 'info' | 'good' | 'bad' | 'stamp';
 
@@ -128,6 +129,8 @@ export interface Game {
   fixtures: PlacedFixture[];
   /** Land cleared of bramble. */
   land: LandId[];
+  /** Stages bought of each work. */
+  works: Partial<Record<WorkId, number>>;
   fertiliser: number;
   can: number;
 
@@ -258,7 +261,7 @@ export function newRun(seed = Date.now() >>> 0): Game {
     season: 1, week: 1, dayInWeek: 1, dayCount: 1, minutes: 0, extraDaylight: 0,
     weather: 'fair', orders: [], weekEarned: 0, redraws: 0, compostLeft: 0,
     money: TUNING.startMoney, pouch: [], drawPile: [], hand: [], selected: 0,
-    basket: [], shipSel: [], heirlooms: [], forecasts: [], shed: {}, placing: null, fixtures: [], land: [],
+    basket: [], shipSel: [], heirlooms: [], forecasts: [], shed: {}, placing: null, fixtures: [], land: [], works: {},
     fertiliser: 0, can: TUNING.canMax,
     plots: Array.from({ length: W * H }, () => ({ tilled: false, richness: 0 as const, watered: false, crop: null })),
     player: { ...SPAWN, facing: 'down' },
@@ -878,6 +881,23 @@ export function buyHomestead(g: Game, i: number): string | null {
     g.placing ??= id;
     cue(g, 'coin');
   }
+  return null;
+}
+
+export const workStage = (g: Game, id: WorkId) => g.works[id] ?? 0;
+/** The stage a work gets next, or null once it is finished. */
+export const nextStage = (g: Game, id: WorkId) => WORKS[id].stages[workStage(g, id)] ?? null;
+
+/** Buy the next stage of the work in Cart place `i`. It appears on the farm at once. */
+export function buyWork(g: Game, i: number): string | null {
+  const id = WORK_ORDER[i];
+  const stage = id && nextStage(g, id);
+  if (!stage) return null;
+  if (g.money < stage.cost) { cue(g, 'deny'); return 'Not enough money.'; }
+  g.money -= stage.cost;
+  g.works[id] = workStage(g, id) + 1;
+  cue(g, 'build');
+  say(g, `${stage.name}: ${stage.text}.`, 'good');
   return null;
 }
 

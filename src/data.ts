@@ -158,6 +158,27 @@ export const LAND: Record<LandId, LandDef> = {
 };
 export const LAND_ORDER: LandId[] = ['west', 'east'];
 
+// ---------------------------------------------------------------- works
+
+/**
+ * Great improvements to the farm, bought at the Cart a stage at a time. They earn nothing: they are
+ * what coins are for once everything that works for you is owned.
+ */
+export type WorkId = 'pond';
+export interface WorkStage { name: string; text: string; cost: number }
+export interface WorkDef { id: WorkId; name: string; stages: readonly WorkStage[] }
+const stages = (...s: [name: string, text: string][]): WorkStage[] =>
+  s.map(([name, text], i) => ({ name, text, cost: [1000, 2500, 5000][i] }));
+export const WORKS: Record<WorkId, WorkDef> = {
+  pond: { id: 'pond', name: 'Pond', stages: stages(
+    ['Ducks', 'A pair of ducks take to the water, with ducklings in Spring and Summer'],
+    ['Jetty', 'A plank jetty, with a rowing boat tied up beside it'],
+    ['Willow', 'A willow leans over the bank and trails in the water'],
+  ) },
+};
+/** The Cart's shelf order. */
+export const WORK_ORDER: WorkId[] = ['pond'];
+
 // ---------------------------------------------------------------- weather
 
 /** Each week has a weather. None of it hurts: it only changes how the week goes. */

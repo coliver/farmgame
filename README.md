@@ -40,6 +40,8 @@ Every push to `main` runs the tests, builds the game and publishes it to GitHub 
 5. **Visit the Traveling Cart.** Every week runs 5 days; then the Cart calls with two Heirlooms, two packs (Seed Packets or Forecast Packs), and everything for the farm.
 6. **Make the farm your own.** The Cart can clear the bramble meadows at either end of the field for more ground, and sells Sprinklers, stepping stones, fences, flower beds, a bee skep, lanterns, benches and a scarecrow. Place them with `R` on grass or untilled field; `U` lifts one back into your shed whenever you like, for nothing. Stepping stones, like the lane, take 3 minutes a step instead of 5.
 
+**Works** are for the coins left over. The Cart builds improvements a stage at a time, $1,000, then $2,500, then $5,000: ducks, a jetty with a rowing boat and a willow for the pond. They earn nothing.
+
 **Heirlooms** are kept for good: no slots, no selling. Eleven of them, from more daylight and a bigger watering can to a second daily redraw, now and then an extra produce, and a better price for each family of crop.
 
 **Forecasts** are single-use cards, two at a time (`Z` and `X`): Rain, Heatwave and Long Day change the day; Lightning and Twin Moon give the selected seed an edition; Hard Frost removes it from the Pouch for good.
@@ -90,6 +92,7 @@ At the Traveling Cart:
 |---|---|
 | `1`–`4` | Buy that shelf item (or choose from an open pack: `1`–`3`) |
 | `Shift`+`1`–`9` | Buy that item for the farm: a meadow to clear, or something to place |
+| `Q`, pressed twice | Build the next stage of the pond |
 | `Enter` | Leave for the next week |
 
 #### On a phone or tablet
@@ -108,7 +111,7 @@ On any panel, `Tab` moves between its buttons and cards, and `Enter` or `Space` 
 
 18 crops across four seasons · 6 kinds of weather · the harvest fair · 4 kinds of order · 11 Heirlooms · 6 Forecasts · 4 seed editions · 2 meadows to clear · 8 things to place · the 90-entry Almanac and its 6 keepsakes · the Cart · synthesised sound and music · autosave.
 
-Open questions are in [GDD.md](GDD.md) §12.4. Heirloom and homestead prices were set with a simulated player; once everything lasting is bought, during the second year, coins gather again.
+Open questions are in [GDD.md](GDD.md) §12.5. Heirloom and homestead prices were set with a simulated player; once everything lasting is bought, during the second year, coins gather again.
 
 ## Code map
 
@@ -119,6 +122,7 @@ Open questions are in [GDD.md](GDD.md) §12.4. Heirloom and homestead prices wer
 | [src/almanac.ts](src/almanac.ts) | The Almanac's entries, sets and keepsakes. Pure functions |
 | [src/game.ts](src/game.ts) | Run state and rules. No DOM |
 | [src/render.ts](src/render.ts) | Canvas drawing: the farm, crops, placed things and the farmer |
+| [src/works.ts](src/works.ts) | Drawing for the works bought at the Cart |
 | [src/ambient.ts](src/ambient.ts) | The moving layer: wind, water, smoke, seasonal motes, weather and light |
 | [src/farmer.ts](src/farmer.ts) | The farmer's looks and the remembered choice |
 | [src/ui.ts](src/ui.ts) | DOM panels and overlays |
@@ -153,6 +157,7 @@ Tests use Vitest. Browser-facing files run under jsdom with a stubbed canvas, so
 | [tests/homestead.test.ts](tests/homestead.test.ts) | Heirlooms, clearing the meadows, and placing and lifting things on the farm |
 | [tests/almanac.test.ts](tests/almanac.test.ts) | What writes an Almanac entry, keepsakes, and beginning the book of an older farm |
 | [tests/almanac-ui.test.ts](tests/almanac-ui.test.ts) | The book on screen: opening it, its pages, new entries and notices |
+| [tests/works.test.ts](tests/works.test.ts) · [works-art](tests/works-art.test.ts) · [works-ui](tests/works-ui.test.ts) | Buying and saving works, drawing them, and the Cart's Works row |
 | [tests/render.test.ts](tests/render.test.ts) | Canvas renderer |
 | [tests/audio.test.ts](tests/audio.test.ts) | Synth, mute preference and sound cues |
 | [tests/farmer.test.ts](tests/farmer.test.ts) | Farmer looks and the remembered choice |

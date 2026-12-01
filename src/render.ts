@@ -1,5 +1,6 @@
 // Canvas renderer: woodcut / almanac look, everything drawn procedurally.
-import { CROPS, LAND, type CropId, type Family, type FixtureId, type LandId } from './data';
+import { CROPS, LAND, type CropId, type Family, type FixtureId, type LandId, type WorkId } from './data';
+import { drawWorks, paintWork } from './works';
 import { CHIMNEY, WINDOWS, drawAir, pondPath, drawLights, drawWorld, wind, type Ambience, type Season } from './ambient';
 import {
   FIELD, H, MAP, W, dayLength, facingTile, fixtureAt, isDormant, landAt, plotAt,
@@ -1306,6 +1307,8 @@ function iconOf(key: string, paint: (ctx: CanvasRenderingContext2D) => void): st
   return url;
 }
 /** A thing for the farm, as it stands on the ground, in summer. */
+/** One stage of a work, for its card at the Cart. */
+export const workIcon = (id: WorkId, stage: number) => iconOf(`work:${id}:${stage}`, ctx => paintWork(ctx, id, stage, 96));
 export const fixtureIcon = (id: FixtureId) => iconOf(id, ctx => {
   ctx.translate(8, 8); ctx.scale(2, 2);
   drawFixture(ctx, id, 0, 0, { season: 1, t: 0, calm: true });
@@ -1803,6 +1806,7 @@ export function draw(ctx: CanvasRenderingContext2D, g: Game, view: View, t: numb
     sky: g.phase === 'intro' ? undefined : g.weather,
   };
   drawWorld(ctx, amb);
+  drawWorks(ctx, g.works, { season, t, calm: !!view.calm });
 
   const ap = actProgress(view, t);
   const act = ap === null ? null : view.act!;

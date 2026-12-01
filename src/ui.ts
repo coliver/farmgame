@@ -1,6 +1,6 @@
 // DOM panels and overlays. Pure view: reads Game, writes HTML with data-act hooks.
 import {
-  CROPS, EDITION_TEXT, FIXTURES, FORECASTS, HEIRLOOMS, LAND,
+  CROPS, WORKS, WORK_ORDER, EDITION_TEXT, FIXTURES, FORECASTS, HEIRLOOMS, LAND,
   QUALITY_NAME, SEASON_NAMES, TUNING, WEATHER, inSeason, seasonList,
   type CropId, type FixtureId, type ForecastId, type HeirloomId, type LandId, type Quality,
 } from './data';
@@ -10,11 +10,11 @@ import {
 } from './almanac';
 import { isMusicOn, isMuted } from './audio';
 import { PART_ORDER, PARTS, look, type Part } from './farmer';
-import { PORTRAIT_H, PORTRAIT_W, cropIcon, fixtureIcon, landIcon } from './render';
+import { PORTRAIT_H, PORTRAIT_W, cropIcon, fixtureIcon, landIcon, workIcon } from './render';
 import { SORTS, sortMode, sortProduce, type SortMode } from './sort';
 import {
   H, W, basketSize, canSize, clockText, dayLength, facingTile, fillable, fixtureAt, homestead, isDormant, priceOf,
-  seasonIdx, sellBonus, shedKinds, plotAt, previewAction, selectedProduce, type Game, type Seed,
+  seasonIdx, sellBonus, workStage, shedKinds, plotAt, previewAction, selectedProduce, type Game, type Seed,
 } from './game';
 import { SISTERS, orderRule, orderTitle, salePrice, saleTotal, type Order, type Produce } from './orders';
 
@@ -207,6 +207,12 @@ const emptyTile = (cls: string) => `<div class="tile empty ${cls}" aria-hidden="
 let frost: { slot: number; uid: number } | null = null;
 export const frostArmed = () => frost;
 export function armFrost(a: { slot: number; uid: number } | null) { frost = a; }
+
+/** A work bought from the keyboard waits for the same key again: two of them also walk and act. */
+let workWaiting: number | null = null;
+export const workAsked = () => workWaiting;
+export function askWork(i: number | null) { workWaiting = i; }
+export const WORK_KEYS = ['Q', 'W', 'E', 'R'];
 
 // Sell all waits for a yes before it empties the basket.
 let sellAllWaiting = false;
@@ -462,7 +468,7 @@ function helpModal() {
         <p>Each year ends with the <b>harvest fair</b>, a look back at the year and a prize. Then the farm carries on.</p>
         <p><b>Compost</b> spare seeds or produce for fertiliser. Fertilised soil grows Silver, then Gold, produce.</p>
         <p>The <b>Almanac</b> records every crop at every quality, every kind of order you fill and every heirloom. Complete a set and a keepsake for the farm waits in your shed.</p>
-        <p>Each weekend the <b>Traveling Cart</b> calls with Heirlooms to keep, seed and forecast packs, and things for the farm: Sprinklers, stepping stones, fences, flowers. It can clear the meadows at either end of the field, too.</p>
+        <p>Each weekend the <b>Traveling Cart</b> calls with Heirlooms to keep, seed and forecast packs, and things for the farm: Sprinklers, stepping stones, fences, flowers. It can clear the meadows at either end of the field, too, and build <b>Works</b>: improvements to the farm that earn nothing.</p>
         <p><b>Place</b> what you buy on grass or untilled field, and lift it again whenever you like. Nothing is spent.</p>
         <p class="keys-only"><b>Hover</b> any card, heirloom, number or button to read what it does.</p>
       </div>
@@ -723,11 +729,11 @@ function shopScreen(g: Game) {
   return `<div class="modal shop">
     <div class="kicker">The weekend</div>
     <h2>The Traveling Cart</h2>
-    ${p ? `<div class="payout">
+    <div class="tally-row">${p ? `<div class="payout">
       <span class="coin"><b>$${p.earned}</b><small>Earned this week</small></span>
       <span class="coin"><b>${p.filled} of ${p.orders}</b><small>Orders filled</small></span>
     </div>` : ''}
-    <div class="purse">Purse <b>$${g.money}</b></div>
+    <div class="purse">Purse <b>$${g.money}</b></div></div>
     ${p?.bundle?.length ? `<div class="bundle">
       <h4>${SEASON_NAMES[g.season % 4]}'s seeds, a gift for your Pouch</h4>
       <div class="cards">${[...p.bundle].sort((a, b) => cropOrder.indexOf(a.crop) - cropOrder.indexOf(b.crop))
@@ -736,12 +742,33 @@ function shopScreen(g: Game) {
     <div class="cards shelf">${items.length ? items.join('') : '<span class="muted">Every heirloom is yours.</span>'}</div>
     <h4>For the farm</h4>
     <div class="cards homestead">${home.join('')}</div>
+    <h4>Works</h4>
+    <div class="cards works">${worksRow(g)}</div>
     <div class="actions">
       <button class="primary" data-act="leave">${nextSeason ? `On into ${SEASON_NAMES[g.season % 4]}` : 'On to next week'} <kbd>Enter</kbd></button>
     </div>
     ${owned.length ? `<h4>Your heirlooms</h4><div class="tiles heirlooms">${owned.join('')}</div>` : ''}
   </div>`;
 }
+/** The next stage of each work, as a wide card: its picture, name, price and stages built. */
+function worksRow(g: Game) {
+  return WORK_ORDER.map((id, i) => {
+    const work = WORKS[id], built = workStage(g, id), next = work.stages[built];
+    const stage = next ? built : built - 1;
+    const { name, text } = work.stages[stage];
+    const key = next ? WORK_KEYS[i] : undefined;
+    const asked = !!next && workAsked() === i;
+    const about = next ? `${text}. Stage ${built + 1} of ${work.stages.length}. It earns nothing: it is for the farm's own sake.`
+      : `All ${work.stages.length} stages are built.`;
+    const pips = work.stages.map((_, n) => `<i class="${n < built ? 'on' : ''}"></i>`).join('');
+    return card(`work ${next ? '' : 'done'} ${asked ? 'asked' : ''}`, tip(`${work.name}: ${name}`, about, key),
+      `${art(workIcon(id, stage), '❖')}<span class="body"><span class="name">${next ? name : work.name}</span>
+        <span class="stages" aria-label="${built} of ${work.stages.length} built">${pips}</span></span>
+        <span class="price">${!next ? '✓' : asked ? `${key} again · $${next.cost}` : `$${next.cost}`}</span>${keyBadge(key)}<span class="sr-only">${about}</span>`,
+      next ? 'buyWork' : undefined, `data-i="${i}"`);
+  }).join('');
+}
+
 /** A ware's picture: drawn where the canvas allows, else its glyph. */
 const art = (url: string | null, glyph: string) => url
   ? `<span class="glyph art" style="background-image:url(${url})" aria-hidden="true"></span>`
