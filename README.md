@@ -1,10 +1,10 @@
 # Yield
 
-A cozy, walkable farming game where your seeds are a deck of cards. Plant, tend and harvest, sell at the bin, and fill the week's orders. There is no losing. Drawn in a folk-almanac style, entirely on canvas and DOM with no image assets.
+A cozy, walkable farming game where your seeds are a deck of cards. Plant, tend and harvest, sell at the bin, fill the week's orders and, over the seasons, fill your Almanac. There is no losing. Drawn in a folk-almanac style, entirely on canvas and DOM with no image assets.
 
 **[Play it in your browser](https://coliver.github.io/farmgame/)**
 
-![The farm in the second week of summer: strawberries, corn, tomatoes, melons and sunflowers in the field and the cleared west meadow, with Sprinklers, a scarecrow, stepping stones, a fence, flower beds, a bee skep, a bench and a lantern; bramble still covering the east meadow; the week's three orders (one ticked off), the clock, the heirlooms, Forecasts, shed and basket around it, and a hand of seed cards below.](docs/screenshot.webp)
+![The farm in the second week of summer: strawberries, corn, tomatoes, melons and sunflowers in the field and the cleared west meadow, with Sprinklers, a scarecrow, stepping stones, a fence, flower beds, a bee skep, a bench and a lantern; bramble still covering the east meadow; the week's three orders (one ticked off), the clock, the buttons for the Almanac, help, farmer, sound and music, the heirlooms, Forecasts, shed and basket around it, and a hand of seed cards below.](docs/screenshot.webp)
 
 Design, roadmap and the reasons Yield moved from a roguelike to a cozy game: [GDD.md](GDD.md). This repository holds the playable prototype.
 
@@ -52,13 +52,13 @@ Every push to `main` runs the tests, builds the game and publishes it to GitHub 
 
 **Weather** changes each week and never does harm: Showers or Snow water the field for you, a Warm spell grows crops two days a night, Long days add daylight, and a Market week pays $1 more for every produce. The week's glyph sits beside its name in the top bar.
 
-**The Almanac** (`B`) is the long game: a book of every crop at every quality, every kind of order you fill and every heirloom, 90 entries in all. A higher quality fills the lower marks too. Complete a set and a keepsake waits in your shed: a sundial, a birdbath, a corn dolly, a weathervane, a market stall or an heirloom chest.
+**The Almanac** (`B`) is the long game: a book of every crop at every quality, every kind of order you fill and every heirloom, 90 entries in all. A higher quality fills the lower marks too. Open it with `B` or the book button (on a touch screen, from ☰ Satchel). A new entry stamps a notice and dots the button, and hovering or tapping anything in the book says when you found it or how to. Complete a set and a keepsake, for decoration only, waits in your shed: a sundial, a birdbath, a corn dolly, a weathervane, a market stall or an heirloom chest.
 
 **The harvest fair** closes each year after Winter: the year's coins, harvests, orders, kinds of crop and new Almanac entries as rosettes, best in show, and a prize seed with an edition. Then the farm goes on, for as long as you like.
 
 ### Saving
 
-The farm saves automatically after every action, so you can close or reload the page and pick up where you left off. One farm is kept, in the browser's local storage. It belongs to that browser and address: another browser, or the dev server on a different port, starts its own. **New farm** (in Help, or the touch menu) starts over. Farms saved before seasons carry on, with crops already in the ground sleeping if they're out of season. Farms saved with Charms keep them as Heirlooms (Seed Maker becomes the Horn of Plenty), and unplaced fixtures wait in the shed. A farm saved before the Almanac gets one begun from its heirlooms, Basket, this year's crops and this week's filled orders. Saves from the earlier quota version can't be read and start a new farm.
+The farm saves automatically after every action, so you can close or reload the page and pick up where you left off. One farm is kept, in the browser's local storage. It belongs to that browser and address: another browser, or the dev server on a different port, starts its own. **New farm** (in Help, or the touch menu) starts over, with a blank Almanac. Farms saved before seasons carry on, with crops already in the ground sleeping if they're out of season. Farms saved with Charms keep them as Heirlooms (Seed Maker becomes the Horn of Plenty), and unplaced fixtures wait in the shed. A farm saved before the Almanac gets one begun from its heirlooms, Basket, this year's crops and this week's filled orders. Saves from the earlier quota version can't be read and start a new farm.
 
 ### Controls
 
@@ -135,9 +135,9 @@ Runs are driven by a seeded random generator (`newRun(seed)`), so tests are repr
 
 ## The simulated player
 
-[sim/](sim/) holds a bot that farms through the real rules, used to set prices. It walks, waters, fills orders and shops, so its figures follow any change to the game. It is greedy and simple: it buys as soon as it can and never decorates, so compare one setting with another more than you trust any figure as what a person will do. The same farms are played on every run. To try a price or a rule, change it in [src/data.ts](src/data.ts) and run it again.
+[sim/](sim/) holds a bot that farms through the real rules, used to set prices and to measure how fast the Almanac fills. It walks, waters, fills orders and shops, so its figures follow any change to the game. It is greedy and simple: it buys as soon as it can and never decorates, so compare one setting with another more than you trust any figure as what a person will do. The same farms are played on every run. To try a price or a rule, change it in [src/data.ts](src/data.ts) and run it again.
 
-`npm run sim -- --help` lists the options, such as `--farms`, `--weeks`, `--order sprinklers` (buy Sprinklers before land), `--idle` (buy nothing) and `--water-cap` (stop planting when too much needs watering). The work is shared across the processor's cores. `npx tsc -p sim --noEmit` typechecks it.
+`npm run sim -- --help` lists the options, such as `--farms`, `--weeks`, `--order sprinklers` (buy Sprinklers before land), `--idle` (buy nothing) and `--water-cap` (stop planting when too much needs watering). `--weeks 72` plays six years, long enough for most farms to fill the book. The work is shared across the processor's cores. `npx tsc -p sim --noEmit` typechecks it.
 
 ## Tests
 
