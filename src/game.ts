@@ -489,7 +489,7 @@ function harvest(g: Game, plot: Plot) {
   let msg = `Harvested ${count > 1 ? count + '× ' : ''}${def.name}.`;
   if (lucky) msg += ' Lucky Clover: a quality higher!';
   if (plenty) msg += ' Horn of Plenty: one more!';
-  if (crop.seed.edition === 'gold') { g.money += 2; msg += ' +$2'; cue(g, 'coin'); }
+  if (crop.seed.edition === 'gold') { bank(g, 2); msg += ' +$2'; cue(g, 'coin'); }
   say(g, msg, 'good');
   const regrow = crop.seed.edition === 'perennial' ? 2 : def.regrow;
   if (regrow) { crop.age = 0; crop.target = regrow; crop.ripe = false; }
@@ -627,11 +627,17 @@ function takeSelected(g: Game): Produce[] {
   return sel;
 }
 
-function earn(g: Game, coins: number) {
+/** Coins into the purse, counted in the farm's and the year's earnings. */
+function bank(g: Game, coins: number) {
   g.money += coins;
-  g.weekEarned += coins;
   g.stats.earned += coins;
   g.year.earned += coins;
+}
+
+/** Coins from a sale or an order, which the week's tally counts too. */
+function earn(g: Game, coins: number) {
+  bank(g, coins);
+  g.weekEarned += coins;
 }
 
 /** Sell the picked produce. Returns the coins it fetched, 0 if nothing was picked. */

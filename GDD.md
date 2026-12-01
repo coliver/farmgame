@@ -15,7 +15,7 @@ Each section is marked **Built** (the game plays this way now) or **Planned** (d
 3. **The farm grows with you.** Soil you enrich stays rich. Heirlooms are kept for good. Cleared land stays cleared, and what you place stays where you put it until you move it. Crops caught out of season sleep rather than die. The farm you return to keeps getting better.
 4. **Daylight sets the rhythm, not the stakes.** Every step and action spends time, so a well laid-out farm gets more done in a day. Running out of daylight only ends the day.
 5. **Goals invite; they never punish.** Weekly orders and (later) the Almanac give you something to aim for. Missing them costs nothing.
-6. **No relationships.** There is no dating, gifting or friendship system. Characters are functional, like the Cart Keeper.
+6. **No relationships.** There is no dating, gifting or friendship system. Any characters are functional only; the farmer is the only one in the game, and the Traveling Cart just trades.
 
 ## 2. Why the design changed
 
@@ -94,7 +94,7 @@ By season: **Spring** Radish, Parsnip, Carrot, Potato, Kale, Cabbage, Strawberry
 
 **Starting Pouch (19 seeds, all Spring):** 3 Radish, 4 Parsnip, 3 Kale, 3 Carrot, 2 Potato, 2 Strawberry, 2 Cabbage.
 
-Seed cards show four season marks (❀ ☀ ❦ ❅), lit for the seasons the crop grows in. In the Pouch, seeds out of season are listed after the rest, faded.
+Full-size seed cards (in the Pouch, packs, the compost heap and the fair's prize) show four season marks (❀ ☀ ❦ ❅), lit for the seasons the crop grows in. The smaller cards in the hand and the Cart's seed bundle leave them out; their hover cards name the seasons. In the Pouch, seeds out of season are listed after the rest, faded.
 
 ### 4.1 Dormancy
 - An unripe crop out of its season **sleeps**: it does not grow and needs no water. It wakes when one of its seasons returns, at the age it reached. A moon and a bed of straw mark it on the field.
@@ -104,7 +104,7 @@ Seed cards show four season marks (❀ ☀ ❦ ❅), lit for the seasons the cro
 ### 4.2 Season bundles
 At the last Cart of each season, a **bundle** of the coming season's seeds joins the Pouch: one of each of its crops the Pouch lacks, then more of its crops at random until the Pouch holds **15 seeds** for that season, and never fewer than **4 seeds** in all. The Cart shows the bundle above its shelf.
 
-### Quality
+### 4.3 Quality
 Produce quality comes from the soil it grew in:
 
 | Soil richness | Quality | Sale price |
@@ -135,8 +135,8 @@ Each week posts **three orders**. When your picked produce is exactly what an or
 
 - Crop and family orders ask for **Silver or better** 1 time in 4.
 - **Reward** = 4 × what the order's produce would sell for at the quality asked (averaged across the family, or across all crops, for family and variety orders), rounded up.
-- **Seed gift**, 1 order in 3: a seed of the ordered crop, of a crop from the family, of one of the Three Sisters, or, for variety orders, of a crop your Pouch doesn't have yet.
-- Orders are drawn from your Pouch's seeds **in season**, so each can be grown in principle. Growing it in time depends on the draw. Gift seeds are always of the season's crops, and a variety order's gift is a crop of the season your Pouch lacks.
+- **Seed gift**, 1 order in 3: a seed of the ordered crop, of a crop from the family, of one of the Three Sisters, or, for variety orders, of a crop of the season your Pouch lacks (any of the season's crops if it lacks none).
+- Orders are drawn from your Pouch's seeds **in season**, so each can be grown in principle. Growing it in time depends on the draw. Gift seeds are always of the season's crops.
 - Family and variety rewards are averaged over the season's crops. Heirlooms and a Market week don't change what an order pays.
 - **Unfilled orders lapse** at the end of the week, with no penalty. A new board comes with the new week.
 
@@ -161,7 +161,7 @@ The numbers are relative odds within each season. On the farm, Showers fall as a
 
 ### 6.2 The harvest fair
 After the last week of Winter, before the Cart, the **harvest fair** celebrates the year:
-- Four rosettes: coins earned, produce harvested, orders filled, and kinds of crop grown (out of 18).
+- Four rosettes: coins earned (Gold-edition harvests included), produce harvested, orders filled, and kinds of crop grown (out of 18).
 - **Best in show:** the finest produce harvested that year, judged by its sale price.
 - **A prize:** choose one of three Spring seeds, each with an edition. A prize not chosen at the fair waits at the Cart.
 
