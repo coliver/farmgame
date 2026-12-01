@@ -4,8 +4,8 @@ import type { Dir } from './game';
 
 /** Below DEAD the stick does nothing. Between DEAD and WALK it only turns the farmer to face a
  *  tile; from WALK on it walks, as a held arrow key does. Both are fractions of a full push. */
-export const DEAD = 0.2;
-export const WALK = 0.6;
+export const DEAD = 0.35;
+export const WALK = 0.8;
 
 export interface Steer { dir: Dir; walk: boolean }
 
