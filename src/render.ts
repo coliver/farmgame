@@ -1,9 +1,9 @@
 // Canvas renderer: woodcut / almanac look, everything drawn procedurally.
 import { CROPS, LAND, type CropId, type Family, type FixtureId, type LandId, type WorkId } from './data';
-import { drawWorkLights, drawWorkStill, drawWorks, gateAt, paintWork } from './works';
+import { drawFestival, drawPennants, drawWorkLights, drawWorkStill, drawWorks, gateAt, paintWork } from './works';
 import { CHIMNEY, WINDOWS, drawAir, pondPath, drawLights, drawWorld, wind, type Ambience, type Season } from './ambient';
 import {
-  FIELD, H, MAP, W, dayLength, facingTile, fixtureAt, isDormant, landAt, plotAt,
+  FIELD, H, MAP, W, dayLength, facingTile, feastShowing, fixtureAt, isDormant, landAt, plotAt,
   type Cue, type Dir, type Game, type Growing, type Tile,
 } from './game';
 import { DEFAULT_LOOK, colorOf, type Look } from './farmer';
@@ -1808,6 +1808,9 @@ export function draw(ctx: CanvasRenderingContext2D, g: Game, view: View, t: numb
   };
   drawWorld(ctx, amb);
   drawWorks(ctx, g.works, { season, t, calm: !!view.calm });
+  drawPennants(ctx, g.feasts, t, !!view.calm);
+  const decked = feastShowing(g);
+  if (decked) drawFestival(ctx, decked, { season, t, calm: !!view.calm });
 
   const ap = actProgress(view, t);
   const act = ap === null ? null : view.act!;
@@ -1881,7 +1884,7 @@ export function draw(ctx: CanvasRenderingContext2D, g: Game, view: View, t: numb
   }
 
   drawLanternGlow(ctx, g, f, t, !!view.calm);
-  drawWorkLights(ctx, g.works, f, t, !!view.calm);
+  drawWorkLights(ctx, g.works, f, t, !!view.calm, decked);
   drawLights(ctx, amb);
 
   // vignette

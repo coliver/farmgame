@@ -2,9 +2,9 @@ import './fonts.css';
 import './style.css';
 import { ambience, play, toggleMusic, toggleMuted } from './audio';
 import {
-  buy, buyHomestead, buyWork, choosePack, choosePlacing, compostProduce, compostSeed, cyclePlacing, fertilise, fillOrder, fillable, interact,
+  buy, buyHomestead, buyWork, choosePack, choosePlacing, compostProduce, compostSeed, cyclePlacing, fertilise, fillOrder, fillable, hostFeast, interact,
   leaveFair, leaveShop, move, newRun, nextStage, onPath, placeFixture, redrawHand, say, selectSeed, sellAll, sellSelected, skipPack,
-  dayLength, facingTile, plotAt, seeAlmanac, sleep, toggleShip, untill, useForecast, walkable, type Dir, type Game,
+  dayLength, facingTile, feastHosted, plotAt, seeAlmanac, sleep, toggleShip, untill, useForecast, walkable, type Dir, type Game,
 } from './game';
 import { PAGE_IDS, type PageId } from './almanac';
 import { CH, CW, actFor, draw, drawPortrait, type View } from './render';
@@ -13,7 +13,7 @@ import { loadGame, saveGame } from './save';
 import { setSortMode, type SortMode } from './sort';
 import { CROPS, WORK_ORDER, type FixtureId } from './data';
 import {
-  WORK_KEYS, armFrost, askSellAll, askWork, workAsked, frostArmed, initTips, openBook, pickEntry, renderAll, renderToasts, sellAllAsked, turnPage, turnTo,
+  FEAST_KEYS, WORK_KEYS, armFrost, askSellAll, askWork, workAsked, frostArmed, initTips, openBook, pickEntry, renderAll, renderToasts, sellAllAsked, turnPage, turnTo,
 } from './ui';
 import type { Steer } from './touch';
 
@@ -38,7 +38,7 @@ function refresh() {
   for (const c of g.cues.splice(0)) {
     if (c === 'rain') view.rainAt = performance.now();
     if (c === 'newDay') view.dawnAt = performance.now();
-    if (c === 'order' || c === 'fair' || c === 'keepsake') celebrate();
+    if (c === 'order' || c === 'fair' || c === 'keepsake' || c === 'feast') celebrate();
     play(c, c === 'step' ? footing() : 1);
   }
   renderAll(g);
@@ -188,6 +188,19 @@ function bookKey(e: KeyboardEvent) {
   refresh();
 }
 
+/** A feast from the keyboard, on the same key twice. True if the key was one of theirs. */
+function fairFeastKey(e: KeyboardEvent) {
+  if (e.repeat || /^(Shift|Control|Alt|Meta)/.test(e.code)) return false;
+  const asked = workAsked();
+  askWork(null);
+  const i = FEAST_KEYS.findIndex(k => e.code === `Key${k}`);
+  if (i < 0 || e.ctrlKey || e.metaKey || e.altKey || feastHosted(g)) { if (asked !== null) refresh(); return false; }
+  if (asked === i) { const err = hostFeast(g, i); if (err) flash(err); }
+  else { askWork(i); play('select'); }
+  refresh();
+  return true;
+}
+
 /** Is there a stage left to buy in Cart place `i`? */
 const nextWork = (i: number) => !!WORK_ORDER[i] && !!nextStage(g, WORK_ORDER[i]);
 
@@ -248,7 +261,7 @@ window.addEventListener('keydown', e => {
   }
   if (confirmKey) {
     if (g.phase === 'intro') { begin(); refresh(); }
-    else if (g.phase === 'fair') { leaveFair(g); refresh(); }
+    else if (g.phase === 'fair') { askWork(null); leaveFair(g); refresh(); }
     else if (g.phase === 'shop' && !g.pack) { askWork(null); after(() => leaveShop(g)); }
     else if (g.modal === 'sleep') after(() => sleep(g));
     else if (g.modal === 'ship') { binConfirm(e.repeat); refresh(); }
@@ -256,6 +269,7 @@ window.addEventListener('keydown', e => {
   }
   if (g.phase === 'shop') { cartKey(e); return; }
   if (g.phase === 'fair') {
+    if (fairFeastKey(e)) return;
     const digit = /^Digit([1-9])$/.exec(e.code);
     if (digit && !e.repeat && g.pack) { choosePack(g, Number(digit[1]) - 1); refresh(); }
     return;
@@ -389,6 +403,7 @@ document.addEventListener('click', e => {
     case 'randomLook': replaceLook(randomLook()); play('redraw'); break;
     case 'buy': { const err = buy(g, i); if (err) flash(err); break; }
     case 'buyHome': { const err = buyHomestead(g, i); if (err) flash(err); break; }
+    case 'feast': { const err = hostFeast(g, i); if (err) flash(err); break; }
     case 'buyWork': { const err = buyWork(g, i); if (err) flash(err); break; }
     case 'placing': choosePlacing(g, el.dataset.id as FixtureId); break;
     case 'choose': { const err = choosePack(g, i); if (err) flash(err); break; }

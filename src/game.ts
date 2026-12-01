@@ -1,9 +1,9 @@
 // Run state and all rules that mutate it. No DOM here.
 import {
-  CROPS, FIXTURES, FORECASTS, HEIRLOOMS, HOMESTEAD, LAND, LAND_ORDER, SEASON_NAMES, SHED_ORDER, STARTING_POUCH, TUNING, WEATHER, WEATHER_ODDS, WORKS,
+  CROPS, FEASTS, FEAST_ORDER, FIXTURES, FORECASTS, HEIRLOOMS, HOMESTEAD, LAND, LAND_ORDER, SEASON_NAMES, SHED_ORDER, STARTING_POUCH, TUNING, WEATHER, WEATHER_ODDS, WORKS,
   WORK_ORDER,
   inSeason, seasonCrops,
-  type CropId, type Edition, type FixtureId, type ForecastId, type HeirloomId, type KeepsakeId, type LandId, type Quality, type SeasonIdx,
+  type CropId, type Edition, type FeastId, type FixtureId, type ForecastId, type HeirloomId, type KeepsakeId, type LandId, type Quality, type SeasonIdx,
   type WeatherId, type WorkId,
 } from './data';
 import {
@@ -89,7 +89,7 @@ export type Cue =
   | 'forecast' | 'rain' | 'select' | 'deselect' | 'open' | 'deny' | 'redraw'
   | 'newDay' | 'cart' | 'fair'
   | 'coin' | 'pack' | 'choose' | 'sell' | 'order' | 'clear'
-  | 'stamp' | 'keepsake' | 'build';
+  | 'stamp' | 'keepsake' | 'build' | 'feast';
 
 export type Tone = 'info' | 'good' | 'bad' | 'stamp';
 
@@ -129,6 +129,8 @@ export interface Game {
   fixtures: PlacedFixture[];
   /** Land cleared of bramble. */
   land: LandId[];
+  /** Feasts hosted, oldest first, each with the year whose fair it closed. */
+  feasts: { year: number; size: FeastId }[];
   /** Stages bought of each work. */
   works: Partial<Record<WorkId, number>>;
   fertiliser: number;
@@ -261,7 +263,7 @@ export function newRun(seed = Date.now() >>> 0): Game {
     season: 1, week: 1, dayInWeek: 1, dayCount: 1, minutes: 0, extraDaylight: 0,
     weather: 'fair', orders: [], weekEarned: 0, redraws: 0, compostLeft: 0,
     money: TUNING.startMoney, pouch: [], drawPile: [], hand: [], selected: 0,
-    basket: [], shipSel: [], heirlooms: [], forecasts: [], shed: {}, placing: null, fixtures: [], land: [], works: {},
+    basket: [], shipSel: [], heirlooms: [], forecasts: [], shed: {}, placing: null, fixtures: [], land: [], works: {}, feasts: [],
     fertiliser: 0, can: TUNING.canMax,
     plots: Array.from({ length: W * H }, () => ({ tilled: false, richness: 0 as const, watered: false, crop: null })),
     player: { ...SPAWN, facing: 'down' },
@@ -881,6 +883,25 @@ export function buyHomestead(g: Game, i: number): string | null {
     g.placing ??= id;
     cue(g, 'coin');
   }
+  return null;
+}
+
+/** The feast hosted at this fair, if there is a fair and one was. */
+export const feastHosted = (g: Game) => (g.fair ? g.feasts.find(f => f.year === g.fair!.year)?.size ?? null : null);
+/** The feast the farm is still decked for: last year's, through the first week of Spring. */
+export const feastShowing = (g: Game) =>
+  (seasonIdx(g) === 0 && g.week === 1 ? g.feasts.find(f => f.year === yearOf(g) - 1)?.size ?? null : null);
+
+/** Host feast `i` at the fair: one a year. */
+export function hostFeast(g: Game, i: number): string | null {
+  const id = FEAST_ORDER[i];
+  if (!id || !g.fair || feastHosted(g)) return null;
+  const feast = FEASTS[id];
+  if (g.money < feast.cost) { cue(g, 'deny'); return 'Not enough money.'; }
+  g.money -= feast.cost;
+  g.feasts.push({ year: g.fair.year, size: id });
+  cue(g, 'feast');
+  say(g, `The ${feast.name.toLowerCase()} is laid. The farm stays decked for the first week of Spring.`, 'good');
   return null;
 }
 

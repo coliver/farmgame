@@ -1,6 +1,6 @@
 // DOM panels and overlays. Pure view: reads Game, writes HTML with data-act hooks.
 import {
-  CROPS, WORKS, WORK_ORDER, EDITION_TEXT, FIXTURES, FORECASTS, HEIRLOOMS, LAND,
+  CROPS, FEASTS, FEAST_ORDER, WORKS, WORK_ORDER, EDITION_TEXT, FIXTURES, FORECASTS, HEIRLOOMS, LAND,
   QUALITY_NAME, SEASON_NAMES, TUNING, WEATHER, inSeason, seasonList,
   type CropId, type FixtureId, type ForecastId, type HeirloomId, type LandId, type Quality,
 } from './data';
@@ -14,7 +14,7 @@ import { PORTRAIT_H, PORTRAIT_W, cropIcon, fixtureIcon, landIcon, workIcon } fro
 import { SORTS, sortMode, sortProduce, type SortMode } from './sort';
 import {
   H, W, basketSize, canSize, clockText, dayLength, facingTile, fillable, fixtureAt, homestead, isDormant, priceOf,
-  seasonIdx, sellBonus, workStage, shedKinds, plotAt, previewAction, selectedProduce, type Game, type Seed,
+  feastHosted, seasonIdx, sellBonus, workStage, shedKinds, plotAt, previewAction, selectedProduce, type Game, type Seed,
 } from './game';
 import { SISTERS, orderRule, orderTitle, salePrice, saleTotal, type Order, type Produce } from './orders';
 
@@ -465,7 +465,7 @@ function helpModal() {
         <p><b>Every step and action spends daylight.</b> When the sun sets you head home to sleep.</p>
         <p><b>Seasons</b> turn every ${TUNING.weeksPerSeason} weeks, each with its own crops. You draw only seeds in season; the rest wait in your Pouch. A crop caught out of season sleeps in the ground until its season returns, and each new season brings a bundle of its seeds.</p>
         <p><b>Weather</b> changes with the week: showers that water for you, warm spells, long days, market weeks. None of it does harm.</p>
-        <p>Each year ends with the <b>harvest fair</b>, a look back at the year and a prize. Then the farm carries on.</p>
+        <p>Each year ends with the <b>harvest fair</b>, a look back at the year and a prize. Then the farm carries on. At the fair you may also host a feast, which decks the farm and earns nothing.</p>
         <p><b>Compost</b> spare seeds or produce for fertiliser. Fertilised soil grows Silver, then Gold, produce.</p>
         <p>The <b>Almanac</b> records every crop at every quality, every kind of order you fill and every heirloom. Complete a set and a keepsake for the farm waits in your shed.</p>
         <p>Each weekend the <b>Traveling Cart</b> calls with Heirlooms to keep, seed and forecast packs, and things for the farm: Sprinklers, stepping stones, fences, flowers. It can clear the meadows at either end of the field, too, and build <b>Works</b>: improvements to the farm that earn nothing.</p>
@@ -778,6 +778,21 @@ const PACKS: Record<'seed' | 'forecast', [string, string, string]> = {
   forecast: ['☂', 'Forecast Pack', 'Choose 1 of 2 forecasts'],
 };
 
+export const FEAST_KEYS = ['Q', 'W', 'E'];
+/** The year's one feast: three sizes to choose from, or the one that was hosted. */
+function feastRow(g: Game) {
+  const hosted = feastHosted(g);
+  if (hosted) return `<p class="muted" role="status">The ${FEASTS[hosted].name.toLowerCase()} is laid. The farm stays decked for the first week of Spring.</p>`;
+  const cards = FEAST_ORDER.map((id, i) => {
+    const f = FEASTS[id], key = FEAST_KEYS[i], asked = workAsked() === i;
+    const about = `${f.text}, for the first week of Spring, and a pennant on the farmhouse for good. It earns nothing.`;
+    return card(`feast-card ${asked ? 'asked' : ''}`, `style="--c:${f.color}" ${tip(f.name, about, key)}`,
+      `<i class="flag" aria-hidden="true"></i><span class="name">${f.name}</span><span class="price">${asked ? `${key} again · $${f.cost}` : `$${f.cost}`}</span>${keyBadge(key)}<span class="sr-only">${about}</span>`,
+      'feast', `data-i="${i}"`);
+  }).join('');
+  return `<h4>Host a feast, if you like <small>Purse $${g.money}</small></h4><div class="cards feasts">${cards}</div>`;
+}
+
 /** The harvest fair: the year in a few big numbers, its best produce, and a prize seed to choose. */
 function fairScreen(g: Game) {
   const f = g.fair!;
@@ -800,6 +815,7 @@ function fairScreen(g: Game) {
     ${prize ? `<h4>Your prize: choose a seed for the Spring</h4>
       <div class="cards prize">${prize.map((s, i) => seedCard(s, i, { act: 'choose', key: i + 1 })).join('')}</div>`
       : '<p class="muted">Your prize seed is in your Pouch, waiting for the Spring.</p>'}
+    ${feastRow(g)}
     <div class="actions"><button class="primary" data-act="leaveFair">On to the Cart <kbd>Enter</kbd></button></div>
   </div>`;
 }
