@@ -169,7 +169,7 @@ After the last week of Winter, before the Cart, the **harvest fair** celebrates 
 
 Then the year's tally starts again and the farm carries on into Spring. Nothing is reset.
 
-### 6.3 The harvest feast · Planned
+### 6.3 The harvest feast · Built
 At each fair you may host one feast. It earns nothing, and skipping it costs nothing.
 
 | Feast | Cost | On the farm for the first week of Spring |
@@ -178,7 +178,7 @@ At each fair you may host one feast. It earns nothing, and skipping it costs not
 | Feast | $4,000 | Lanterns and bunting |
 | Grand feast | $10,000 | The same, with fireworks at dusk |
 
-Every feast leaves a pennant on the farmhouse, coloured by its size.
+Every feast leaves a pennant under the farmhouse eave, coloured by its size; the newest twelve show. On the fair screen, `Q` `W` `E` host one on a second press, and a click or tap hosts at once. Hosting sets off a shower of leaves.
 
 ## 7. Seed editions and Forecasts · Built
 
@@ -339,7 +339,7 @@ The cozy rebuild was planned in five steps, each leaving the game playable. All 
 | 3 | Heirlooms and farm growth: heirlooms, the meadows, things to place | **Built** |
 | 4 | The Almanac collection book | **Built** |
 | 5 | Documentation | This document; kept current from here on |
-| 6 | Works and the harvest feast | In progress: the works are built (§12.4) |
+| 6 | Works and the harvest feast | **Built** |
 
 ### 12.1 Seasons and weather (Step 2)
 Built: see §4 and §6. Trees and mushrooms for Fall and Winter were left out; orchard trees may come with farm growth.
@@ -351,7 +351,7 @@ Built: see §8 and §9. Left out for now: the Cart moving onto the map as a week
 Built as proposed: see §10. Left out: pages for weather, seed editions and decorations; rewards that earn; and one book spanning every farm. One addition: a farm that gets its book late is also given stamps for the orders filled that week.
 
 ### 12.4 Works and the harvest feast (Step 6)
-The works are built (§8.3); the feast is planned (§6.3). It answers what coins buy once everything lasting is owned. An orchard was set aside, because fruit would earn and make coins gather faster. The Almanac stays at 90 entries.
+Built: see §8.3 and §6.3. It answers what coins buy once everything lasting is owned. An orchard was set aside, because fruit would earn and make coins gather faster. The Almanac stays at 90 entries.
 
 ### 12.5 Open questions
 - How often should orders ask for Silver or Gold once soil improves across the farm?
@@ -387,6 +387,8 @@ The works are built (§8.3); the feast is planned (§6.3). It answers what coins
 | Esc | Close a panel, call off Sell all, or skip a pack |
 | Enter | Confirm the panel's main action (at the bin: say yes to a waiting Sell all, else fill a matching order, else sell; at the fair: on to the Cart) |
 | 1–3 (fair) | Choose the prize seed |
+| Q W E, twice (fair) | Host a feast |
+| Q W E R, twice (Cart) | Build the next stage of a work |
 | 1–4 (Cart) | Buy a shelf item; 1–3 chooses from an open pack |
 | Shift+1–9 (Cart) | Buy for the farm: a meadow, or something to place |
 

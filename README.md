@@ -42,6 +42,8 @@ Every push to `main` runs the tests, builds the game and publishes it to GitHub 
 
 **Works** are for the coins left over. The Cart builds improvements a stage at a time, $1,000, then $2,500, then $5,000: ducks, a jetty and a willow for the pond; roses, thatch and a dovecote for the farmhouse; cobbles, gates and lamps for the lane; blossom, an owl with nesting birds and an old oak with a swing around the edge. They earn nothing.
 
+**The harvest feast** can be hosted once at each fair: a Supper ($1,000), a Feast ($4,000) or a Grand feast ($10,000). Lanterns, then bunting, then fireworks at dusk deck the farm for the first week of Spring, and a pennant stays on the farmhouse.
+
 **Heirlooms** are kept for good: no slots, no selling. Eleven of them, from more daylight and a bigger watering can to a second daily redraw, now and then an extra produce, and a better price for each family of crop.
 
 **Forecasts** are single-use cards, two at a time (`Z` and `X`): Rain, Heatwave and Long Day change the day; Lightning and Twin Moon give the selected seed an edition; Hard Frost removes it from the Pouch for good.
@@ -84,7 +86,7 @@ The farm saves automatically after every action, so you can close or reload the 
 | `Enter` (main or numpad) | Confirm: begin, sleep, leave the fair or the Cart; at the bin, fill the order the picked produce matches, or sell it, or say yes to Sell all |
 | `Esc` | Close a panel, call off Sell all, or skip a pack |
 
-At the harvest fair, `1`–`3` chooses the prize seed.
+At the harvest fair, `1`–`3` chooses the prize seed, and `Q` `W` `E`, pressed twice, hosts a feast.
 
 At the Traveling Cart:
 
@@ -157,7 +159,7 @@ Tests use Vitest. Browser-facing files run under jsdom with a stubbed canvas, so
 | [tests/homestead.test.ts](tests/homestead.test.ts) | Heirlooms, clearing the meadows, and placing and lifting things on the farm |
 | [tests/almanac.test.ts](tests/almanac.test.ts) | What writes an Almanac entry, keepsakes, and beginning the book of an older farm |
 | [tests/almanac-ui.test.ts](tests/almanac-ui.test.ts) | The book on screen: opening it, its pages, new entries and notices |
-| [tests/works.test.ts](tests/works.test.ts) · [works-art](tests/works-art.test.ts) · [works-ui](tests/works-ui.test.ts) | Buying and saving works, drawing them, and the Cart's Works row |
+| [tests/works.test.ts](tests/works.test.ts) · [works-art](tests/works-art.test.ts) · [works-ui](tests/works-ui.test.ts) | Buying and saving works, drawing them, and the Cart's Works row; the harvest feast |
 | [tests/render.test.ts](tests/render.test.ts) | Canvas renderer |
 | [tests/audio.test.ts](tests/audio.test.ts) | Synth, mute preference and sound cues |
 | [tests/farmer.test.ts](tests/farmer.test.ts) | Farmer looks and the remembered choice |
