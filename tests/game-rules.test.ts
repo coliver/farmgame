@@ -266,6 +266,10 @@ describe('harvest', () => {
     const money = g.money;
     faceField(g); interact(g);
     expect(g.money).toBe(money + 2);
+    // counted in the year's earnings for the fair; the week's tally is sales and orders only
+    expect(g.year.earned).toBe(2);
+    expect(g.stats.earned).toBe(2);
+    expect(g.weekEarned).toBe(0);
     expect(gold.crop).toBeNull();
     faceField(g, fx + 1); interact(g);
     expect(per.crop).not.toBeNull();
