@@ -89,6 +89,14 @@ describe('the feast at the fair', () => {
   });
   const cards = () => [...document.querySelectorAll<HTMLElement>('.feast-card')];
 
+  it('sets a very large year\'s earnings smaller, to fit its rosette', () => {
+    const long = () => document.querySelectorAll('.ribbon.long').length;
+    expect(long()).toBe(0);
+    game().fair!.earned = 13_346;
+    stray('nothing');
+    expect(long()).toBe(1);
+  });
+
   it('is hosted with a click, and then says so', () => {
     expect(cards()).toHaveLength(3);
     cards()[2].click();
