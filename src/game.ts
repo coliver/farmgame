@@ -297,11 +297,11 @@ function morning(g: Game) {
 }
 
 /**
- * Fill the hand. An empty pile is reshuffled from the Pouch's seeds for this season (less the seeds
- * in hand), so seeds never run out.
+ * Draw until the hand holds `size` seeds, a full hand unless told otherwise. An empty pile is
+ * reshuffled from the Pouch's seeds for this season (less the seeds in hand), so seeds never run out.
  */
-function drawToHand(g: Game) {
-  while (g.hand.length < handSize(g)) {
+function drawToHand(g: Game, size = handSize(g)) {
+  while (g.hand.length < size) {
     if (!g.drawPile.length) {
       const inHand = new Set(g.hand.map(s => s.uid));
       g.drawPile = shuffle(g, seasonSeeds(g).filter(s => !inHand.has(s.uid)));
@@ -311,17 +311,21 @@ function drawToHand(g: Game) {
   }
 }
 
-/** Once a day, for free: the hand goes back into the pile and a fresh one is drawn. */
+/**
+ * Once a day, for free: the hand goes back into the pile and as many seeds are drawn afresh. It
+ * swaps seeds; it never tops the hand back up.
+ */
 export function redrawHand(g: Game) {
   if (g.redraws <= 0) { deny(g, 'You have redrawn today already. A fresh redraw comes with the morning.', 'info'); return; }
   if (!g.hand.length) { deny(g, 'Your hand is empty.', 'info'); return; }
+  const held = g.hand.length;
   g.drawPile = shuffle(g, [...g.drawPile, ...g.hand]);
   g.hand = [];
   g.redraws--;
-  drawToHand(g);
+  drawToHand(g, held);
   g.selected = g.hand.length ? 0 : -1;
   cue(g, 'redraw');
-  say(g, 'You tip the seeds back into the pile and draw a fresh hand.');
+  say(g, 'You tip the seeds back into the pile and draw as many fresh ones.');
 }
 
 // ---------------------------------------------------------------- time
@@ -475,6 +479,8 @@ function harvest(g: Game, plot: Plot) {
   if (crop.seed.edition === 'twin') count++;
   if (def.id === 'potato' && rand(g) < 0.25) count++;
   count = Math.min(count, room);
+  const plenty = has(g, 'hornOfPlenty') && rand(g) < TUNING.plentyChance && count < room;
+  if (plenty) count++;
   let quality: Quality = crop.seed.edition === 'iridium' ? 3 : plot.richness;
   const lucky = quality < 3 && has(g, 'luckyClover') && rand(g) < 0.25;
   if (lucky) quality = (quality + 1) as Quality;
@@ -482,11 +488,8 @@ function harvest(g: Game, plot: Plot) {
   noteHarvest(g, def.id, quality, count);
   let msg = `Harvested ${count > 1 ? count + '× ' : ''}${def.name}.`;
   if (lucky) msg += ' Lucky Clover: a quality higher!';
+  if (plenty) msg += ' Horn of Plenty: one more!';
   if (crop.seed.edition === 'gold') { g.money += 2; msg += ' +$2'; cue(g, 'coin'); }
-  if (has(g, 'seedMaker') && rand(g) < 1 / 3) {
-    g.pouch.push(newSeed(g, def.id, 'none'));
-    msg += ' Seed Maker saved a seed.';
-  }
   say(g, msg, 'good');
   const regrow = crop.seed.edition === 'perennial' ? 2 : def.regrow;
   if (regrow) { crop.age = 0; crop.target = regrow; crop.ripe = false; }
@@ -664,7 +667,7 @@ export function compostSeed(g: Game, i: number) {
   g.hand.splice(i, 1);
   g.compostLeft--; g.fertiliser++;
   cue(g, 'compost');
-  drawToHand(g);
+  drawToHand(g, g.hand.length + 1);
   g.selected = Math.min(Math.max(g.selected, 0), g.hand.length - 1);
   say(g, `Composted ${CROPS[s.crop].name} seed. +1 fertiliser, drew a replacement.`, 'good');
 }

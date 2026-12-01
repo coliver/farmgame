@@ -77,23 +77,23 @@ export const QUALITY_PRICE = [1, 1.5, 2, 3] as const;
 
 /** Heirlooms are kept for good: there is no slot limit, and they are never sold. */
 export type HeirloomId =
-  | 'earlyRiser' | 'seedMaker' | 'bigBasket' | 'goldenHoe' | 'luckyClover' | 'copperCan' | 'seedTin'
+  | 'earlyRiser' | 'hornOfPlenty' | 'bigBasket' | 'goldenHoe' | 'luckyClover' | 'copperCan' | 'seedTin'
   | 'rootCellar' | 'kitchenGarden' | 'sweetTooth' | 'threshingFloor';
 
 export interface HeirloomDef { id: HeirloomId; name: string; text: string; cost: number; glyph: string }
 
 export const HEIRLOOMS: Record<HeirloomId, HeirloomDef> = {
-  earlyRiser:     { id: 'earlyRiser',     name: 'Early Riser',     cost: 80,  glyph: '☀', text: '+2 hours of daylight' },
-  seedMaker:      { id: 'seedMaker',      name: 'Seed Maker',      cost: 110, glyph: '✿', text: '1 in 3 harvests add a copy of that seed to your Pouch' },
-  bigBasket:      { id: 'bigBasket',      name: 'Big Basket',      cost: 60,  glyph: '◡', text: '+4 Basket size, +1 seed hand size' },
-  goldenHoe:      { id: 'goldenHoe',      name: 'Golden Hoe',      cost: 90,  glyph: '⚒', text: 'Tilling costs no time; Gold-or-better produce sells for $1 more' },
-  luckyClover:    { id: 'luckyClover',    name: 'Lucky Clover',    cost: 100, glyph: '✤', text: '1 in 4 harvests come up a quality higher' },
-  copperCan:      { id: 'copperCan',      name: 'Copper Can',      cost: 60,  glyph: '⚱', text: 'The watering can holds 20' },
-  seedTin:        { id: 'seedTin',        name: 'Seed Tin',        cost: 50,  glyph: '↻', text: 'A second free redraw each day' },
-  rootCellar:     { id: 'rootCellar',     name: 'Root Cellar',     cost: 70,  glyph: '⌂', text: 'Roots sell for $1 more' },
-  kitchenGarden:  { id: 'kitchenGarden',  name: 'Kitchen Garden',  cost: 70,  glyph: '❧', text: 'Greens sell for $1 more' },
-  sweetTooth:     { id: 'sweetTooth',     name: 'Sweet Tooth',     cost: 70,  glyph: '❦', text: 'Fruit sells for $1 more' },
-  threshingFloor: { id: 'threshingFloor', name: 'Threshing Floor', cost: 70,  glyph: '≋', text: 'Field crops sell for $1 more' },
+  earlyRiser:     { id: 'earlyRiser',     name: 'Early Riser',     cost: 240, glyph: '☀', text: '+2 hours of daylight' },
+  hornOfPlenty:   { id: 'hornOfPlenty',   name: 'Horn of Plenty',  cost: 330, glyph: '⁂', text: '1 in 8 harvests give one more produce' },
+  bigBasket:      { id: 'bigBasket',      name: 'Big Basket',      cost: 180, glyph: '◡', text: '+4 Basket size, +1 seed hand size' },
+  goldenHoe:      { id: 'goldenHoe',      name: 'Golden Hoe',      cost: 270, glyph: '⚒', text: 'Tilling costs no time; Gold-or-better produce sells for $1 more' },
+  luckyClover:    { id: 'luckyClover',    name: 'Lucky Clover',    cost: 300, glyph: '✤', text: '1 in 4 harvests come up a quality higher' },
+  copperCan:      { id: 'copperCan',      name: 'Copper Can',      cost: 180, glyph: '⚱', text: 'The watering can holds 20' },
+  seedTin:        { id: 'seedTin',        name: 'Seed Tin',        cost: 150, glyph: '↻', text: 'A second free redraw each day' },
+  rootCellar:     { id: 'rootCellar',     name: 'Root Cellar',     cost: 210, glyph: '⌂', text: 'Roots sell for $1 more' },
+  kitchenGarden:  { id: 'kitchenGarden',  name: 'Kitchen Garden',  cost: 210, glyph: '❧', text: 'Greens sell for $1 more' },
+  sweetTooth:     { id: 'sweetTooth',     name: 'Sweet Tooth',     cost: 210, glyph: '❦', text: 'Fruit sells for $1 more' },
+  threshingFloor: { id: 'threshingFloor', name: 'Threshing Floor', cost: 210, glyph: '≋', text: 'Field crops sell for $1 more' },
 };
 /** The family each price heirloom favours. */
 export const FAMILY_HEIRLOOM: Record<Family, HeirloomId> = {
@@ -123,7 +123,7 @@ export const FORECASTS: Record<ForecastId, ForecastDef> = {
 export type FixtureId = 'sprinkler' | 'stones' | 'fence' | 'flowerbed' | 'skep' | 'lantern' | 'bench' | 'scarecrow';
 export interface FixtureDef { id: FixtureId; name: string; text: string; cost: number; glyph: string; per: number; solid: boolean }
 export const FIXTURES: Record<FixtureId, FixtureDef> = {
-  sprinkler: { id: 'sprinkler', name: 'Sprinkler',       cost: 60, per: 1, solid: true,  glyph: '✺', text: 'Waters the 4 plots beside it every morning' },
+  sprinkler: { id: 'sprinkler', name: 'Sprinkler',       cost: 100, per: 1, solid: true,  glyph: '✺', text: 'Waters the 4 plots beside it every morning' },
   stones:    { id: 'stones',    name: 'Stepping stones', cost: 10, per: 5, solid: false, glyph: '⁘', text: 'A step onto a stone takes 3 minutes, not 5' },
   fence:     { id: 'fence',     name: 'Fence',           cost: 15, per: 5, solid: true,  glyph: '♯', text: 'Rails join up with the fence beside them' },
   flowerbed: { id: 'flowerbed', name: 'Flower bed',      cost: 20, per: 1, solid: true,  glyph: '❀', text: 'Flowers for every season' },
@@ -142,8 +142,8 @@ export const HOMESTEAD: FixtureId[] = ['sprinkler', 'stones', 'fence', 'flowerbe
 export type LandId = 'west' | 'east';
 export interface LandDef { id: LandId; name: string; cost: number; x0: number; x1: number; y0: number; y1: number }
 export const LAND: Record<LandId, LandDef> = {
-  west: { id: 'west', name: 'West meadow', cost: 150, x0: 1, x1: 3, y0: 6, y1: 11 },
-  east: { id: 'east', name: 'East meadow', cost: 250, x0: 16, x1: 18, y0: 6, y1: 11 },
+  west: { id: 'west', name: 'West meadow', cost: 800, x0: 1, x1: 3, y0: 6, y1: 11 },
+  east: { id: 'east', name: 'East meadow', cost: 1500, x0: 16, x1: 18, y0: 6, y1: 11 },
 };
 export const LAND_ORDER: LandId[] = ['west', 'east'];
 
@@ -188,6 +188,8 @@ export const TUNING = {
   copperCanMax: 20,
   handSize: 7,
   redraws: 1,
+  /** Horn of Plenty: the chance a harvest gives one more produce. Its card text says the same. */
+  plentyChance: 1 / 8,
   basketSize: 10,
   orders: 3,
   /** An order pays this many times what its produce would sell for. */

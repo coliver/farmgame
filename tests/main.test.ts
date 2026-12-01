@@ -379,7 +379,7 @@ describe('main', () => {
     vi.advanceTimersByTime(2000);
     expect(document.querySelector('.flash')).toBeNull();
 
-    g.money = 1000;
+    g.money = 5000;
     click('buy', { i: '0' }); expect(g.heirlooms).toHaveLength(1);
     expect(document.querySelector('[data-act=sell]')).toBeNull(); // heirlooms are kept
     click('buyHome', { i: '0' }); expect(g.land).toEqual(['west']);
@@ -422,7 +422,7 @@ describe('main', () => {
     tap('Digit3');
     expect(g.heirlooms).toEqual(['luckyClover', 'copperCan']);
     tap('Digit9'); // nothing there
-    g.money = 300;
+    g.money = 1000;
     key('Digit2', { shiftKey: true }); // the first thing after the west meadow: a Sprinkler
     expect(g.shed).toEqual({ sprinkler: 1 });
     key('Digit1', { shiftKey: true });

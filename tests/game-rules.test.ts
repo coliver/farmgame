@@ -284,19 +284,39 @@ describe('harvest', () => {
     expect(h.basket[0].quality).toBe(3);
   });
 
-  it('potatoes sometimes give two, and Seed Maker sometimes saves a seed', () => {
-    let extraPotato = false, saved = false;
-    for (let s = 1; s < 60 && !(extraPotato && saved); s++) {
+  it('potatoes sometimes give two', () => {
+    let two = false;
+    for (let s = 1; s < 60 && !two; s++) {
       const g = farm(s);
-      g.heirlooms = ['seedMaker'];
-      const pouch = g.pouch.length;
       planted(g, 'potato').crop!.ripe = true;
       faceField(g); interact(g);
-      if (g.basket.length === 2) extraPotato = true;
-      if (g.pouch.length > pouch) saved = true;
+      two = g.basket.length === 2;
     }
-    expect(extraPotato).toBe(true);
-    expect(saved).toBe(true);
+    expect(two).toBe(true);
+  });
+
+  it('the Horn of Plenty sometimes gives one more, if the basket has room, and adds no seeds', () => {
+    let more = false, plain = false;
+    for (let s = 1; s < 120 && !(more && plain); s++) {
+      const g = farm(s);
+      g.heirlooms = ['hornOfPlenty'];
+      const pouch = g.pouch.length;
+      planted(g, 'kale').crop!.ripe = true;
+      faceField(g); interact(g);
+      expect(g.pouch).toHaveLength(pouch);
+      if (g.basket.length === 2) { more = true; expect(lastText(g)).toMatch(/Horn of Plenty/); }
+      else plain = true;
+    }
+    expect(more && plain).toBe(true);
+    for (let s = 1; s < 60; s++) {
+      const g = farm(s);
+      g.heirlooms = ['hornOfPlenty'];
+      produce(g, 'radish', basketSize(g) - 1);
+      planted(g, 'kale').crop!.ripe = true;
+      faceField(g); interact(g);
+      expect(g.basket).toHaveLength(basketSize(g));
+      expect(lastText(g)).not.toMatch(/Horn of Plenty/);
+    }
   });
 
   it('Lucky Clover sometimes lifts a harvest a quality, but never past Iridium', () => {
@@ -497,6 +517,13 @@ describe('the shipping bin and compost', () => {
     expect(fillOrder(g, 0)).toBe(false);
   });
 
+  it('composting a seed draws one replacement, never a whole hand', () => {
+    const g = farm();
+    g.hand = g.hand.slice(0, 2);
+    compostSeed(g, 0);
+    expect(g.hand).toHaveLength(2);
+  });
+
   it('compost uses charges, makes fertiliser and redraws seeds', () => {
     const g = farm();
     const pile = g.drawPile.length;
@@ -537,6 +564,15 @@ describe('the seed hand', () => {
     expect(lastText(g)).toMatch(/redrawn today already/);
     sleep(g);
     expect(g.redraws).toBe(TUNING.redraws);
+  });
+
+  it('redraws only as many seeds as are in hand', () => {
+    const g = farm();
+    g.hand = g.hand.slice(0, 2);
+    g.selected = 1;
+    redrawHand(g);
+    expect(g.hand).toHaveLength(2);
+    expect(g.selected).toBe(0);
   });
 
   it('will not redraw an empty hand', () => {
@@ -627,7 +663,7 @@ describe('the traveling cart', () => {
     expect(buy(g, 99)).toBeNull();
     expect(buy(g, 0)).toBe('Not enough money.');
     g.money = 100;
-    g.heirlooms = ['seedMaker', 'bigBasket', 'rootCellar', 'sweetTooth', 'earlyRiser', 'goldenHoe'];
+    g.heirlooms = ['hornOfPlenty', 'bigBasket', 'rootCellar', 'sweetTooth', 'earlyRiser', 'goldenHoe'];
     g.shop[0] = { kind: 'heirloom', id: 'luckyClover', cost: 7, sold: false };
     expect(buy(g, 0)).toBeNull();
     expect(g.heirlooms).toHaveLength(7);

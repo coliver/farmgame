@@ -31,7 +31,7 @@ Every push to `main` runs the tests, builds the game and publishes it to GitHub 
 
 ## How to play
 
-1. **Seeds are cards.** Each morning you draw up to 7 from your Seed Pouch, from the seeds that grow this season. Once a day you can redraw the whole hand for free, and when the pile runs out it is reshuffled from the Pouch. Walk to the field, till a plot, plant a seed and water it every day it is growing.
+1. **Seeds are cards.** Each morning you draw up to 7 from your Seed Pouch, from the seeds that grow this season. Once a day you can swap the seeds still in your hand for as many fresh ones, for free, and when the pile runs out it is reshuffled from the Pouch. Walk to the field, till a plot, plant a seed and water it every day it is growing.
 2. **Daylight sets the pace.** Walking and farm actions move the clock. At sunset you head home to sleep; you can also sleep early at the farmhouse door. A tag at the tile you face says what `E` will do there and how many minutes it costs.
 3. **Sell anything.** Harvested produce goes into your Basket. At the Shipping Bin, pick any produce and sell it. Each crop has a price; Silver sells for 1.5×, Gold 2×, Iridium 3×. Sort the cards by harvest order, crop, family, quality or price.
 4. **Fill orders.** Each week posts three orders, such as "3 Carrots", "4 Roots, Silver or better", "Three Sisters" or "4 different crops". Pick exactly what one asks for and fill it at the bin for about four times what the produce would sell for, and sometimes a new seed. Unfilled orders lapse quietly at the end of the week.
@@ -96,7 +96,7 @@ On any panel, `Tab` moves between its buttons and cards, and `Enter` or `Space` 
 
 18 crops across four seasons · 6 kinds of weather · the harvest fair · 4 kinds of order · 11 Heirlooms · 6 Forecasts · 4 seed editions · 2 meadows to clear · 8 things to place · the Cart · synthesised sound and music · autosave.
 
-**Planned next:** an Almanac collection book. Prices are a first pass; the heirloom and homestead prices are set to give the coins that pile up from Summer somewhere to go, and have not yet been tested with the simulated player.
+**Planned next:** an Almanac collection book. Heirloom and homestead prices were set with a simulated player; once everything lasting is bought, during the second year, coins gather again.
 
 ## Code map
 

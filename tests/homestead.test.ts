@@ -36,11 +36,11 @@ describe('the meadows', () => {
     g.money = LAND.west.cost - 1;
     expect(buyHomestead(g, 0)).toBe('Not enough money.');
     expect(g.land).toEqual([]);
-    g.money = 1000;
+    g.money = 5000;
     expect(buyHomestead(g, 0)).toBeNull();
     expect(g.cues).toContain('clear');
     expect(g.land).toEqual(['west']);
-    expect(g.money).toBe(1000 - LAND.west.cost);
+    expect(g.money).toBe(5000 - LAND.west.cost);
     expect(groundAt(g, 2, 8)).toBe('field');
     expect(walkable(g, 2, 8)).toBe(true);
     g.player = { x: 3, y: 5, facing: 'down' };

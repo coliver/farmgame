@@ -107,6 +107,18 @@ describe('saving', () => {
     expect(loadGame()!.player).toEqual({ x: 10, y: 5, facing: 'up' });
   });
 
+  it('gives the Horn of Plenty to a farm that had Seed Maker', () => {
+    const g = farm();
+    saveGame(g);
+    const old = stored();
+    old.game.heirlooms = ['seedMaker', 'bigBasket'];
+    old.game.shop = [{ kind: 'heirloom', id: 'seedMaker', cost: 110, sold: false }];
+    localStorage.setItem('yield.save', JSON.stringify(old));
+    const back = loadGame()!;
+    expect(back.heirlooms).toEqual(['hornOfPlenty', 'bigBasket']);
+    expect(back.shop[0].id).toBe('hornOfPlenty');
+  });
+
   it('carries on without storage', () => {
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('blocked'); });
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('blocked'); });

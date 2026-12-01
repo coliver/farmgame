@@ -19,6 +19,7 @@ export function loadGame(): Game | null {
     if (data.version === 2) fromVersion2(g);
     if (data.version <= 3) fromVersion3(g);
     if (!Object.keys(newRun(0)).every(key => key in g)) return null; // saved before a field existed
+    renameSeedMaker(g);
     relinkSeeds(g);
     // Nothing mid-flight survives a reload: panels, picks, messages and sounds.
     g.modal = null; g.shipSel = []; g.log = []; g.cues = [];
@@ -61,6 +62,13 @@ function fromVersion3(g: Game) {
   delete old.charms; delete old.fixtureInv;
   // Bramble now grows where a few trees stood: a farmer standing there goes home.
   if (groundAt(g, g.player.x, g.player.y) === 'brush') g.player = { ...SPAWN, facing: 'down' };
+}
+
+/** Seed Maker became the Horn of Plenty: a farm that had it, or was offered it, gets the Horn. */
+function renameSeedMaker(g: Game) {
+  const now = (id: string) => (id === 'seedMaker' ? 'hornOfPlenty' : id);
+  g.heirlooms = g.heirlooms.map(h => now(h) as HeirloomId);
+  g.shop = g.shop.map(it => ({ ...it, id: now(it.id) }));
 }
 
 /** A seed in the pile, hand or ground is the same object as its Pouch entry. JSON loses that. */

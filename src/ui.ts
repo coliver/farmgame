@@ -308,7 +308,7 @@ function renderTray(g: Game) {
       <div class="cards">${g.hand.length ? g.hand.map((s, i) => seedCard(s, i, { selected: i === g.selected, act: 'seed', mini: true })).join('') : '<span class="muted">Hand empty. You draw again tomorrow morning.</span>'}</div>
       ${firstDay(g) && g.hand.length ? '<p class="hint keys-only">Press 1–9 or click to choose a seed, then E to plant it</p>' : ''}
       <button type="button" class="redraw" data-act="redraw" ${g.redraws > 0 && g.hand.length ? '' : 'disabled'} aria-label="Redraw your hand"
-        ${tip('Redraw', g.redraws > 0 ? 'Tip your hand back into the pile and draw a fresh one. Once a day, free.' : 'Used today. A fresh redraw comes with the morning.', 'Q')}>↻</button>
+        ${tip('Redraw', g.redraws > 0 ? `Tip your hand back into the pile and draw as many fresh seeds. Free; ${g.redraws} left today.` : 'Used today. A fresh redraw comes with the morning.', 'Q')}>↻</button>
       <button type="button" class="deck" data-act="pouch" aria-label="Seed pile: ${g.drawPile.length} left. Open the Pouch"
         ${tip('Seed pile', `${g.drawPile.length} seed${g.drawPile.length === 1 ? '' : 's'} left before the pile is reshuffled from your Pouch. Opens your Pouch.`, 'P')}>
         <span class="back" aria-hidden="true"></span><b>${g.drawPile.length}</b></button>
@@ -432,7 +432,7 @@ function helpModal() {
     <h2>The Almanac's Instructions</h2>
     <div class="cols">
       <div>
-        <p><b>Seeds are cards.</b> Each morning you draw up to ${TUNING.handSize} from your Pouch, and once a day you may redraw the hand for free. Plant them, water them daily, and harvest when ripe.</p>
+        <p><b>Seeds are cards.</b> Each morning you draw up to ${TUNING.handSize} from your Pouch, and once a day you may swap the seeds still in your hand for as many fresh ones, free. Plant them, water them daily, and harvest when ripe.</p>
         <p><b>Sell anything</b> at the Shipping Bin. Better quality fetches more.</p>
         <p><b>Orders</b> come with each week: a few requests, such as three Carrots or the Three Sisters. Fill one at the bin for more than the produce would sell for. Unfilled orders simply lapse.</p>
         <p><b>Every step and action spends daylight.</b> When the sun sets you head home to sleep.</p>
