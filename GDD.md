@@ -2,9 +2,9 @@
 
 *A cozy, walkable farming game where your seeds are a deck of cards.*
 
-Version 0.7 · 2026-11-30
+Version 0.8 · 2026-11-30
 
-Each section is marked **Built** (the game plays this way now) or **Planned** (designed, not yet built). A design marked **Proposed** has not been approved. Numbers in Built sections match [src/data.ts](src/data.ts), [src/orders.ts](src/orders.ts) and [src/almanac.ts](src/almanac.ts); if they disagree, the code wins and this document should be corrected.
+A section marked **Built** describes how the game plays now. A new design is marked **Planned** until it is built, or **Proposed** while it waits for approval; there are none at present. Numbers in Built sections match [src/data.ts](src/data.ts), [src/orders.ts](src/orders.ts) and [src/almanac.ts](src/almanac.ts); if they disagree, the code wins and this document should be corrected.
 
 ---
 
@@ -272,7 +272,8 @@ A new farm starts a new book. A farm saved before the Almanac gets one begun fro
 **Measured**: the simulated player (§11) on 200 farms over six years. It doesn't seek out missing entries, so a person who does would probably finish sooner.
 
 - A median of 26 entries by week 4, 68 by the end of year 1, 82 after year 2 and 86 after year 3.
-- The weeks in §10.2 are medians over all 200 farms. Within six years the Birdbath came to 196 of them, the Market stall to 190, the Corn dolly to 187 and the Weathervane to 125.
+- The weeks in §10.2 are medians over all 200 farms, a farm still waiting counting as later than any that has the keepsake. Within six years the Birdbath came to 196 of them, the Market stall to 190, the Corn dolly to 187 and the Weathervane to 125.
+- `npm run sim -- --weeks 72` plays these farms. Its milestone list takes each median among only the farms that got there, so some read sooner: the Weathervane at week 53, not 65.
 - 120 farms filled the whole book within the six years, half of all farms by week 65. Iridium is the slow part.
 
 ## 11. Economy · Built
@@ -288,18 +289,18 @@ A new farm starts a new book. A farm saved before the Almanac gets one begun fro
 | | Result |
 |---|---|
 | Income, Spring weeks 1–3 | $71, $181, $220 |
-| Income, a week in Summer / Fall / Winter of year 1 | $226–386 / $262–427 / $234–332 |
+| Income, a week in Summer / Fall / Winter of year 1 | $226–387 / $262–427 / $235–332 |
 | Heirlooms bought a week in Spring, weeks 1–3 | 0, 0.8, 0.9 |
 | All 11 heirlooms · west meadow · east meadow · 12 Sprinklers | week 11 · 13 · 16 · 21 |
 | Income, year 1 / year 2 | $3,346 / $6,087 (buying nothing: $2,361 / $2,918) |
-| Coins at the end of year 1 / year 2 | $356 / $2,806 |
+| Coins at the end of year 1 / year 2 | $356 / $2,807 |
 | Orders' share of income | 56%, 36%, 27% in Spring; 13–15% in the second Summer |
 
 - Buying Sprinklers before the meadows instead places all 12 by week 16, owns every heirloom by week 13, and ends year 2 with $3,516.
 - In week 1 nothing lasting is affordable (the player has about $80): the first Cart is for packs and decoration.
 - **Meadows earn nothing by themselves.** The extra ground spreads the same seed hand and daylight thinner, and the simulated player earned slightly less with it ($6–13 a week). With Sprinklers on every plot it earned $9 a week more. They are bought for room, not return.
 - **Value of each heirloom**, in extra income a week, on a new farm and on a fully developed one: Horn of Plenty $20 and $38; Lucky Clover $22 and $38; Big Basket $15 and $36; Sweet Tooth $12 and $26; Golden Hoe $6 and $11; Kitchen Garden $4 and $7. At these prices most pay for themselves in 5–25 weeks. The slowest are Kitchen Garden (30–54), Golden Hoe (25–44), Threshing Floor on a new farm (33) and the Copper Can once Sprinklers are down (45). The simulator cannot judge the Seed Tin, whose value is a second choice of seeds.
-- **Still open:** every lasting purchase is made by about week 21, and coins gather again after it.
+- **Still open:** every lasting purchase is made by about week 21, and coins gather again after it: a median of about $39,000 after six years.
 
 ## 12. Roadmap
 
@@ -347,7 +348,7 @@ Built as proposed: see §10. Left out: pages for weather, seed editions and deco
 | R | Place the chosen thing from the shed |
 | T / Shift+T | Choose what R places |
 | U | Lift a placed thing, un-till the facing empty plot, or pull up a sleeping crop |
-| 1–9, Tab / click | Select a seed in hand |
+| 1–9, Tab / Shift+Tab, click | Select a seed in hand |
 | Q | Redraw the seed hand, once a day (twice with the Seed Tin) |
 | Z / X | Use Forecast slot 1 / 2 |
 | P | Seed Pouch |
