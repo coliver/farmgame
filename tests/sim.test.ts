@@ -1,0 +1,56 @@
+// The simulated player must keep up with the rules, or its figures stop meaning anything.
+import { describe, expect, it } from 'vitest';
+import { HEIRLOOMS, LAND, TUNING } from '../src/data';
+import { DEFAULTS, kitFor, play, priceOf, seedOf, valueItems } from '../sim/player';
+import { margin, median, valueReport, weeklyReport } from '../sim/report';
+
+describe('the simulated player', () => {
+  it('farms, earns, buys at the Cart and plays the same farm the same way', () => {
+    const weeks = play(seedOf(0), 6);
+    expect(weeks).toHaveLength(6);
+    for (const w of weeks) {
+      expect(w.tally.days).toBe(TUNING.weekDays);
+      expect(w.earned).toBeGreaterThan(0);
+      expect(w.tally.planted).toBeGreaterThan(0);
+    }
+    expect(weeks[5].heirlooms).toBeGreaterThan(0);
+    expect(play(seedOf(0), 6)).toEqual(weeks);
+  });
+
+  it('buys nothing when idle', () => {
+    const weeks = play(seedOf(1), 4, { ...DEFAULTS, buying: false });
+    expect(weeks.every(w => w.spend.items === 0)).toBe(true);
+    expect(weeks[3]).toMatchObject({ heirlooms: 0, land: 0, sprinklers: 0 });
+  });
+
+  it('sets out the Sprinklers it is given, and farms cleared meadows', () => {
+    const [week] = play(seedOf(2), 1, { ...DEFAULTS, buying: false }, kitFor('full', null, 4));
+    expect(week).toMatchObject({ heirlooms: Object.keys(HEIRLOOMS).length, land: 2, sprinklers: 4 });
+  });
+
+  it('measures each item by adding it to nothing or taking it from everything', () => {
+    expect(kitFor('bare', 'luckyClover')).toEqual({ heirlooms: ['luckyClover'], land: [], sprinklers: 0 });
+    expect(kitFor('full', 'luckyClover').heirlooms).not.toContain('luckyClover');
+    expect(kitFor('bare', 'west').land).toEqual(['west']);
+    expect(kitFor('full', 'east').land).toEqual(['west']);
+    expect(kitFor('bare', 'meadows').land).toEqual(['west', 'east']);
+    expect(kitFor('full', 'meadows').land).toEqual([]);
+    expect(kitFor('bare', 'sprinklers', 6).sprinklers).toBe(6);
+    expect(kitFor('full', 'sprinklers').sprinklers).toBe(0);
+    expect(valueItems('bare')).toContain('west');
+    expect(valueItems('full')).toContain('east');
+    expect(priceOf('meadows')).toBe(LAND.west.cost + LAND.east.cost);
+  });
+
+  it('reports the weeks and what an item is worth', () => {
+    const farms = [play(seedOf(0), 12), play(seedOf(1), 12)];
+    const weekly = weeklyReport(farms);
+    expect(weekly).toContain('Y1 S4W3');
+    expect(weekly).toContain('Year 1 medians');
+    const richer = farms.map(f => f.map(w => ({ ...w, earned: w.earned + 30 })));
+    const value = valueReport([{ context: 'bare', item: null, farms }, { context: 'bare', item: 'luckyClover', farms: richer }]);
+    expect(value).toMatch(/luckyClover\s+300\s+30\.0\s+0\.0\s+10\.0/);
+    expect(median([4, 1, 3, 2])).toBe(2.5);
+    expect(margin([5])).toBe(Infinity);
+  });
+});

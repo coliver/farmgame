@@ -9,13 +9,16 @@
     "build": "tsc --noEmit && vite build",
     "build:single": "tsc --noEmit && vite build --mode single",
     "test": "vitest run",
-    "coverage": "vitest run --coverage"
+    "coverage": "vitest run --coverage",
+    "sim": "vite-node --script sim/run.ts"
   },
   "devDependencies": {
+    "@types/node": "^24.19.4",
     "@vitest/coverage-v8": "^3.2.4",
     "jsdom": "^26.1.0",
     "typescript": "^5.8.3",
     "vite": "^6.3.5",
+    "vite-node": "^3.2.4",
     "vite-plugin-singlefile": "^2.3.4",
     "vitest": "^3.2.4"
   },

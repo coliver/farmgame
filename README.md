@@ -24,6 +24,8 @@ npm run dev        # play at http://localhost:5173
 | `npm run build:single` | Typecheck, then build the whole game into one file, `dist-single/yield.html`, that opens from disk with a double-click and plays offline |
 | `npm test` | Run all tests |
 | `npm run coverage` | Run tests with coverage; fails below 90% for branches, statements, functions or lines. HTML report in `coverage/` |
+| `npm run sim` | Play 200 simulated farms for two years and report income, coins and when things are bought |
+| `npm run sim -- value` | Measure what each heirloom, meadow and the Sprinklers add to a week's income (about 12 minutes on 12 cores) |
 
 The fonts ship with the game (from the `@fontsource` packages), so it needs no network: EB Garamond for all text and numbers, and IM Fell English SC for titles.
 
@@ -112,8 +114,16 @@ On any panel, `Tab` moves between its buttons and cards, and `Enter` or `Space` 
 | [src/sort.ts](src/sort.ts) | Sort orders for produce at the Shipping Bin |
 | [src/main.ts](src/main.ts) | Input handling and the frame loop |
 | [src/style.css](src/style.css) | Styling |
+| [sim/player.ts](sim/player.ts) | The simulated player |
+| [sim/report.ts](sim/report.ts) · [sim/run.ts](sim/run.ts) | Its tables and command line |
 
 Runs are driven by a seeded random generator (`newRun(seed)`), so tests are reproducible. In the browser console, `__yield.game()` returns the live state.
+
+## The simulated player
+
+[sim/](sim/) holds a bot that farms through the real rules, used to set prices. It walks, waters, fills orders and shops, so its figures follow any change to the game. It is greedy and simple: it buys as soon as it can and never decorates, so compare one setting with another more than you trust any figure as what a person will do. The same farms are played on every run. To try a price or a rule, change it in [src/data.ts](src/data.ts) and run it again.
+
+`npm run sim -- --help` lists the options, such as `--farms`, `--weeks`, `--order sprinklers` (buy Sprinklers before land), `--idle` (buy nothing) and `--water-cap` (stop planting when too much needs watering). The work is shared across the processor's cores. `npx tsc -p sim --noEmit` typechecks it.
 
 ## Tests
 
@@ -134,6 +144,7 @@ Tests use Vitest. Browser-facing files run under jsdom with a stubbed canvas, so
 | [tests/save.test.ts](tests/save.test.ts) | Saving, restoring and rejecting bad saves |
 | [tests/resume.test.ts](tests/resume.test.ts) | Starting the game with a saved farm |
 | [tests/sort.test.ts](tests/sort.test.ts) | Sort orders and the remembered choice |
+| [tests/sim.test.ts](tests/sim.test.ts) | The simulated player still plays the rules, and its reports |
 
 ## License
 

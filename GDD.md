@@ -234,7 +234,7 @@ The Horn of Plenty replaces **Seed Maker** (a copy of the harvested seed, 1 harv
 - **Measured** (Step 2): a simulated player over 40 farms earned a median of about $70, $170 and $210 in the three weeks of Spring, $205–250 a week in Summer, $240–280 in Fall and $200–230 in Winter. Orders made up 60% of the first week's income, then 17–40%. The first year closed with about $1,300 in the purse.
 - The player pulled up sleeping crops whenever it ran out of empty plots. A version that never did had nearly the whole field asleep by the second Winter, and earned under $75 a week. This is why pulling up is free.
 - **Money sinks** (Step 3): the heirlooms ($2,490 in all), the two meadows ($2,300), Sprinklers, and decoration without limit. Before Step 3 the first year closed with about $1,300 unspent, because the Cart ran out of things worth buying from Summer on.
-- **Measured** (Step 3): a simulated player on 200 farms buys heirlooms as soon as it can, then the meadows, then up to 12 Sprinklers, and never buys decoration. Medians:
+- **Measured** (Step 3): a simulated player ([sim/](sim/), `npm run sim`) on 200 farms buys heirlooms as soon as it can, then the meadows, then up to 12 Sprinklers, and never buys decoration. Medians:
 
 | | Result |
 |---|---|
