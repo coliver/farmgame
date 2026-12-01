@@ -749,7 +749,8 @@ button.book-item.keepsake, button.book-item.keepsake:hover:not(:disabled) { widt
   /* The left gutter and the left half of the field take the joystick; dragging there never scrolls.
      The seed hand sits over the top of the gutter, so a tap on a seed never starts the stick. */
   .touch #stick-zone {
-    display: block; position: absolute; z-index: 2; top: 0; bottom: 0;
+    display: block; position: absolute; z-index: 2; top: 0;
+    bottom: min(0px, calc(var(--pw) * 13 / 20 + var(--hud-h) + 16px - 100dvh));
     left: calc(-1 * var(--gutter)); width: calc(var(--gutter) + 50%); touch-action: none;
   }
   .touch #stick-zone::after {
@@ -759,7 +760,7 @@ button.book-item.keepsake, button.book-item.keepsake:hover:not(:disabled) { widt
 
   .touch #tray {
     position: absolute; z-index: 3; top: 2px; left: max(8px, env(safe-area-inset-left));
-    width: calc(var(--gutter) - 16px - env(safe-area-inset-left)); height: auto; max-height: 64%; overflow-y: auto;
+    width: calc(var(--gutter) - 16px - env(safe-area-inset-left)); height: auto; max-height: calc(100% - 44px); overflow-y: auto;
     padding: 6px; outline-offset: -4px;
   }
   .touch #tray { container-type: inline-size; }
