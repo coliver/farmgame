@@ -846,8 +846,8 @@ button.book-item.keepsake, button.book-item.keepsake:hover:not(:disabled) { widt
   .touch .almanac .tabs button { padding: 2px 12px; }
   .touch .book-page { min-height: 0; gap: 8px; }
   .touch .book-page.crops { grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 5px; }
-  .touch button.book-item.specimen, .touch button.book-item.specimen:hover:not(:disabled) { height: 70px; min-width: 0; }
-  .touch .specimen .plant { width: 42px; height: 42px; }
+  .touch button.book-item.specimen, .touch button.book-item.specimen:hover:not(:disabled) { height: 61px; min-width: 0; }
+  .touch .specimen .plant { width: 36px; height: 36px; }
   .touch .specimen .plant:not(.art) { width: 24px; height: 24px; margin: 9px 0; }
   .touch .marks { gap: 2px; }
   .touch .mark { width: 10px; height: 10px; }
@@ -857,9 +857,9 @@ button.book-item.keepsake, button.book-item.keepsake:hover:not(:disabled) { widt
   .touch .press.n1 .plant { width: 80%; height: 80%; }
   .touch .press.n3 .plant { width: 44%; height: 44%; }
   .touch .book-page.heirlooms { gap: 8px; padding: 4px 0; max-width: 408px; margin: 0 auto; } /* six, then five */
-  .touch button.book-item.frame { width: 60px; height: 70px; }
+  .touch button.book-item.frame { width: 48px; height: 57px; }
   .touch .frame .glyph { font-size: 24px; }
-  .touch .keepsakes { margin-top: 6px; padding-top: 4px; }
+  .touch .keepsakes { margin-top: 3px; padding-top: 2px; }
   .touch .keepsake .glyph { width: 34px; height: 34px; font-size: 22px; line-height: 34px; }
   .touch .almanac .caption {
     position: sticky; bottom: 38px; z-index: 1; margin: 6px -18px 0; padding: 4px 18px; background: var(--parch);
