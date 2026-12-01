@@ -1,0 +1,34 @@
+// @vitest-environment jsdom
+// The works on the farm: each stage draws in every season, moving or still.
+import { beforeAll, describe, expect, it } from 'vitest';
+import { WORKS, WORK_ORDER } from '../src/data';
+import { newRun } from '../src/game';
+import { draw, workIcon, type View } from '../src/render';
+import { stubCanvas } from './dom';
+
+let calls: string[];
+beforeAll(() => { calls = stubCanvas(); });
+
+describe('works on the farm', () => {
+  it('add to the picture stage by stage, in every season', () => {
+    const g = newRun(1);
+    g.phase = 'farm';
+    const view: View = { px: 0, py: 0, fromX: 3, fromY: 4, movedAt: 0 };
+    const ctx = document.createElement('canvas').getContext('2d')!;
+    for (let season = 1; season <= 4; season++) {
+      for (const calm of [false, true]) {
+        g.season = season;
+        let last = 0;
+        for (let stage = 0; stage <= 3; stage++) {
+          g.works = Object.fromEntries(WORK_ORDER.map(id => [id, stage]));
+          draw(ctx, g, { ...view, calm }, 4000); // warms the cached background
+          const before = calls.length;
+          draw(ctx, g, { ...view, calm }, 4000);
+          if (stage) expect(calls.length - before).toBeGreaterThanOrEqual(last);
+          last = calls.length - before;
+        }
+      }
+    }
+    for (const id of WORK_ORDER) WORKS[id].stages.forEach((_, i) => expect(workIcon(id, i)).toBeNull());
+  });
+});
