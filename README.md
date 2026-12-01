@@ -40,7 +40,7 @@ Every push to `main` runs the tests, builds the game and publishes it to GitHub 
 5. **Visit the Traveling Cart.** Every week runs 5 days; then the Cart calls with two Heirlooms, two packs (Seed Packets or Forecast Packs), and everything for the farm.
 6. **Make the farm your own.** The Cart can clear the bramble meadows at either end of the field for more ground, and sells Sprinklers, stepping stones, fences, flower beds, a bee skep, lanterns, benches and a scarecrow. Place them with `R` on grass or untilled field; `U` lifts one back into your shed whenever you like, for nothing. Stepping stones, like the lane, take 3 minutes a step instead of 5.
 
-**Works** are for the coins left over. The Cart builds improvements a stage at a time, $1,000, then $2,500, then $5,000: ducks, a jetty with a rowing boat and a willow for the pond. They earn nothing.
+**Works** are for the coins left over. The Cart builds improvements a stage at a time, $1,000, then $2,500, then $5,000: ducks, a jetty and a willow for the pond; roses, thatch and a dovecote for the farmhouse; cobbles, gates and lamps for the lane; blossom, an owl with nesting birds and an old oak with a swing around the edge. They earn nothing.
 
 **Heirlooms** are kept for good: no slots, no selling. Eleven of them, from more daylight and a bigger watering can to a second daily redraw, now and then an extra produce, and a better price for each family of crop.
 
@@ -92,7 +92,7 @@ At the Traveling Cart:
 |---|---|
 | `1`–`4` | Buy that shelf item (or choose from an open pack: `1`–`3`) |
 | `Shift`+`1`–`9` | Buy that item for the farm: a meadow to clear, or something to place |
-| `Q`, pressed twice | Build the next stage of the pond |
+| `Q` `W` `E` `R`, pressed twice | Build the next stage of a work |
 | `Enter` | Leave for the next week |
 
 #### On a phone or tablet

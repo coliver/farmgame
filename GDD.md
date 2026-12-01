@@ -221,7 +221,7 @@ The Almanac's keepsakes (§10) go in the shed too, and are placed and lifted the
 
 All but the stepping stones are solid. A thing on the field keeps that plot from being tilled until it is lifted. Fences and the rest can wall the farmer in, but whatever is in front of you can always be lifted, so it never traps you.
 
-### 8.3 Works · Built: the pond. Planned: the rest
+### 8.3 Works · Built
 Great improvements to the farm, bought at the Cart a stage at a time, from the first Cart on. They earn nothing and save no time. They change only the pond, the farmhouse, the lane and the tree border, so nothing you have placed moves.
 
 | Work | Stage 1, $1,000 | Stage 2, $2,500 | Stage 3, $5,000 |
@@ -339,7 +339,7 @@ The cozy rebuild was planned in five steps, each leaving the game playable. All 
 | 3 | Heirlooms and farm growth: heirlooms, the meadows, things to place | **Built** |
 | 4 | The Almanac collection book | **Built** |
 | 5 | Documentation | This document; kept current from here on |
-| 6 | Works and the harvest feast | In progress: the pond is built (§12.4) |
+| 6 | Works and the harvest feast | In progress: the works are built (§12.4) |
 
 ### 12.1 Seasons and weather (Step 2)
 Built: see §4 and §6. Trees and mushrooms for Fall and Winter were left out; orchard trees may come with farm growth.
@@ -351,7 +351,7 @@ Built: see §8 and §9. Left out for now: the Cart moving onto the map as a week
 Built as proposed: see §10. Left out: pages for weather, seed editions and decorations; rewards that earn; and one book spanning every farm. One addition: a farm that gets its book late is also given stamps for the orders filled that week.
 
 ### 12.4 Works and the harvest feast (Step 6)
-Planned: see §8.3 and §6.3. It answers what coins buy once everything lasting is owned. An orchard was set aside, because fruit would earn and make coins gather faster. The Almanac stays at 90 entries.
+The works are built (§8.3); the feast is planned (§6.3). It answers what coins buy once everything lasting is owned. An orchard was set aside, because fruit would earn and make coins gather faster. The Almanac stays at 90 entries.
 
 ### 12.5 Open questions
 - How often should orders ask for Silver or Gold once soil improves across the farm?

@@ -59,8 +59,8 @@ describe('Works at the Cart', () => {
     expect(game().works).toEqual({});
     key('KeyQ');
     expect(game().works).toEqual({ pond: 1 });
-    key('KeyR'); // no work in that place yet
-    expect(words()).not.toContain('again');
+    key('KeyW'); key('KeyW');
+    expect(game().works).toEqual({ pond: 1, house: 1 });
   });
 
   it('says when the purse is short, and does nothing while a pack is open or the work is done', () => {

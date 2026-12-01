@@ -164,7 +164,7 @@ export const LAND_ORDER: LandId[] = ['west', 'east'];
  * Great improvements to the farm, bought at the Cart a stage at a time. They earn nothing: they are
  * what coins are for once everything that works for you is owned.
  */
-export type WorkId = 'pond';
+export type WorkId = 'pond' | 'house' | 'lane' | 'woods';
 export interface WorkStage { name: string; text: string; cost: number }
 export interface WorkDef { id: WorkId; name: string; stages: readonly WorkStage[] }
 const stages = (...s: [name: string, text: string][]): WorkStage[] =>
@@ -175,9 +175,24 @@ export const WORKS: Record<WorkId, WorkDef> = {
     ['Jetty', 'A plank jetty, with a rowing boat tied up beside it'],
     ['Willow', 'A willow leans over the bank and trails in the water'],
   ) },
+  house: { id: 'house', name: 'Farmhouse', stages: stages(
+    ['Roses', 'Roses climb the timbers and arch over the door'],
+    ['Thatch', 'A deep roof of new thatch, pinned along the ridge'],
+    ['Dovecote', 'A dovecote on the roof, and doves wheeling about it'],
+  ) },
+  lane: { id: 'lane', name: 'Lane', stages: stages(
+    ['Cobbles', 'The lane is laid with cobblestones'],
+    ['Gates', 'Stone posts and a field gate at each end of the lane'],
+    ['Lamps', 'Lamps along the lane that light as the sun goes down'],
+  ) },
+  woods: { id: 'woods', name: 'Woodland edge', stages: stages(
+    ['Blossom', 'Blossom, elderflower, scarlet leaves and winter berries around the farm'],
+    ['Birds', 'An owl takes a perch, and small birds nest in the trees'],
+    ['Old oak', 'A great oak, with a rope swing that stirs in the wind'],
+  ) },
 };
 /** The Cart's shelf order. */
-export const WORK_ORDER: WorkId[] = ['pond'];
+export const WORK_ORDER: WorkId[] = ['pond', 'house', 'lane', 'woods'];
 
 // ---------------------------------------------------------------- weather
 
