@@ -208,6 +208,11 @@ let frost: { slot: number; uid: number } | null = null;
 export const frostArmed = () => frost;
 export function armFrost(a: { slot: number; uid: number } | null) { frost = a; }
 
+// Sell all waits for a yes before it empties the basket.
+let sellAllWaiting = false;
+export const sellAllAsked = () => sellAllWaiting;
+export function askSellAll(on: boolean) { sellAllWaiting = on; }
+
 /** The basket grouped by crop, most plentiful first: the counts are what orders ask for. */
 function basketTally(g: Game) {
   const groups = new Map<CropId, Produce[]>();
@@ -353,6 +358,14 @@ function shipModal(g: Game) {
     return produceCard(p, priceOf(g, p), { order: order || undefined, act: 'pick' });
   }).join('') : '<span class="muted">Your basket is empty. Harvest something first.</span>';
   const sell = `<button ${first ? '' : 'class="primary"'} data-act="sellProduce" ${sel.length ? '' : 'disabled'}>${sel.length ? `Sell ${sel.length} for $${coins}` : 'Sell'}${first ? '' : ' <kbd>Enter</kbd>'}</button>`;
+  const buttons = sellAllAsked() && g.basket.length
+    ? `<p class="ask" role="alert">Sell all ${g.basket.length} for <b>$${saleTotal(g.basket, g.heirlooms, sellBonus(g))}</b>?</p>
+          <button class="primary" data-act="sellAll">Yes, sell all <kbd>Enter</kbd></button>
+          <button data-act="keepAll">Keep them <kbd>Esc</kbd></button>`
+    : `${first ? `<button class="primary" data-act="fill" data-i="${ready[0]}">Fill: ${orderTitle(first)} · $${first.reward} <kbd>Enter</kbd></button>` : ''}
+          ${sell}
+          <button data-act="askSellAll" ${g.basket.length ? '' : 'disabled'}>Sell all</button>
+          <button data-act="close">Leave <kbd>Esc</kbd></button>`;
   return `<div class="modal ship">
     <div class="kicker">The Shipping Bin</div>
     <h2>Sell, or fill an order</h2>
@@ -362,9 +375,7 @@ function shipModal(g: Game) {
         ${g.basket.length > 1 ? sortBar() : '<div class="sorts"></div>'}
         <div class="cards">${cards}</div>
         <div class="actions">
-          ${first ? `<button class="primary" data-act="fill" data-i="${ready[0]}">Fill: ${orderTitle(first)} · $${first.reward} <kbd>Enter</kbd></button>` : ''}
-          ${sell}
-          <button data-act="close">Leave <kbd>Esc</kbd></button>
+          ${buttons}
         </div>
       </div>
       <div class="side">

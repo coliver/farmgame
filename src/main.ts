@@ -3,7 +3,7 @@ import './style.css';
 import { ambience, play, toggleMusic, toggleMuted } from './audio';
 import {
   buy, buyHomestead, choosePack, choosePlacing, compostProduce, compostSeed, cyclePlacing, fertilise, fillOrder, fillable, interact,
-  leaveFair, leaveShop, move, newRun, onPath, placeFixture, redrawHand, say, selectSeed, sellSelected, skipPack,
+  leaveFair, leaveShop, move, newRun, onPath, placeFixture, redrawHand, say, selectSeed, sellAll, sellSelected, skipPack,
   dayLength, facingTile, plotAt, seeAlmanac, sleep, toggleShip, untill, useForecast, walkable, type Dir, type Game,
 } from './game';
 import { PAGE_IDS, type PageId } from './almanac';
@@ -12,7 +12,9 @@ import { look, randomLook, replaceLook, setLook, type Part } from './farmer';
 import { loadGame, saveGame } from './save';
 import { setSortMode, type SortMode } from './sort';
 import { CROPS, type FixtureId } from './data';
-import { armFrost, frostArmed, initTips, openBook, pickEntry, renderAll, renderToasts, turnPage, turnTo } from './ui';
+import {
+  armFrost, askSellAll, frostArmed, initTips, openBook, pickEntry, renderAll, renderToasts, sellAllAsked, turnPage, turnTo,
+} from './ui';
 import type { Steer } from './touch';
 
 const canvas = document.getElementById('cv') as HTMLCanvasElement;
@@ -77,6 +79,7 @@ function openFarmer() {
 function closePanel() {
   if (g.modal === 'almanac') seeAlmanac(g); // read: nothing in it is new now
   g.modal = null;
+  askSellAll(false);
   play('close');
 }
 
@@ -208,7 +211,8 @@ window.addEventListener('keydown', e => {
   if (e.code === 'Space' || (e.code === 'Tab' && farming())) e.preventDefault();
 
   if (e.code === 'Escape') {
-    if (g.modal) { closePanel(); refresh(); }
+    if (g.modal === 'ship' && sellAllAsked()) { askSellAll(false); play('close'); refresh(); } // the bin stays open
+    else if (g.modal) { closePanel(); refresh(); }
     else if (g.phase === 'shop' && g.pack) { skipPack(g); play('close'); refresh(); }
     return;
   }
@@ -234,7 +238,7 @@ window.addEventListener('keydown', e => {
     else if (g.phase === 'fair') { leaveFair(g); refresh(); }
     else if (g.phase === 'shop' && !g.pack) after(() => leaveShop(g));
     else if (g.modal === 'sleep') after(() => sleep(g));
-    else if (g.modal === 'ship') { binConfirm(); refresh(); }
+    else if (g.modal === 'ship') { binConfirm(e.repeat); refresh(); }
     return;
   }
   if (g.phase === 'shop') { cartKey(e); return; }
@@ -314,8 +318,15 @@ coarse?.addEventListener?.('change', useTouch);
 
 // ---------------------------------------------------------------- clicks
 
-/** Enter at the bin: fill the first order the picked produce fills, since orders pay more; else sell it. */
-function binConfirm() {
+/**
+ * Enter at the bin: say yes to a waiting Sell all. Otherwise fill the first order the picked
+ * produce fills, since orders pay more; else sell it.
+ */
+function binConfirm(repeat: boolean) {
+  if (sellAllAsked()) {
+    if (!repeat) { askSellAll(false); sellAll(g); } // a held key must not answer for the player
+    return;
+  }
   const ready = fillable(g);
   if (ready.length) fillOrder(g, ready[0]);
   else sellSelected(g);
@@ -327,6 +338,8 @@ document.addEventListener('click', e => {
   const i = Number(el.dataset.i);
   const uid = Number(el.dataset.uid);
   if (el.dataset.act !== 'forecast') armFrost(null);
+  const asked = sellAllAsked();
+  askSellAll(false); // any other click calls off a waiting Sell all
   switch (el.dataset.act) {
     case 'begin': begin(); break;
     case 'act': if (farming()) after(() => interact(g)); return;
@@ -338,6 +351,10 @@ document.addEventListener('click', e => {
     case 'forecast': if (farming()) after(() => tryForecast(i)); return;
     case 'pick': toggleShip(g, uid); break;
     case 'sellProduce': sellSelected(g); break;
+    case 'askSellAll': askSellAll(true); play('select'); break;
+    // The second click of a double-click must not answer the question the first one asked.
+    case 'sellAll': if (e.detail > 1) askSellAll(asked); else if (asked) sellAll(g); break;
+    case 'keepAll': play('close'); break;
     case 'fill': fillOrder(g, i); break;
     case 'redraw': if (farming()) redrawHand(g); break;
     case 'close': closePanel(); break;

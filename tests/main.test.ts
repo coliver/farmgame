@@ -321,6 +321,63 @@ describe('main', () => {
     expect(g.modal).toBeNull();
   });
 
+  it('Sell all asks first, then sells the whole basket on a yes, by button or Enter', () => {
+    const g = game();
+    const asking = () => !!document.querySelector('.ship [data-act="sellAll"]');
+    const stock = () => { g.basket = [{ uid: 1, crop: 'kale', quality: 0 }, { uid: 2, crop: 'carrot', quality: 0 }]; };
+    /** Walk up to the bin with a full basket, so the panel is drawn with it. */
+    const open = () => { stock(); g.player = { x: 6, y: 4, facing: 'up' }; tap('KeyE'); };
+    open();
+    const money = g.money;
+    click('pick', { uid: '1' }); // a part pick makes no difference: all means all
+
+    click('askSellAll');
+    expect(asking()).toBe(true);
+    expect(g.basket).toHaveLength(2);
+    expect(document.querySelector('.ship .ask')!.textContent).toBe('Sell all 2 for $5?');
+    click('sellAll');
+    expect(g.basket).toHaveLength(0);
+    expect(g.money).toBe(money + 5);
+    expect(asking()).toBe(false);
+
+    tap('Escape');
+    open();
+    click('askSellAll');
+    key('Enter', { repeat: true }); // a held key does not answer
+    expect(asking()).toBe(true);
+    expect(g.basket).toHaveLength(2);
+    tap('NumpadEnter');
+    expect(g.basket).toHaveLength(0);
+    expect(g.money).toBe(money + 10);
+  });
+
+  it('Sell all is called off by Keep them, Escape, another click or closing the bin', () => {
+    const g = game();
+    const asking = () => !!document.querySelector('.ship [data-act="sellAll"]');
+    g.basket = [{ uid: 1, crop: 'kale', quality: 0 }];
+    g.player = { x: 6, y: 4, facing: 'up' };
+    tap('KeyE');
+    const money = g.money;
+    const ask = () => { click('askSellAll'); expect(asking()).toBe(true); };
+
+    ask(); click('keepAll');
+    expect(asking()).toBe(false);
+    ask(); tap('Escape');
+    expect(asking()).toBe(false);
+    expect(g.modal).toBe('ship'); // only the question closes
+    ask(); click('pick', { uid: '1' });
+    expect(asking()).toBe(false);
+    click('sellAll'); // a yes with no question waiting does nothing
+    ask();
+    document.querySelector('.ship [data-act="sellAll"]')!.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 }));
+    expect(asking()).toBe(true); // the tail of a double-click is not a yes
+    click('close');
+    tap('KeyE');
+    expect(asking()).toBe(false);
+    expect(g.basket).toHaveLength(1);
+    expect(g.money).toBe(money);
+  });
+
   it('Enter fills an order the pick matches, rather than selling it; so does its Fill button', () => {
     const g = game();
     g.orders = [

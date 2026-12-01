@@ -406,6 +406,7 @@ button.deck b {
 .modal h2 { font-family: var(--display); font-weight: normal; font-size: 30px; margin: 0 0 6px; }
 .modal .lede { font-style: italic; font-size: 18px; margin: 6px 0 14px; }
 .modal .actions { display: flex; gap: 10px; justify-content: center; margin-top: 16px; flex-wrap: wrap; }
+.modal .actions .ask { flex-basis: 100%; margin: 0; text-align: center; } /* the question sits above its answers */
 .modal .cols { display: grid; grid-template-columns: 1.4fr 1fr; gap: 24px; align-items: start; }
 .modal ul { padding-left: 18px; line-height: 1.5; }
 .modal.intro { text-align: center; max-width: 760px; }
