@@ -459,7 +459,7 @@ function helpModal() {
     <h2>The Almanac's Instructions</h2>
     <div class="cols">
       <div>
-        <p><b>Seeds are cards.</b> Each morning you draw up to ${TUNING.handSize} from your Pouch, and once a day you may swap the seeds still in your hand for as many fresh ones, free. Plant them, water them daily, and harvest when ripe.</p>
+        <p><b>Seeds</b> come from your Pouch. Each morning you draw up to ${TUNING.handSize}, and once a day you may swap the seeds still in your hand for as many fresh ones, free. Plant them, water them daily, and harvest when ripe.</p>
         <p><b>Sell anything</b> at the Shipping Bin. Better quality fetches more.</p>
         <p><b>Orders</b> come with each week: a few requests, such as three Carrots or the Three Sisters. Fill one at the bin for more than the produce would sell for. Unfilled orders simply lapse.</p>
         <p><b>Every step and action spends daylight.</b> When the sun sets you head home to sleep.</p>
@@ -676,7 +676,7 @@ function introScreen(g: Game) {
   return `<div class="modal intro">
     <div class="kicker">Almanac for the Year</div>
     <h1>Yield</h1>
-    <p class="lede">Seeds are cards. The field is yours. Grow what you like.</p>
+    <p class="lede">The field is yours. Grow what you like.</p>
     <div class="cols">
       <ul>
         <li>Walk the farm, <b>till</b>, <b>plant</b>, <b>water</b>, and <b>harvest</b><span class="keys-only"> (E)</span>. Every step spends daylight.</li>

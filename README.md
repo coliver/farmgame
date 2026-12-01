@@ -33,7 +33,7 @@ Every push to `main` runs the tests, builds the game and publishes it to GitHub 
 
 ## How to play
 
-1. **Seeds are cards.** Each morning you draw up to 7 from your Seed Pouch, from the seeds that grow this season. Once a day you can swap the seeds still in your hand for as many fresh ones, for free, and when the pile runs out it is reshuffled from the Pouch. Walk to the field, till a plot, plant a seed and water it every day it is growing.
+1. **Seeds come from your Pouch.** Each morning you draw up to 7, from the seeds that grow this season. Once a day you can swap the seeds still in your hand for as many fresh ones, for free, and when the pile runs out it is reshuffled from the Pouch. Walk to the field, till a plot, plant a seed and water it every day it is growing.
 2. **Daylight sets the pace.** Walking and farm actions move the clock. At sunset you head home to sleep; you can also sleep early at the farmhouse door. A tag at the tile you face says what `E` will do there and how many minutes it costs.
 3. **Sell anything.** Harvested produce goes into your Basket. At the Shipping Bin, pick any produce and sell it, or use **Sell all** to empty the Basket once you confirm. Each crop has a price; Silver sells for 1.5×, Gold 2×, Iridium 3×. Sort the cards by harvest order, crop, family, quality or price.
 4. **Fill orders.** Each week posts three orders, such as "3 Carrots", "4 Roots, Silver or better", "Three Sisters" or "4 different crops". Pick exactly what one asks for and fill it at the bin for about four times what the produce would sell for, and sometimes a new seed. Unfilled orders lapse quietly at the end of the week.

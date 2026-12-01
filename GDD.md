@@ -11,7 +11,7 @@ A section marked **Built** describes how the game plays now. A new design is mar
 ## 1. Pillars
 
 1. **Nothing is lost.** There is no game over, no quota to fail and no run to reset. A bad week is just a quieter week.
-2. **Seeds are cards.** Each morning you draw a hand of seeds from your Pouch. Choosing which to plant, and where, is the day's main decision.
+2. **Seeds are drawn.** Each morning you draw a hand of seeds from your Pouch. Choosing which to plant, and where, is the day's main decision.
 3. **The farm grows with you.** Soil you enrich stays rich. Heirlooms are kept for good. Cleared land stays cleared, and what you place stays where you put it until you move it. Crops caught out of season sleep rather than die. The farm you return to keeps getting better.
 4. **Daylight sets the rhythm, not the stakes.** Every step and action spends time, so a well laid-out farm gets more done in a day. Running out of daylight only ends the day.
 5. **Goals invite; they never punish.** Weekly orders and the Almanac give you something to aim for. Missing them costs nothing.
