@@ -1,0 +1,124 @@
+// @vitest-environment jsdom
+import { beforeEach, describe, expect, it } from 'vitest';
+import { FIELD, newRun, plotAt, seasonIdx, setCalendar, type Game } from '../src/game';
+import { devWanted } from '../src/dev-flag';
+import { giveMoney, giveSeeds, mountDevMenu, removeCrops, ripenCrops, setMoney } from '../src/dev';
+import { TUNING } from '../src/data';
+
+function farm() {
+  const g = newRun(7);
+  g.phase = 'farm';
+  return g;
+}
+function plant(g: Game, x: number, y: number) {
+  const p = plotAt(g, x, y)!;
+  p.tilled = true;
+  p.crop = { seed: { uid: 900 + x, crop: 'carrot', edition: 'none' }, age: 0, target: 3, ripe: false };
+  return p;
+}
+
+describe('dev cheats', () => {
+  it('give and set money, never below nothing', () => {
+    const g = farm();
+    giveMoney(g, 90);
+    expect(g.money).toBe(TUNING.startMoney + 90);
+    giveMoney(g, -1000);
+    expect(g.money).toBe(0);
+    setMoney(g, 55);
+    expect(g.money).toBe(55);
+  });
+
+  it('seeds in season go to the pouch and the hand; others only to the pouch', () => {
+    const g = farm();
+    const pouch = g.pouch.length, hand = g.hand.length;
+    giveSeeds(g, 'carrot', 'gold', 2);
+    expect(g.pouch.length).toBe(pouch + 2);
+    expect(g.hand.length).toBe(hand + 2);
+    expect(g.hand[g.selected]).toMatchObject({ crop: 'carrot', edition: 'gold' });
+    giveSeeds(g, 'melon'); // a summer crop, in spring
+    expect(g.pouch.length).toBe(pouch + 3);
+    expect(g.hand.length).toBe(hand + 2);
+  });
+
+  it('ripens and removes every crop, or only the faced one', () => {
+    const g = farm();
+    const a = plant(g, FIELD.x0, FIELD.y0), b = plant(g, FIELD.x0 + 1, FIELD.y0);
+    g.player = { x: FIELD.x0, y: FIELD.y0 - 1, facing: 'down' };
+    expect(ripenCrops(g, true)).toBe(1);
+    expect(a.crop).toMatchObject({ ripe: true, age: 3 });
+    expect(b.crop!.ripe).toBe(false);
+    expect(ripenCrops(g)).toBe(2);
+    expect(b.crop!.ripe).toBe(true);
+    expect(removeCrops(g, true)).toBe(1);
+    expect(a.crop).toBeNull();
+    expect(b.crop).not.toBeNull();
+    g.player.facing = 'up'; // nothing to the north
+    expect(removeCrops(g, true)).toBe(0);
+    expect(removeCrops(g)).toBe(1);
+    expect(b.crop).toBeNull();
+  });
+
+  it('sets the calendar, with a fresh week, and the day count that follows', () => {
+    const g = farm();
+    setCalendar(g, 7, 2, 4); // year 2, Fall
+    expect(seasonIdx(g)).toBe(2);
+    expect(g.week).toBe(2);
+    expect(g.dayInWeek).toBe(4);
+    expect(g.dayCount).toBe((6 * TUNING.weeksPerSeason + 1) * TUNING.weekDays + 4);
+    expect(g.minutes).toBe(0);
+    expect(g.hand.length).toBeGreaterThan(0);
+    setCalendar(g, 1, 9, 9); // out of range clamps
+    expect([g.week, g.dayInWeek]).toEqual([TUNING.weeksPerSeason, TUNING.weekDays]);
+    g.phase = 'shop';
+    setCalendar(g, 1, 1, 1);
+    expect(g.phase).toBe('farm');
+  });
+});
+
+describe('dev flag', () => {
+  beforeEach(() => localStorage.clear());
+  it('?dev turns it on and the browser remembers; ?dev=0 forgets', () => {
+    expect(devWanted('')).toBe(false);
+    expect(devWanted('?dev')).toBe(true);
+    expect(devWanted('')).toBe(true);
+    expect(devWanted('?dev=0')).toBe(false);
+    expect(devWanted('')).toBe(false);
+  });
+});
+
+describe('dev panel', () => {
+  it('opens on the backquote key, acts on the live game and keeps its keys from the game', () => {
+    document.body.innerHTML = '';
+    let g = farm();
+    let refreshed = 0;
+    const seen: string[] = [];
+    window.addEventListener('keydown', e => seen.push(e.code));
+    mountDevMenu({ game: () => g, refresh: () => { refreshed++; } });
+    const panel = document.getElementById('dev-menu')!;
+    expect(panel.hidden).toBe(true);
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Backquote', cancelable: true }));
+    expect(panel.hidden).toBe(false);
+
+    const set = (name: string, v: string) => { (panel.querySelector(`[name="${name}"]`) as HTMLInputElement).value = v; };
+    const press = (k: string) => panel.querySelector<HTMLElement>(`[data-dev="${k}"]`)!.click();
+    set('money', '250'); press('give');
+    expect(g.money).toBe(TUNING.startMoney + 250);
+    set('year', '3'); set('season', '1'); set('week', '3'); set('day', '2'); press('go');
+    expect([g.season, g.week, g.dayInWeek]).toEqual([10, 3, 2]);
+    set('crop', 'melon'); set('edition', 'iridium'); set('count', '2'); press('seed');
+    expect(g.pouch.filter(s => s.crop === 'melon' && s.edition === 'iridium').length).toBe(2);
+    expect(g.hand.some(s => s.crop === 'melon')).toBe(true);
+    plant(g, FIELD.x0, FIELD.y0);
+    press('ripenAll');
+    expect(plotAt(g, FIELD.x0, FIELD.y0)!.crop!.ripe).toBe(true);
+    press('removeAll');
+    expect(plotAt(g, FIELD.x0, FIELD.y0)!.crop).toBeNull();
+    expect(refreshed).toBeGreaterThanOrEqual(5);
+
+    panel.querySelector('input')!.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW', bubbles: true }));
+    expect(seen).not.toContain('KeyW');
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Backquote', cancelable: true }));
+    expect(panel.hidden).toBe(true);
+    g = farm();
+  });
+});

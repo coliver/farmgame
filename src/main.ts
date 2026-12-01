@@ -10,6 +10,7 @@ import { PAGE_IDS, type PageId } from './almanac';
 import { CH, CW, actFor, draw, drawPortrait, type View } from './render';
 import { look, randomLook, replaceLook, setLook, type Part } from './farmer';
 import { loadGame, saveGame } from './save';
+import { devWanted } from './dev-flag';
 import { setSortMode, type SortMode } from './sort';
 import { CROPS, WORK_ORDER, type FixtureId } from './data';
 import {
@@ -457,6 +458,9 @@ function frame(now: number) {
   if (now - lastToast > 200) { renderToasts(g); lastToast = now; }
   requestAnimationFrame(frame);
 }
+
+// The dev menu is for testing: it loads only when asked for with ?dev in the address.
+if (devWanted()) import('./dev').then(d => d.mountDevMenu({ game: () => g, refresh }));
 
 initTips();
 refresh();

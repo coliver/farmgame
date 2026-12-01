@@ -291,6 +291,20 @@ function startWeek(g: Game) {
   if (g.weather !== 'fair') say(g, `${WEATHER[g.weather].name} this week. ${WEATHER[g.weather].text}.`);
 }
 
+/**
+ * Dev menu: move the calendar to a day. That week starts afresh (weather, board, hand) and the
+ * farm is on its morning; crops and money are left as they are.
+ */
+export function setCalendar(g: Game, season: number, week: number, day: number) {
+  g.season = Math.max(1, Math.floor(season));
+  g.week = Math.min(TUNING.weeksPerSeason, Math.max(1, Math.floor(week)));
+  day = Math.min(TUNING.weekDays, Math.max(1, Math.floor(day)));
+  g.dayCount = ((g.season - 1) * TUNING.weeksPerSeason + g.week - 1) * TUNING.weekDays + day;
+  g.phase = 'farm'; g.modal = null; g.pack = null; g.summary = null; g.fair = null;
+  startWeek(g);
+  g.dayInWeek = day;
+}
+
 function rollWeather(g: Game): WeatherId {
   const odds = Object.entries(WEATHER_ODDS[seasonIdx(g)]) as [WeatherId, number][];
   let r = rand(g) * odds.reduce((sum, [, w]) => sum + w, 0);

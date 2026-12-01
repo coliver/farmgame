@@ -1,0 +1,145 @@
+// The dev menu: cheats for testing. Off for players; `?dev` in the address turns it on and
+// remembers it in this browser, `?dev=0` turns it off. It lives apart from the game's own panels,
+// and its keys never reach the game.
+import './dev.css';
+import { CROPS, EDITION_TEXT, SEASON_NAMES, TUNING, seasonList, inSeason, type CropId, type Edition } from './data';
+import { facingTile, plotAt, seasonIdx, setCalendar, yearOf, say, type Game, type Plot } from './game';
+
+const EDITIONS = Object.keys(EDITION_TEXT) as Edition[];
+const CROP_IDS = Object.keys(CROPS) as CropId[];
+
+// ---------------------------------------------------------------- cheats
+
+export function giveMoney(g: Game, amount: number) {
+  g.money = Math.max(0, g.money + Math.round(amount));
+}
+
+export function setMoney(g: Game, amount: number) {
+  g.money = Math.max(0, Math.round(amount));
+}
+
+/** Add seeds to the Pouch. Ones that grow this season also go straight into the hand, and the last is picked. */
+export function giveSeeds(g: Game, crop: CropId, edition: Edition = 'none', count = 1): number {
+  const n = Math.min(20, Math.max(0, Math.floor(count)));
+  for (let i = 0; i < n; i++) {
+    const seed = { uid: g.nextUid++, crop, edition };
+    g.pouch.push(seed);
+    if (inSeason(crop, seasonIdx(g))) { g.hand.push(seed); g.selected = g.hand.length - 1; }
+  }
+  return n;
+}
+
+/** The plot on the tile the farmer faces, if it holds a crop. */
+export function facingPlot(g: Game): Plot | null {
+  const { x, y } = facingTile(g);
+  const plot = plotAt(g, x, y);
+  return plot?.crop ? plot : null;
+}
+
+const ripen = (p: Plot) => { if (p.crop) { p.crop.age = p.crop.target; p.crop.ripe = true; } };
+
+/** Ripen every crop, or only the one faced. Returns how many were ripened. */
+export function ripenCrops(g: Game, only = false): number {
+  const plots = only ? [facingPlot(g)].filter((p): p is Plot => !!p) : g.plots.filter(p => p.crop);
+  plots.forEach(ripen);
+  return plots.length;
+}
+
+/** Pull up every crop, or only the one faced. Returns how many were removed. */
+export function removeCrops(g: Game, only = false): number {
+  const plots = only ? [facingPlot(g)].filter((p): p is Plot => !!p) : g.plots.filter(p => p.crop);
+  for (const p of plots) p.crop = null;
+  return plots.length;
+}
+
+// ---------------------------------------------------------------- panel
+
+const num = (root: ParentNode, name: string) => Number((root.querySelector(`[name="${name}"]`) as HTMLInputElement).value);
+const val = (root: ParentNode, name: string) => (root.querySelector(`[name="${name}"]`) as HTMLInputElement).value;
+const options = (items: [string, string][], chosen = '') =>
+  items.map(([v, label]) => `<option value="${v}"${v === chosen ? ' selected' : ''}>${label}</option>`).join('');
+const range = (n: number) => Array.from({ length: n }, (_, i) => i + 1);
+
+function panelHtml(g: Game) {
+  const crops = CROP_IDS.map(c => [c, `${CROPS[c].name} (${seasonList(c)})`] as [string, string]);
+  return `
+    <h2>Dev menu <kbd>\`</kbd></h2>
+    <section><h3>Money <small id="dev-money">$${g.money}</small></h3>
+      <div class="row"><input name="money" type="number" value="100" aria-label="Amount">
+        <button data-dev="give">Give</button><button data-dev="setMoney">Set</button></div></section>
+    <section><h3>Calendar</h3>
+      <div class="row">
+        <label>Year <input name="year" type="number" min="1" value="${yearOf(g)}"></label>
+        <label>Season <select name="season">${options(SEASON_NAMES.map((n, i) => [String(i), n]), String(seasonIdx(g)))}</select></label>
+      </div><div class="row">
+        <label>Week <select name="week">${options(range(TUNING.weeksPerSeason).map(n => [String(n), String(n)]), String(g.week))}</select></label>
+        <label>Day <select name="day">${options(range(TUNING.weekDays).map(n => [String(n), String(n)]), String(g.dayInWeek))}</select></label>
+        <button data-dev="go">Go</button></div></section>
+    <section><h3>Seeds</h3>
+      <div class="row"><select name="crop" aria-label="Crop">${options(crops)}</select></div>
+      <div class="row"><select name="edition" aria-label="Edition">${options(EDITIONS.map(e => [e, e === 'none' ? 'Plain' : `${e[0].toUpperCase()}${e.slice(1)}`]))}</select>
+        <input name="count" type="number" min="1" max="20" value="1" aria-label="How many">
+        <button data-dev="seed">Give</button></div></section>
+    <section><h3>Crops</h3>
+      <div class="row"><button data-dev="ripenAll">Ripen all</button><button data-dev="ripenOne">Ripen faced</button></div>
+      <div class="row"><button data-dev="removeAll">Remove all</button><button data-dev="removeOne">Remove faced</button></div></section>
+    <p id="dev-note" role="status"></p>`;
+}
+
+export interface DevHost { game: () => Game; refresh: () => void }
+
+/** Add the menu's button and panel to the page. The backquote key opens and closes it. */
+export function mountDevMenu(host: DevHost) {
+  const tab = document.createElement('button');
+  tab.id = 'dev-tab'; tab.textContent = 'Dev'; tab.setAttribute('aria-expanded', 'false');
+  const panel = document.createElement('aside');
+  panel.id = 'dev-menu'; panel.hidden = true; panel.setAttribute('aria-label', 'Dev menu');
+  document.body.append(tab, panel);
+
+  const toggle = (open = panel.hidden) => {
+    if (open) panel.innerHTML = panelHtml(host.game());
+    panel.hidden = !open;
+    tab.setAttribute('aria-expanded', String(open));
+  };
+  const note = (text: string) => { panel.querySelector('#dev-note')!.textContent = text; };
+  const done = (text: string) => {
+    note(text);
+    host.refresh();
+    const m = panel.querySelector('#dev-money');
+    if (m) m.textContent = `$${host.game().money}`;
+  };
+
+  const actions: Record<string, (g: Game) => void> = {
+    give: g => { giveMoney(g, num(panel, 'money')); done(`You have $${g.money}.`); },
+    setMoney: g => { setMoney(g, num(panel, 'money')); done(`You have $${g.money}.`); },
+    go: g => {
+      setCalendar(g, (num(panel, 'year') - 1) * 4 + num(panel, 'season') + 1, num(panel, 'week'), num(panel, 'day'));
+      say(g, `${SEASON_NAMES[seasonIdx(g)]}, year ${yearOf(g)}, week ${g.week}, day ${g.dayInWeek}.`);
+      done('Calendar set. That week begins afresh.');
+    },
+    seed: g => {
+      const crop = val(panel, 'crop') as CropId, edition = val(panel, 'edition') as Edition;
+      const n = giveSeeds(g, crop, edition, num(panel, 'count'));
+      const grows = inSeason(crop, seasonIdx(g)) as boolean;
+      done(`${n} × ${CROPS[crop].name} added to the Pouch${grows ? ' and your hand' : '. Out of season, so not in your hand'}.`);
+    },
+    ripenAll: g => done(`${ripenCrops(g)} crops ripe.`),
+    ripenOne: g => { const n = ripenCrops(g, true); done(n ? 'Ripe.' : 'No crop on the tile you face.'); },
+    removeAll: g => done(`${removeCrops(g)} crops pulled up.`),
+    removeOne: g => { const n = removeCrops(g, true); done(n ? 'Pulled up.' : 'No crop on the tile you face.'); },
+  };
+
+  panel.addEventListener('click', e => {
+    const key = (e.target as HTMLElement).closest<HTMLElement>('[data-dev]')?.dataset.dev;
+    if (key) actions[key]?.(host.game());
+  });
+  // Typing in the panel must not walk the farmer or pick seeds.
+  for (const type of ['keydown', 'keyup'] as const) panel.addEventListener(type, e => e.stopPropagation());
+  tab.addEventListener('click', () => toggle());
+  window.addEventListener('keydown', e => {
+    if (e.code !== 'Backquote' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    e.preventDefault();
+    toggle();
+  });
+  return { toggle };
+}
