@@ -37,7 +37,7 @@ Every push to `main` runs the tests, builds the game and publishes it to GitHub 
 2. **Daylight sets the pace.** Walking and farm actions move the clock. At sunset you head home to sleep; you can also sleep early at the farmhouse door. A tag at the tile you face says what `E` will do there and how many minutes it costs.
 3. **Sell anything.** Harvested produce goes into your Basket. At the Shipping Bin, pick any produce and sell it, or use **Sell all** to empty the Basket once you confirm. Each crop has a price; Silver sells for 1.5×, Gold 2×, Iridium 3×. Sort the cards by harvest order, crop, family, quality or price.
 4. **Fill orders.** Each week posts three orders, such as "3 Carrots", "4 Roots, Silver or better", "Three Sisters" or "4 different crops". Pick exactly what one asks for and fill it at the bin for about four times what the produce would sell for, and sometimes a new seed. Unfilled orders lapse quietly at the end of the week.
-5. **Visit the Traveling Cart.** Every week runs 5 days; then the Cart calls with two Heirlooms, two packs (Seed Packets or Forecast Packs), and everything for the farm.
+5. **Visit the Traveling Cart.** Every week runs 5 days; then the Cart calls with two Heirlooms, two packs (Seed Packets or Forecast Packs), everything for the farm, and Works.
 6. **Make the farm your own.** The Cart can clear the bramble meadows at either end of the field for more ground, and sells Sprinklers, stepping stones, fences, flower beds, a bee skep, lanterns, benches and a scarecrow. Place them with `R` on grass or untilled field; `U` lifts one back into your shed whenever you like, for nothing. Stepping stones, like the lane, take 3 minutes a step instead of 5.
 
 **Works** are for the coins left over. The Cart builds improvements a stage at a time, $1,000, then $2,500, then $5,000: ducks, a jetty and a willow for the pond; roses, thatch and a dovecote for the farmhouse; cobbles, gates and lamps for the lane; blossom, an owl with nesting birds and an old oak with a swing around the edge. They earn nothing.
@@ -111,9 +111,9 @@ On any panel, `Tab` moves between its buttons and cards, and `Enter` or `Space` 
 
 ## Prototype contents
 
-18 crops across four seasons · 6 kinds of weather · the harvest fair · 4 kinds of order · 11 Heirlooms · 6 Forecasts · 4 seed editions · 2 meadows to clear · 8 things to place · the 90-entry Almanac and its 6 keepsakes · the Cart · synthesised sound and music · autosave.
+18 crops across four seasons · 6 kinds of weather · the harvest fair · 4 kinds of order · 11 Heirlooms · 6 Forecasts · 4 seed editions · 2 meadows to clear · 8 things to place · 4 works of 3 stages each · the harvest feast in 3 sizes · the 90-entry Almanac and its 6 keepsakes · the Cart · synthesised sound and music · autosave.
 
-Open questions are in [GDD.md](GDD.md) §12.5. Heirloom and homestead prices were set with a simulated player; once everything lasting is bought, during the second year, coins gather again.
+Open questions are in [GDD.md](GDD.md) §12.5. Prices were set with a simulated player; works and feasts take the coins left after the second year, until income outgrows them around year 6.
 
 ## Code map
 
@@ -143,7 +143,7 @@ Runs are driven by a seeded random generator (`newRun(seed)`), so tests are repr
 
 [sim/](sim/) holds a bot that farms through the real rules, used to set prices and to measure how fast the Almanac fills. It walks, waters, fills orders and shops, so its figures follow any change to the game. It is greedy and simple: it buys as soon as it can and never decorates, so compare one setting with another more than you trust any figure as what a person will do. The same farms are played on every run. To try a price or a rule, change it in [src/data.ts](src/data.ts) and run it again.
 
-`npm run sim -- --help` lists the options, such as `--farms`, `--weeks`, `--order sprinklers` (buy Sprinklers before land), `--idle` (buy nothing) and `--water-cap` (stop planting when too much needs watering). `--weeks 72` plays six years, long enough for most farms to fill the book. The work is shared across the processor's cores. `npx tsc -p sim --noEmit` typechecks it.
+`npm run sim -- --help` lists the options, such as `--farms`, `--weeks`, `--order sprinklers` (buy Sprinklers before land), `--idle` (buy nothing), `--no-works` (stop at the lasting purchases) and `--water-cap` (stop planting when too much needs watering). `--weeks 72` plays six years, long enough for most farms to fill the book. The work is shared across the processor's cores. `npx tsc -p sim --noEmit` typechecks it.
 
 ## Tests
 

@@ -4,7 +4,7 @@
 
 Version 0.9 · 2026-12-01
 
-A section marked **Built** describes how the game plays now. A new design is marked **Planned** until it is built, or **Proposed** while it waits for approval. Numbers in Built sections match [src/data.ts](src/data.ts), [src/orders.ts](src/orders.ts) and [src/almanac.ts](src/almanac.ts); if they disagree, the code wins and this document should be corrected.
+A section marked **Built** describes how the game plays now. A new design is marked **Planned** until it is built, or **Proposed** while it waits for approval; there are none at present. Numbers in Built sections match [src/data.ts](src/data.ts), [src/orders.ts](src/orders.ts) and [src/almanac.ts](src/almanac.ts); if they disagree, the code wins and this document should be corrected.
 
 ---
 
@@ -180,6 +180,8 @@ At each fair you may host one feast. It earns nothing, and skipping it costs not
 
 Every feast leaves a pennant under the farmhouse eave, coloured by its size; the newest twelve show. On the fair screen, `Q` `W` `E` host one on a second press, and a click or tap hosts at once. Hosting sets off a shower of leaves.
 
+**Measured** (same run): hosting the largest feast it can once every work is built, the simulated player's first is at the week 72 fair, and its first Grand feast at week 84.
+
 ## 7. Seed editions and Forecasts · Built
 
 **Seed editions** belong to a seed card and come from Seed Packets, Forecasts or the fair's prize:
@@ -232,7 +234,7 @@ Great improvements to the farm, bought at the Cart a stage at a time, from the f
 | Woodland edge | Blossom and autumn colour | Owl and nesting birds | Old oak with a rope swing |
 
 - The Cart's third row, **Works**, shows the next stage of each. Keys `Q` `W` `E` `R` buy them, on a second press, since two of those keys also walk and act on the farm. A click or tap buys at once.
-- All twelve cost $34,000. Coins recorded from the simulated player suggest the last is bought around week 66.
+- All twelve cost $34,000. **Measured** (`npm run sim -- --weeks 96`, 200 farms): the simulated player builds the cheapest stage it can once everything lasting is owned. Median weeks: every first stage by 27, every second by 41, every third by 66 (63–69 for four farms in five).
 
 ## 9. Heirlooms · Built
 
@@ -310,7 +312,7 @@ A new farm starts a new book. A farm saved before the Almanac gets one begun fro
 - **Measured** (Step 2): a simulated player over 40 farms earned a median of about $70, $170 and $210 in the three weeks of Spring, $205–250 a week in Summer, $240–280 in Fall and $200–230 in Winter. Orders made up 60% of the first week's income, then 17–40%. The first year closed with about $1,300 in the purse.
 - The player pulled up sleeping crops whenever it ran out of empty plots. A version that never did had nearly the whole field asleep by the second Winter, and earned under $75 a week. This is why pulling up is free.
 - **Money sinks** (Step 3): the heirlooms ($2,490 in all), the two meadows ($2,300), Sprinklers, and decoration without limit. Before Step 3 the first year closed with about $1,300 unspent, because the Cart ran out of things worth buying from Summer on.
-- **Measured** (Step 3): a simulated player ([sim/](sim/), `npm run sim`) on 200 farms buys heirlooms as soon as it can, then the meadows, then up to 12 Sprinklers, and never buys decoration. Medians:
+- **Measured** (Step 3): a simulated player ([sim/](sim/), `npm run sim -- --no-works`, which leaves out Step 6) on 200 farms buys heirlooms as soon as it can, then the meadows, then up to 12 Sprinklers, and never buys decoration. Medians:
 
 | | Result |
 |---|---|
@@ -322,11 +324,13 @@ A new farm starts a new book. A farm saved before the Almanac gets one begun fro
 | Coins at the end of year 1 / year 2 | $356 / $2,807 |
 | Orders' share of income | 56%, 36%, 27% in Spring; 13–15% in the second Summer |
 
-- Buying Sprinklers before the meadows instead places all 12 by week 16, owns every heirloom by week 13, and ends year 2 with $3,516.
+- Buying Sprinklers before the meadows instead (`--order sprinklers --no-works`) places all 12 by week 16, owns every heirloom by week 13, and ends year 2 with $3,516.
 - In week 1 nothing lasting is affordable (the player has about $80): the first Cart is for packs and decoration.
 - **Meadows earn nothing by themselves.** The extra ground spreads the same seed hand and daylight thinner, and the simulated player earned slightly less with it ($6–13 a week). With Sprinklers on every plot it earned $9 a week more. They are bought for room, not return.
 - **Value of each heirloom**, in extra income a week, on a new farm and on a fully developed one: Horn of Plenty $20 and $38; Lucky Clover $22 and $38; Big Basket $15 and $36; Sweet Tooth $12 and $26; Golden Hoe $6 and $11; Kitchen Garden $4 and $7. At these prices most pay for themselves in 5–25 weeks. The slowest are Kitchen Garden (30–54), Golden Hoe (25–44), Threshing Floor on a new farm (33) and the Copper Can once Sprinklers are down (45). The simulator cannot judge the Seed Tin, whose value is a second choice of seeds.
-- **Still open:** every lasting purchase is made by about week 21, and coins gather again after it: a median of about $39,000 after six years.
+- Without Step 6, every lasting purchase is made by about week 21, and a median of about $39,000 has gathered after six years.
+- **Measured** (Step 6): works (§8.3) and feasts (§6.3) take those coins. Income is unchanged, since neither earns. Median coins at the end of years 2 to 8: $448, $1,341, $2,295, $2,611, $1,942, $2,537 and $3,731.
+- **Still open:** a year's income passes the Grand feast's $10,000 in about year 6 and reaches $11,270 in year 8, so coins begin to gather again, slowly.
 
 ## 12. Roadmap
 
@@ -351,7 +355,7 @@ Built: see §8 and §9. Left out for now: the Cart moving onto the map as a week
 Built as proposed: see §10. Left out: pages for weather, seed editions and decorations; rewards that earn; and one book spanning every farm. One addition: a farm that gets its book late is also given stamps for the orders filled that week.
 
 ### 12.4 Works and the harvest feast (Step 6)
-Built: see §8.3 and §6.3. It answers what coins buy once everything lasting is owned. An orchard was set aside, because fruit would earn and make coins gather faster. The Almanac stays at 90 entries.
+Built as planned: see §8.3 and §6.3. One change: the keys ask for a second press. It answers what coins buy once everything lasting is owned. An orchard was set aside, because fruit would earn and make coins gather faster. The Almanac stays at 90 entries.
 
 ### 12.5 Open questions
 - How often should orders ask for Silver or Gold once soil improves across the farm?
@@ -366,6 +370,8 @@ Built: see §8.3 and §6.3. It answers what coins buy once everything lasting is
 - Is a third piece of land worth having, such as an orchard north of the lane?
 - Iridium makes the last stretch of the Almanac long, with chance deciding much of it (an Iridium seed, or the Lucky Clover on a Gold harvest). Should there be a surer way?
 - Should the Almanac have more pages once these are full?
+- Income outgrows the Grand feast from about year 6. Is a larger feast, or more works, worth having?
+- Should works and feasts be recorded in the Almanac?
 
 ## 13. Controls · Built
 

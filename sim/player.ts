@@ -4,11 +4,11 @@
 // comparisons between settings more than as predictions of what a person will do.
 import {
   H, W, basketSize, buy, buyHomestead, canSize, choosePack, compostSeed, dayLength, fertilise, fillOrder, fixtureAt,
-  homestead, interact, isDormant, leaveFair, leaveShop, move, newRun, placeFixture, plotAt, redrawHand,
+  buyWork, homestead, hostFeast, interact, nextStage, isDormant, leaveFair, leaveShop, move, newRun, placeFixture, plotAt, redrawHand,
   sellSelected, skipPack, sleep, untill, useForecast, walkable,
   type Dir, type Game, type Phase, type Seed,
 } from '../src/game';
-import { CROPS, FIXTURES, HEIRLOOMS, LAND, TUNING, type CropId, type Family, type HeirloomId, type KeepsakeId, type LandId } from '../src/data';
+import { CROPS, FEASTS, FEAST_ORDER, WORK_ORDER, FIXTURES, HEIRLOOMS, LAND, TUNING, type CropId, type Family, type HeirloomId, type KeepsakeId, type LandId } from '../src/data';
 import { SISTERS, fills } from '../src/orders';
 
 export interface Options {
@@ -20,13 +20,16 @@ export interface Options {
   sprinklers: number;
   /** It stops planting while this many growing crops need watering by hand; 0 plants whenever it can. */
   waterCap: number;
+  /** Once everything lasting is owned, build the cheapest work it can, and when all are built, host
+   *  the largest feast it can at each fair. */
+  works: boolean;
 }
-export const DEFAULTS: Options = { buying: true, order: 'land', sprinklers: 12, waterCap: 0 };
+export const DEFAULTS: Options = { buying: true, order: 'land', sprinklers: 12, waterCap: 0, works: true };
 
 /** What a farm owns from its first morning, for measuring what a purchase is worth. */
 export interface Kit { heirlooms: HeirloomId[]; land: LandId[]; sprinklers: number }
 
-export interface Spend { heirloom: number; land: number; sprinkler: number; pack: number; items: number }
+export interface Spend { heirloom: number; land: number; sprinkler: number; pack: number; work: number; feast: number; items: number }
 export interface Tally {
   orderCoins: number;
   /** Produce sold at the bin, by family, and how much of it was Gold or better. */
@@ -49,6 +52,10 @@ export interface Week {
   heirlooms: number;
   land: number;
   sprinklers: number;
+  /** Stages of works built, and feasts hosted, so far. */
+  works: number;
+  feasts: number;
+  grand: number;
   /** Almanac entries written so far, and the keepsakes they have earned. */
   book: number;
   keepsakes: KeepsakeId[];
@@ -267,6 +274,24 @@ function atCart(g: Game, opts: Options, s: Spend) {
       if (choosePack(g, Math.max(0, k))) skipPack(g);
     }
   });
+  while (opts.works && allLasting(g, opts)) {
+    const next = WORK_ORDER.map((id, i) => ({ i, stage: nextStage(g, id) })).filter(w => w.stage && w.stage.cost <= g.money)
+      .sort((a, b) => a.stage!.cost - b.stage!.cost)[0];
+    if (!next) break;
+    pay('work', () => buyWork(g, next.i));
+  }
+}
+
+const allLasting = (g: Game, opts: Options) => g.heirlooms.length === Object.keys(HEIRLOOMS).length
+  && g.land.length === Object.keys(LAND).length && g.fixtures.filter(f => f.id === 'sprinkler').length + (g.shed.sprinkler ?? 0) >= opts.sprinklers;
+
+/** The largest feast the purse covers, once there is nothing left to build. Returns what it cost. */
+function atFair(g: Game, opts: Options) {
+  if (!opts.buying || !opts.works || WORK_ORDER.some(id => nextStage(g, id))) return 0;
+  const i = FEAST_ORDER.reduce((best, id, k) => (FEASTS[id].cost <= g.money ? k : best), -1);
+  const before = g.money;
+  if (i >= 0) hostFeast(g, i);
+  return before - g.money;
 }
 
 // ---------------------------------------------------------------- a farm
@@ -293,18 +318,21 @@ export function play(seed: number, weeks: number, opts: Options = DEFAULTS, kit?
       if (g.phase === 'farm' && g.dayCount === day) sleep(g);
     }
     // the week's last night changes the phase, which the compiler can't see from the loop above
-    if ((g.phase as Phase) === 'fair') { choosePack(g, 0); leaveFair(g); }
+    let feast = 0;
+    if ((g.phase as Phase) === 'fair') { choosePack(g, 0); feast = atFair(g, opts); leaveFair(g); }
     const earned = g.summary!.earned;
     const purseBefore = g.money;
     const affordable = [...g.shop.filter(it => it.kind === 'heirloom'), ...homestead(g).filter(h => h.kind === 'land')]
       .filter(it => it.cost <= g.money).length;
-    const spend: Spend = { heirloom: 0, land: 0, sprinkler: 0, pack: 0, items: 0 };
+    const spend: Spend = { heirloom: 0, land: 0, sprinkler: 0, pack: 0, work: 0, feast, items: feast ? 1 : 0 };
     if (opts.buying) atCart(g, opts, spend);
     out.push({
       earned, purseBefore, money: g.money, spend,
       heirlooms: g.heirlooms.length, land: g.land.length,
       sprinklers: g.fixtures.filter(f => f.id === 'sprinkler').length,
       affordable, empties: fieldTiles(g).filter(([x, y]) => !plotAt(g, x, y)!.crop && !fixtureAt(g, x, y)).length, tally,
+      works: WORK_ORDER.reduce((n, id) => n + (g.works[id] ?? 0), 0),
+      feasts: g.feasts.length, grand: g.feasts.filter(f => f.size === 'grand').length,
       book: Object.keys(g.almanac.found).length, keepsakes: [...g.almanac.keepsakes],
     });
     leaveShop(g);
