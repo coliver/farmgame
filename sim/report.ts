@@ -1,5 +1,5 @@
 // Turns the simulated player's weeks into tables.
-import { FAMILY_HEIRLOOM, FIXTURES, HEIRLOOMS, TUNING, type Family } from '../src/data';
+import { FAMILY_HEIRLOOM, FIXTURES, HEIRLOOMS, TUNING, WORKS, type Family } from '../src/data';
 import { ENTRY_COUNT, SETS } from '../src/almanac';
 import { priceOf, type Context, type Item, type Week } from './player';
 
@@ -16,6 +16,7 @@ export function margin(xs: number[]) {
   return 1.96 * Math.sqrt(sum(xs.map(x => (x - m) ** 2)) / (xs.length - 1) / xs.length);
 }
 
+const STAGES = Object.values(WORKS).reduce((n, w) => n + w.stages.length, 0);
 const WEEKS_PER_YEAR = TUNING.weeksPerSeason * 4;
 /** Whole coins: a median of an even number of farms can fall on a half. */
 const coins = (v: number) => '$' + Math.round(v);
@@ -26,7 +27,7 @@ export function weeklyReport(farms: Week[][]): string {
   const n = farms.length, weeks = farms[0].length;
   const lines = [
     `${n} farms, ${weeks} weeks. Medians for earn, before, after and empty; the rest are averages.`,
-    'week      earn order%  before  after  buys heirl  land sprk canBuy% outTime% dry% empty plant/day book',
+    'week      earn order%  before  after  buys heirl  land sprk canBuy% outTime% dry% empty plant/day book works',
   ];
   for (let w = 0; w < weeks; w++) {
     const r = farms.map(f => f[w]);
@@ -40,7 +41,7 @@ export function weeklyReport(farms: Week[][]): string {
       col(mean(of(x => x.spend.items)), 5, 1), col(mean(of(x => x.heirlooms)), 5, 1), col(mean(of(x => x.land)), 5, 1),
       col(mean(of(x => x.sprinklers)), 4, 1), col((100 * r.filter(x => x.affordable > 0).length) / n, 7),
       col((100 * sum(of(x => x.tally.outOfTime))) / days, 8), col((100 * sum(of(x => x.tally.dry))) / (sum(of(x => x.tally.growing)) || 1), 4),
-      col(median(of(x => x.empties)), 5), col(sum(of(x => x.tally.planted)) / days, 9, 1), col(median(of(x => x.book)), 4),
+      col(median(of(x => x.empties)), 5), col(sum(of(x => x.tally.planted)) / days, 9, 1), col(median(of(x => x.book)), 4), col(mean(of(x => x.works)), 5, 1),
     ].join(' '));
   }
   lines.push('', 'First week each milestone is reached (median, and 10th to 90th percentile):');
@@ -54,6 +55,11 @@ export function weeklyReport(farms: Week[][]): string {
     ['half the book', x => x.book >= ENTRY_COUNT / 2],
     ...SETS.map((s): [string, (x: Week) => boolean] => [FIXTURES[s.keepsake].name.toLowerCase(), x => x.keepsakes.includes(s.keepsake)]),
     ['the whole book', x => x.book >= ENTRY_COUNT],
+    ['4 work stages', x => x.works >= 4],
+    ['8 work stages', x => x.works >= 8],
+    ['every work', x => x.works >= STAGES],
+    ['first feast', x => x.feasts >= 1],
+    ['a grand feast', x => x.grand >= 1],
   ];
   for (const [name, reached] of milestones) {
     const at = farms.map(f => f.findIndex(reached) + 1).filter(Boolean).sort((a, b) => a - b);
@@ -65,7 +71,7 @@ export function weeklyReport(farms: Week[][]): string {
     const total = (get: (x: Week) => number) => median(year.map(f => sum(f.map(get))));
     const spent = (get: (x: Week) => number) => coins(total(get));
     lines.push('', `Year ${y + 1} medians: income ${spent(x => x.earned)}, coins at the end ${coins(median(year.map(f => f[WEEKS_PER_YEAR - 1].money)))}`,
-      `  spent: heirlooms ${spent(x => x.spend.heirloom)}, land ${spent(x => x.spend.land)}, sprinklers ${spent(x => x.spend.sprinkler)}, packs ${spent(x => x.spend.pack)}`);
+      `  spent: heirlooms ${spent(x => x.spend.heirloom)}, land ${spent(x => x.spend.land)}, sprinklers ${spent(x => x.spend.sprinkler)}, packs ${spent(x => x.spend.pack)}, works ${spent(x => x.spend.work)}, feasts ${spent(x => x.spend.feast)}`);
   }
   return lines.join('\n');
 }
