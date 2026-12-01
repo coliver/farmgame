@@ -11,7 +11,7 @@ A section marked **Built** describes how the game plays now. A new design is mar
 ## 1. Pillars
 
 1. **Nothing is lost.** There is no game over, no quota to fail and no run to reset. A bad week is just a quieter week.
-2. **Seeds are drawn.** Each morning you draw a hand of seeds from your Pouch. Choosing which to plant, and where, is the day's main decision.
+2. **Seeds are chosen.** Every seed in your Pouch that grows this season is on offer each day. Choosing which to plant, and where, is the day's main decision.
 3. **The farm grows with you.** Soil you enrich stays rich. Heirlooms are kept for good. Cleared land stays cleared, and what you place stays where you put it until you move it. Crops caught out of season sleep rather than die. The farm you return to keeps getting better.
 4. **Daylight sets the rhythm, not the stakes.** Every step and action spends time, so a well laid-out farm gets more done in a day. Running out of daylight only ends the day.
 5. **Goals invite; they never punish.** Weekly orders and the Almanac give you something to aim for. Missing them costs nothing.
@@ -38,8 +38,8 @@ The cozy direction keeps the walkable farm, the seed cards and the folk-almanac 
 - When a season turns, nothing is cleared. Tilled soil, its richness, fixtures and crops all stay; crops out of season sleep (§4.1).
 
 ### 3.2 A day · Built
-- **Morning:** your hand is filled to 7 seeds (8 with Big Basket) from the draw pile. The pile holds only the Pouch's seeds that grow this season. When it is empty, it is reshuffled from them (leaving out the seeds already in your hand), so seeds never run out. A new week starts with a freshly shuffled pile and an empty hand. In a week of Showers or Snow, every tilled plot starts the morning watered.
-- **Redraw:** once a day (twice with the Seed Tin), for free, you can tip your hand back into the pile and draw as many seeds afresh (`Q`). It swaps seeds and never tops the hand back up, so a day's planting is limited to the hand. It costs no daylight.
+- **Morning:** the tray lists one seed of each crop and edition in the Pouch that grows this season, with how many of it the Pouch holds. Planting spends no seed, so how much is sown in a day is limited by daylight and by the water to hand. In a week of Showers or Snow, every tilled plot starts the morning watered. A seed that arrives mid-day, from an order, shows at once; one bought at the Cart shows the next morning.
+- **No random draw.** Earlier versions dealt a hand of 7 each morning with one free redraw (`Q`) and a Seed Tin heirloom for a second. That made seeds cards to shuffle, which did not fit a cozy farm, and was replaced on 2026-12-01 by picking from everything in season. A farm that owned the Seed Tin gets its $150 back.
 - **Daylight** only moves when you act, so the game is unhurried:
 
   | Action | Minutes |
@@ -48,7 +48,7 @@ The cozy direction keeps the walkable farm, the seed cards and the folk-almanac 
   | Till | 20 (0 with Golden Hoe) |
   | Plant, water, harvest, fertilise, refill the can | 10 each |
   | Un-till | 10 |
-  | Sell, fill an order, compost, redraw, use a Forecast, pull up a sleeping crop, place or lift something, read the Almanac | free |
+  | Sell, fill an order, compost, use a Forecast, pull up a sleeping crop, place or lift something, read the Almanac | free |
 
 - **Sunset:** when daylight runs out, you walk home to bed and the day ends. You can also sleep early at the farmhouse door.
 - **Night:** watered crops grow one day (two in a Warm spell), every plot dries out, then each Sprinkler waters the plots beside it ready for the morning. Sleeping crops do not grow.
@@ -138,12 +138,12 @@ Each week posts **three orders**. When your picked produce is exactly what an or
 - Crop and family orders ask for **Silver or better** 1 time in 4.
 - **Reward** = 4 × what the order's produce would sell for at the quality asked (averaged across the family, or across all crops, for family and variety orders), rounded up.
 - **Seed gift**, 1 order in 3: a seed of the ordered crop, of a crop from the family, of one of the Three Sisters, or, for variety orders, of a crop of the season your Pouch lacks (any of the season's crops if it lacks none).
-- Orders are drawn from your Pouch's seeds **in season**, so each can be grown in principle. Growing it in time depends on the draw. Gift seeds are always of the season's crops.
+- Orders are drawn from your Pouch's seeds **in season**, so each can be grown in principle. Growing it in time is up to you. Gift seeds are always of the season's crops.
 - Family and variety rewards are averaged over the season's crops. Heirlooms and a Market week don't change what an order pays.
 - **Unfilled orders lapse** at the end of the week, with no penalty. A new board comes with the new week.
 
 ### 5.3 Compost · Built
-At the compost heap, spare seeds from your hand or produce from your Basket turn into **fertiliser**, with 4 charges a week. A composted seed is replaced by one seed from the pile, and it stays in your Pouch. Fertilising a tilled plot raises its richness (0 → Silver → Gold) permanently.
+At the compost heap, a **spare** seed (one with another of its kind in your Pouch) or produce from your Basket turns into **fertiliser**, with 4 charges a week. A composted seed leaves the Pouch for good, and a seed with no spare cannot be composted. Fertilising a tilled plot raises its richness (0 → Silver → Gold) permanently.
 
 ## 6. Weather and the harvest fair · Built
 
@@ -200,7 +200,7 @@ Every feast leaves a pennant under the farmhouse eave, coloured by its size; the
 
 ## 8. The homestead · Built
 
-The Cart's lower shelf, **For the farm**, is always stocked and can be bought from as often as you like. It is where coins go once the seed hand and heirlooms are settled.
+The Cart's lower shelf, **For the farm**, is always stocked and can be bought from as often as you like. It is where coins go once the seeds and heirlooms are settled.
 
 ### 8.1 The meadows
 Bramble grows at both ends of the field: three columns by six rows each, with a tree or two in it. It is solid, and drawn in the season's colours: blossom in Spring, berries in Summer and Fall, bare canes over snow in Winter. The Cart clears it, **west first ($800), then east ($1,500)**. Cleared, a meadow is field like the rest, 18 more plots each, and the field's double rule widens to take it in.
@@ -244,17 +244,16 @@ Heirlooms are permanent: there is no slot limit and they are never sold. The Car
 |---|---|---|
 | Early Riser | +2 hours of daylight | $240 |
 | Horn of Plenty | 1 in 8 harvests give one more produce, if the Basket has room | $330 |
-| Big Basket | +4 Basket size, +1 seed hand size | $180 |
+| Big Basket | +4 Basket size | $180 |
 | Golden Hoe | Tilling costs no time; Gold-or-better produce sells for $1 more | $270 |
 | Lucky Clover | 1 in 4 harvests come up a quality higher (never past Iridium) | $300 |
 | Copper Can | The watering can holds 20, and arrives full | $180 |
-| Seed Tin | A second free redraw each day | $150 |
 | Root Cellar | Roots sell for $1 more | $210 |
 | Kitchen Garden | Greens sell for $1 more | $210 |
 | Sweet Tooth | Fruit sells for $1 more | $210 |
 | Threshing Floor | Field crops sell for $1 more | $210 |
 
-All eleven cost $2,490. They replace the Charms of earlier versions, which had 5 slots, cost $45–70 and sold back for half; a farm saved with Charms keeps them as Heirlooms.
+All ten cost $2,340. They replace the Charms of earlier versions, which had 5 slots, cost $45–70 and sold back for half; a farm saved with Charms keeps them as Heirlooms.
 
 The Horn of Plenty replaces **Seed Maker** (a copy of the harvested seed, 1 harvest in 3). A simulated player earned *less* with it: in a year the copies grew the Pouch from about 51 seeds to 205, of lower average value. A farm that had Seed Maker gets the Horn.
 
@@ -269,7 +268,7 @@ Ninety, on three pages:
 |---|---|---|
 | Crops | Each of the 18 crops at Normal, Silver, Gold and Iridium (72) | Harvested |
 | Orders | A stamp for each: a single-crop order, each of the four families, Three Sisters, different crops (7) | An order of that kind is filled |
-| Heirlooms | The 11 heirlooms (11) | Bought |
+| Heirlooms | The 10 heirlooms (10) | Bought |
 
 - **A higher quality fills the lower marks.** Enriched soil stays rich, so a Normal mark would otherwise get harder to earn as the farm improves.
 - A new entry shows a notice in the corner (above any open panel), sounds a stamp, and dots the book's button until the book is next closed. New entries are ringed in the book, and it opens at the first page that has one.
@@ -281,7 +280,7 @@ Completing a set puts a keepsake in the shed, once. Keepsakes are decoration and
 | Complete | Keepsake | Typical week |
 |---|---|---|
 | Every crop found | Sundial, whose shadow goes round with the day | 10 |
-| Every heirloom | Heirloom chest | 11 |
+| Every heirloom | Heirloom chest | 10 |
 | Every crop at Silver | Birdbath | 17 |
 | Every order stamp | Market stall | 22 |
 | Every crop at Gold | Corn dolly | 30 |
@@ -327,7 +326,7 @@ A new farm starts a new book. A farm saved before the Almanac gets one begun fro
 - Buying Sprinklers before the meadows instead (`--order sprinklers --no-works`) places all 12 by week 16, owns every heirloom by week 13, and ends year 2 with $3,516.
 - In week 1 nothing lasting is affordable (the player has about $80): the first Cart is for packs and decoration.
 - **Meadows earn nothing by themselves.** The extra ground spreads the same seed hand and daylight thinner, and the simulated player earned slightly less with it ($6–13 a week). With Sprinklers on every plot it earned $9 a week more. They are bought for room, not return.
-- **Value of each heirloom**, in extra income a week, on a new farm and on a fully developed one: Horn of Plenty $20 and $38; Lucky Clover $22 and $38; Big Basket $15 and $36; Sweet Tooth $12 and $26; Golden Hoe $6 and $11; Kitchen Garden $4 and $7. At these prices most pay for themselves in 5–25 weeks. The slowest are Kitchen Garden (30–54), Golden Hoe (25–44), Threshing Floor on a new farm (33) and the Copper Can once Sprinklers are down (45). The simulator cannot judge the Seed Tin, whose value is a second choice of seeds.
+- **Value of each heirloom**, in extra income a week, on a new farm and on a fully developed one: Horn of Plenty $20 and $38; Lucky Clover $22 and $38; Big Basket $15 and $36; Sweet Tooth $12 and $26; Golden Hoe $6 and $11; Kitchen Garden $4 and $7. At these prices most pay for themselves in 5–25 weeks. The slowest are Kitchen Garden (30–54), Golden Hoe (25–44), Threshing Floor on a new farm (33) and the Copper Can once Sprinklers are down (45). These figures, and the others in this section, are from before seeds stopped being drawn at random (2026-12-01). The simulated player now plants the seed that pays most a day, stops at 28 crops needing hand watering, and builds every work at about week 77 to 79 (before week 72), so treat them as needing a re-run.
 - Without Step 6, every lasting purchase is made by about week 21, and a median of about $39,000 has gathered after six years.
 - **Measured** (Step 6): works (§8.3) and feasts (§6.3) take those coins. Income is unchanged, since neither earns. Median coins at the end of years 2 to 8: $448, $1,341, $2,295, $2,611, $1,942, $2,537 and $3,731.
 - **Still open:** a year's income passes the Grand feast's $10,000 in about year 6 and reaches $11,270 in year 8, so coins begin to gather again, slowly.
@@ -355,7 +354,7 @@ Built: see §8 and §9. Left out for now: the Cart moving onto the map as a week
 Built as proposed: see §10. Left out: pages for weather, seed editions and decorations; rewards that earn; and one book spanning every farm. One addition: a farm that gets its book late is also given stamps for the orders filled that week.
 
 ### 12.4 Works and the harvest feast (Step 6)
-Built as planned: see §8.3 and §6.3. One change: the keys ask for a second press. It answers what coins buy once everything lasting is owned. An orchard was set aside, because fruit would earn and make coins gather faster. The Almanac stays at 90 entries.
+Built as planned: see §8.3 and §6.3. One change: the keys ask for a second press. It answers what coins buy once everything lasting is owned. An orchard was set aside, because fruit would earn and make coins gather faster. The Almanac then had 90 entries; the Seed Tin's removal made it 89.
 
 ### 12.5 Open questions
 - How often should orders ask for Silver or Gold once soil improves across the farm?
@@ -365,7 +364,7 @@ Built as planned: see §8.3 and §6.3. One change: the keys ask for a second pre
 - With no failure, does Hard Frost (permanently removing a seed) still earn its place?
 - Orders fall well short of 40% of income once the farm grows. Should the board, or its rewards, grow with the farm?
 - Should cleared meadows come with a reason to farm them, such as soil that starts rich?
-- Is the Seed Tin worth $150 now that a redraw only swaps seeds?
+- The random hand set the pace of planting (7 seeds a day) before the pick-any-seed change. Now only daylight and water limit it, and the simulated player cannot judge that. Is the field too easy to fill?
 - Should decorations do anything at all (bees nudging nearby Fruit, a bench as a place to end the day), or stay purely for looks?
 - Is a third piece of land worth having, such as an orchard north of the lane?
 - Iridium makes the last stretch of the Almanac long, with chance deciding much of it (an Iridium seed, or the Lucky Clover on a Gold harvest). Should there be a surer way?
@@ -383,8 +382,7 @@ Built as planned: see §8.3 and §6.3. One change: the keys ask for a second pre
 | R | Place the chosen thing from the shed |
 | T / Shift+T | Choose what R places |
 | U | Lift a placed thing, un-till the facing empty plot, or pull up a sleeping crop |
-| 1–9, Tab / Shift+Tab, click | Select a seed in hand |
-| Q | Redraw the seed hand, once a day (twice with the Seed Tin) |
+| 1–9, Tab / Shift+Tab, click | Select a seed |
 | Z / X | Use Forecast slot 1 / 2 |
 | P | Seed Pouch |
 | B | Open the Almanac. In it, arrows, A D or 1–3 turn the pages; B, Enter or Esc close it |

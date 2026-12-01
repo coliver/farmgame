@@ -3,7 +3,7 @@ import './style.css';
 import { ambience, play, toggleMusic, toggleMuted } from './audio';
 import {
   buy, buyHomestead, buyWork, choosePack, choosePlacing, compostProduce, compostSeed, cyclePlacing, fertilise, fillOrder, fillable, hostFeast, interact,
-  leaveFair, leaveShop, move, newRun, nextStage, onPath, placeFixture, redrawHand, say, selectSeed, sellAll, sellSelected, skipPack,
+  leaveFair, leaveShop, move, newRun, nextStage, onPath, placeFixture, say, selectSeed, sellAll, sellSelected, skipPack,
   dayLength, facingTile, feastHosted, plotAt, seeAlmanac, sleep, toggleShip, untill, useForecast, walkable, type Dir, type Game,
 } from './game';
 import { PAGE_IDS, type PageId } from './almanac';
@@ -295,7 +295,6 @@ window.addEventListener('keydown', e => {
     case 'KeyH': openPanel('help'); refresh(); break;
     case 'KeyP': openPanel('pouch'); refresh(); break;
     case 'KeyB': if (!e.ctrlKey && !e.metaKey && !e.altKey) { openAlmanac(); refresh(); } break;
-    case 'KeyQ': redrawHand(g); refresh(); break;
     case 'Tab': if (g.hand.length) { selectSeed(g, (g.selected + (e.shiftKey ? -1 : 1) + g.hand.length) % g.hand.length); refresh(); } break;
     default:
       if (/^Digit[1-9]$/.test(e.code)) { selectSeed(g, Number(e.code.slice(5)) - 1); refresh(); }
@@ -385,7 +384,6 @@ document.addEventListener('click', e => {
     case 'sellAll': if (e.detail > 1) askSellAll(asked); else if (asked) sellAll(g); break;
     case 'keepAll': play('close'); break;
     case 'fill': fillOrder(g, i); break;
-    case 'redraw': if (farming()) redrawHand(g); break;
     case 'close': closePanel(); break;
     case 'sleep': after(() => sleep(g)); return;
     case 'compostSeed': compostSeed(g, i); break;

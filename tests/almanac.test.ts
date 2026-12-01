@@ -31,10 +31,10 @@ const notices = (g: Game) => g.log.filter(l => l.tone === 'stamp').map(l => l.te
 const quiet = (g: Game) => { g.log = []; g.cues = []; };
 
 describe('the book', () => {
-  it('has ninety entries on three pages, and a set for each keepsake', () => {
-    expect(ENTRY_COUNT).toBe(90);
-    expect([PAGES.crops, PAGES.orders, PAGES.heirlooms].map(p => p.entries.length)).toEqual([72, 7, 11]);
-    expect(new Set([...PAGES.crops.entries, ...PAGES.orders.entries, ...PAGES.heirlooms.entries]).size).toBe(90);
+  it('has eighty-nine entries on three pages, and a set for each keepsake', () => {
+    expect(ENTRY_COUNT).toBe(89);
+    expect([PAGES.crops, PAGES.orders, PAGES.heirlooms].map(p => p.entries.length)).toEqual([72, 7, 10]);
+    expect(new Set([...PAGES.crops.entries, ...PAGES.orders.entries, ...PAGES.heirlooms.entries]).size).toBe(89);
     expect(SETS.map(s => s.keepsake).sort()).toEqual([...KEEPSAKES].sort());
     expect(KEEPSAKES.some(k => HOMESTEAD.includes(k))).toBe(false);
   });
@@ -42,7 +42,7 @@ describe('the book', () => {
   it('names its entries', () => {
     expect(entryTitle(cropEntry('kale', 1))).toBe('Silver Kale');
     expect(entryTitle(orderEntry('Field'))).toBe('Field crop order');
-    expect(entryTitle(heirloomEntry('seedTin'))).toBe('Seed Tin');
+    expect(entryTitle(heirloomEntry('rootCellar'))).toBe('Root Cellar');
   });
 
   it('stamps an order by its kind, and a family order by its family', () => {
@@ -110,10 +110,10 @@ describe('what writes an entry', () => {
     fillOrder(g, 0);
     expect(g.almanac.found['order:crop']).toBe(6);
     g.phase = 'shop'; g.money = 500;
-    g.shop = [{ kind: 'heirloom', id: 'seedTin', cost: 150, sold: false }];
+    g.shop = [{ kind: 'heirloom', id: 'rootCellar', cost: 150, sold: false }];
     buy(g, 0);
-    expect(g.almanac.found['heirloom:seedTin']).toBe(6);
-    expect(notices(g)).toContain('Almanac: Seed Tin written in.');
+    expect(g.almanac.found['heirloom:rootCellar']).toBe(6);
+    expect(notices(g)).toContain('Almanac: Root Cellar written in.');
   });
 
   it('closing the book leaves nothing marked new', () => {
@@ -185,13 +185,13 @@ describe('a farm saved before the Almanac', () => {
 
   it('begins one from what it can still show, undated', () => {
     const g = farm();
-    g.heirlooms = ['seedTin'];
+    g.heirlooms = ['rootCellar'];
     g.basket = [{ uid: 1, crop: 'kale', quality: 1 }];
     g.year = { earned: 9, ordersFilled: 1, harvested: 3, kinds: ['carrot'], best: { crop: 'parsnip', quality: 2 as Quality } };
     g.orders[0] = { kind: 'variety', count: 3, minQuality: 0, reward: 9, filled: true };
     const back = old(g);
     const expected: EntryId[] = [
-      'heirloom:seedTin', 'crop:kale:0', 'crop:kale:1', 'crop:carrot:0',
+      'heirloom:rootCellar', 'crop:kale:0', 'crop:kale:1', 'crop:carrot:0',
       'crop:parsnip:0', 'crop:parsnip:1', 'crop:parsnip:2', 'order:variety',
     ];
     expect(found(back)).toEqual([...expected].sort());

@@ -77,7 +77,7 @@ export const QUALITY_PRICE = [1, 1.5, 2, 3] as const;
 
 /** Heirlooms are kept for good: there is no slot limit, and they are never sold. */
 export type HeirloomId =
-  | 'earlyRiser' | 'hornOfPlenty' | 'bigBasket' | 'goldenHoe' | 'luckyClover' | 'copperCan' | 'seedTin'
+  | 'earlyRiser' | 'hornOfPlenty' | 'bigBasket' | 'goldenHoe' | 'luckyClover' | 'copperCan'
   | 'rootCellar' | 'kitchenGarden' | 'sweetTooth' | 'threshingFloor';
 
 export interface HeirloomDef { id: HeirloomId; name: string; text: string; cost: number; glyph: string }
@@ -85,11 +85,10 @@ export interface HeirloomDef { id: HeirloomId; name: string; text: string; cost:
 export const HEIRLOOMS: Record<HeirloomId, HeirloomDef> = {
   earlyRiser:     { id: 'earlyRiser',     name: 'Early Riser',     cost: 240, glyph: '☀', text: '+2 hours of daylight' },
   hornOfPlenty:   { id: 'hornOfPlenty',   name: 'Horn of Plenty',  cost: 330, glyph: '⁂', text: '1 in 8 harvests give one more produce' },
-  bigBasket:      { id: 'bigBasket',      name: 'Big Basket',      cost: 180, glyph: '◡', text: '+4 Basket size, +1 seed hand size' },
+  bigBasket:      { id: 'bigBasket',      name: 'Big Basket',      cost: 180, glyph: '◡', text: '+4 Basket size' },
   goldenHoe:      { id: 'goldenHoe',      name: 'Golden Hoe',      cost: 270, glyph: '⚒', text: 'Tilling costs no time; Gold-or-better produce sells for $1 more' },
   luckyClover:    { id: 'luckyClover',    name: 'Lucky Clover',    cost: 300, glyph: '✤', text: '1 in 4 harvests come up a quality higher' },
   copperCan:      { id: 'copperCan',      name: 'Copper Can',      cost: 180, glyph: '⚱', text: 'The watering can holds 20' },
-  seedTin:        { id: 'seedTin',        name: 'Seed Tin',        cost: 150, glyph: '↻', text: 'A second free redraw each day' },
   rootCellar:     { id: 'rootCellar',     name: 'Root Cellar',     cost: 210, glyph: '⌂', text: 'Roots sell for $1 more' },
   kitchenGarden:  { id: 'kitchenGarden',  name: 'Kitchen Garden',  cost: 210, glyph: '❧', text: 'Greens sell for $1 more' },
   sweetTooth:     { id: 'sweetTooth',     name: 'Sweet Tooth',     cost: 210, glyph: '❦', text: 'Fruit sells for $1 more' },
@@ -245,8 +244,6 @@ export const TUNING = {
   refillCost: 10,
   canMax: 10,
   copperCanMax: 20,
-  handSize: 7,
-  redraws: 1,
   /** Horn of Plenty: the chance a harvest gives one more produce. Its card text says the same. */
   plentyChance: 1 / 8,
   basketSize: 10,

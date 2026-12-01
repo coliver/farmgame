@@ -226,12 +226,6 @@ describe('main', () => {
     expect(g.forecasts).toHaveLength(1);
     key('KeyE', { repeat: true });
     tap('KeyK'); // unbound
-    expect(g.redraws).toBe(1);
-    tap('KeyQ'); // redraw the hand
-    expect(g.redraws).toBe(0);
-    expect(document.querySelector('[data-act=redraw]')!.hasAttribute('disabled')).toBe(true);
-    tap('KeyQ'); // already used today: refused
-    expect(g.log[g.log.length - 1].text).toMatch(/redrawn today already/);
     const selected = g.selected;
     g.hand = [];
     tap('Tab');

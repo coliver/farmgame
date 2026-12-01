@@ -70,7 +70,7 @@ const keyBadge = (k?: string | number) => (k === undefined || k === '' ? '' : `<
 const dealt = new Set<number>();
 let dealing = 0;
 
-function seedCard(s: Seed, i: number, opts: { selected?: boolean; act?: string; price?: string; mini?: boolean; key?: string | number; asleep?: boolean } = {}) {
+function seedCard(s: Seed, i: number, opts: { selected?: boolean; act?: string; price?: string; mini?: boolean; key?: string | number; asleep?: boolean; count?: number } = {}) {
   const c = CROPS[s.crop];
   if (i === 0) dealing = 0;
   const deal = opts.act === 'seed' && !dealt.has(s.uid);
@@ -86,6 +86,7 @@ function seedCard(s: Seed, i: number, opts: { selected?: boolean; act?: string; 
     ${opts.mini ? '' : seasonMarks(c.id)}
     <span class="sr-only">${about}</span>
     ${s.edition !== 'none' ? `<span class="ed">${s.edition}</span>` : ''}
+    ${opts.count && opts.count > 1 ? `<span class="count" aria-hidden="true">×${opts.count}</span>` : ''}
     ${keyBadge(key)}
     ${opts.price ? `<span class="price">${opts.price}</span>` : ''}`, opts.act, `data-i="${i}"`);
 }
@@ -323,16 +324,16 @@ function renderPad(g: Game) {
     </button>`;
 }
 
+/** How many seeds of a card's crop and edition the Pouch holds. */
+const heldOf = (g: Game, s: Seed) => g.pouch.filter(x => x.crop === s.crop && x.edition === s.edition).length;
+
 function renderTray(g: Game) {
   $('tray').innerHTML = `
-    <div class="hand" aria-label="Seed hand">
-      <div class="cards">${g.hand.length ? g.hand.map((s, i) => seedCard(s, i, { selected: i === g.selected, act: 'seed', mini: true })).join('') : '<span class="muted">Hand empty. You draw again tomorrow morning.</span>'}</div>
+    <div class="hand" aria-label="Seeds to plant">
+      <div class="cards">${g.hand.length ? g.hand.map((s, i) => seedCard(s, i, { selected: i === g.selected, act: 'seed', mini: true, count: heldOf(g, s) })).join('') : '<span class="muted">Nothing in your Pouch grows this season.</span>'}</div>
       ${firstDay(g) && g.hand.length ? '<p class="hint keys-only">Press 1–9 or click to choose a seed, then E to plant it</p>' : ''}
-      <button type="button" class="redraw" data-act="redraw" ${g.redraws > 0 && g.hand.length ? '' : 'disabled'} aria-label="Redraw your hand"
-        ${tip('Redraw', g.redraws > 0 ? `Tip your hand back into the pile and draw as many fresh seeds. Free; ${g.redraws} left today.` : 'Used today. A fresh redraw comes with the morning.', 'Q')}>↻</button>
-      <button type="button" class="deck" data-act="pouch" aria-label="Seed pile: ${g.drawPile.length} left. Open the Pouch"
-        ${tip('Seed pile', `${g.drawPile.length} seed${g.drawPile.length === 1 ? '' : 's'} left before the pile is reshuffled from your Pouch. Opens your Pouch.`, 'P')}>
-        <span class="back" aria-hidden="true"></span><b>${g.drawPile.length}</b></button>
+      <button type="button" class="pouchbtn" data-act="pouch" aria-label="Open the Seed Pouch: ${g.pouch.length} seeds"
+        ${tip('Seed Pouch', `${g.pouch.length} seed${g.pouch.length === 1 ? '' : 's'} in all, those out of season among them. Opens your Pouch.`, 'P')}>⚘</button>
     </div>`;
 }
 
@@ -396,9 +397,9 @@ function compostModal(g: Game) {
   return `<div class="modal compost">
     <div class="kicker">The Compost Heap</div>
     <h2>Rot is a kind of wealth</h2>
-    <p class="muted">Charges left this week <b>${g.compostLeft}</b>. Each seed or produce you compost becomes one fertiliser. A composted seed is replaced from the pile, and stays in your Pouch.</p>
-    <h4>Seed hand</h4>
-    <div class="cards">${g.hand.map((s, i) => seedCard(s, i, { act: 'compostSeed' })).join('') || '<span class="muted">No seeds.</span>'}</div>
+    <p class="muted">Charges left this week <b>${g.compostLeft}</b>. Each seed or produce you compost becomes one fertiliser. Only a spare can be composted, a seed with another of its kind in your Pouch, and it leaves the Pouch.</p>
+    <h4>Seeds</h4>
+    <div class="cards">${g.hand.map((s, i) => seedCard(s, i, { act: 'compostSeed', count: heldOf(g, s) })).join('') || '<span class="muted">No seeds.</span>'}</div>
     <h4>Basket</h4>
     <div class="cards">${g.basket.map(p => produceCard(p, priceOf(g, p), { act: 'compostProduce' })).join('') || '<span class="muted">Empty.</span>'}</div>
     <div class="actions"><button data-act="close">Done <kbd>Esc</kbd></button></div>
@@ -459,7 +460,7 @@ function helpModal() {
     <h2>The Almanac's Instructions</h2>
     <div class="cols">
       <div>
-        <p><b>Seeds</b> come from your Pouch. Each morning you draw up to ${TUNING.handSize}, and once a day you may swap the seeds still in your hand for as many fresh ones, free. Plant them, water them daily, and harvest when ripe.</p>
+        <p><b>Seeds</b> live in your Pouch, and every kind that grows this season is yours to pick from the tray. Plant one, water it daily, and harvest when ripe.</p>
         <p><b>Sell anything</b> at the Shipping Bin. Better quality fetches more.</p>
         <p><b>Orders</b> come with each week: a few requests, such as three Carrots or the Three Sisters. Fill one at the bin for more than the produce would sell for. Unfilled orders simply lapse.</p>
         <p><b>Every step and action spends daylight.</b> When the sun sets you head home to sleep.</p>

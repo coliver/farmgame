@@ -1,10 +1,10 @@
 // A simulated player, used to check prices and balance. It farms through the real rules in
 // src/game.ts, so its figures follow any change to them. It is greedy and simple: it buys as soon as
-// it can, never decorates, and redraws only to swap a hand heavy with Radishes. Read its results as
+// it can, never decorates, and always plants the seed that pays most a day. Read its results as
 // comparisons between settings more than as predictions of what a person will do.
 import {
   H, W, basketSize, buy, buyHomestead, canSize, choosePack, compostSeed, dayLength, fertilise, fillOrder, fixtureAt,
-  buyWork, homestead, hostFeast, interact, nextStage, isDormant, leaveFair, leaveShop, move, newRun, placeFixture, plotAt, redrawHand,
+  buyWork, homestead, hostFeast, interact, nextStage, isDormant, leaveFair, leaveShop, move, newRun, placeFixture, plotAt,
   sellSelected, skipPack, sleep, untill, useForecast, walkable,
   type Dir, type Game, type Phase, type Seed,
 } from '../src/game';
@@ -24,7 +24,7 @@ export interface Options {
    *  the largest feast it can at each fair. */
   works: boolean;
 }
-export const DEFAULTS: Options = { buying: true, order: 'land', sprinklers: 12, waterCap: 0, works: true };
+export const DEFAULTS: Options = { buying: true, order: 'land', sprinklers: 12, waterCap: 28, works: true };
 
 /** What a farm owns from its first morning, for measuring what a purchase is worth. */
 export interface Kit { heirlooms: HeirloomId[]; land: LandId[]; sprinklers: number }
@@ -144,7 +144,15 @@ function goToBin(g: Game, last: boolean, t: Tally) { if (goFace(g, ...BIN)) atBi
 
 // ---------------------------------------------------------------- a day
 
-const priciest = (hand: Seed[]) => hand.reduce((b, s, i) => (CROPS[s.crop].price > CROPS[hand[b].crop].price ? i : b), 0);
+/**
+ * The seed worth most a day in the ground (what it sells for over the days it takes to ripen), less
+ * a little for each plot already sown with its crop, so the field is not all one thing.
+ */
+const priciest = (hand: Seed[], g: Game) => {
+  const growing = (c: string) => g.plots.filter(p => p.crop?.seed.crop === c).length;
+  const score = (s: Seed) => CROPS[s.crop].price / CROPS[s.crop].days / (1 + growing(s.crop) / 5);
+  return hand.reduce((b, s, i) => (score(s) > score(hand[b]) ? i : b), 0);
+};
 
 function useForecasts(g: Game) {
   for (let slot = g.forecasts.length - 1; slot >= 0; slot--) {
@@ -158,7 +166,7 @@ function useForecasts(g: Game) {
       const r = g.hand.findIndex(s => s.crop === 'radish');
       if (r < 0 || g.forecasts.length < 2) continue;
       g.selected = r;
-    } else if (g.hand.length) g.selected = priciest(g.hand);
+    } else if (g.hand.length) g.selected = priciest(g.hand, g);
     useForecast(g, slot);
   }
 }
@@ -184,11 +192,12 @@ function farmDay(g: Game, opts: Options, t: Tally) {
     if (g.fixtures.length === before) break;
   }
 
-  if (g.hand.filter(s => s.crop === 'radish').length >= 3) redrawHand(g);
   while (alive() && g.compostLeft > 0) {
     const r = g.hand.findIndex(s => s.crop === 'radish');
     if (r < 0) break;
+    const left = g.compostLeft;
     compostSeed(g, r);
+    if (g.compostLeft === left) break; // no spare radish to give
   }
 
   let idle = false;
@@ -234,7 +243,7 @@ function farmDay(g: Game, opts: Options, t: Tally) {
       if (!p.tilled) { interact(g); if (!alive()) break; }
       if (g.fertiliser > 0 && p.richness < 2) { fertilise(g); if (!alive()) break; }
       if (!g.hand.length) continue;
-      g.selected = priciest(g.hand); t.planted++; interact(g); if (!alive()) break;
+      g.selected = priciest(g.hand, g); t.planted++; interact(g); if (!alive()) break;
       if (!p.watered && g.can > 0) interact(g);
     } else if (task.kind === 'pull') untill(g);
     else if (task.kind === 'bin') atBin(g, false, t);
@@ -307,7 +316,6 @@ export function play(seed: number, weeks: number, opts: Options = DEFAULTS, kit?
     if (kit.sprinklers) { g.shed.sprinkler = kit.sprinklers; g.placing = 'sprinkler'; }
     // the first morning has already come, so grant what these two would have given it
     g.can = canSize(g);
-    if (g.heirlooms.includes('seedTin')) g.redraws = TUNING.redraws + 1;
   }
   const out: Week[] = [];
   for (let w = 0; w < weeks; w++) {

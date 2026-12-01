@@ -28,16 +28,16 @@ describe('dev cheats', () => {
     expect(g.money).toBe(55);
   });
 
-  it('seeds in season go to the pouch and the hand; others only to the pouch', () => {
+  it('seeds in season go to the pouch and show in the hand as one new kind; others only to the pouch', () => {
     const g = farm();
     const pouch = g.pouch.length, hand = g.hand.length;
     giveSeeds(g, 'carrot', 'gold', 2);
     expect(g.pouch.length).toBe(pouch + 2);
-    expect(g.hand.length).toBe(hand + 2);
+    expect(g.hand.length).toBe(hand + 1);
     expect(g.hand[g.selected]).toMatchObject({ crop: 'carrot', edition: 'gold' });
     giveSeeds(g, 'melon'); // a summer crop, in spring
     expect(g.pouch.length).toBe(pouch + 3);
-    expect(g.hand.length).toBe(hand + 2);
+    expect(g.hand.length).toBe(hand + 1);
   });
 
   it('ripens and removes every crop, or only the faced one', () => {

@@ -83,7 +83,7 @@ describe('the Almanac on screen', () => {
     expect($$('.book-item.wax')).toHaveLength(7);
     expect($$('.keepsake')).toHaveLength(1);
     tap('KeyD'); expect(on()).toBe('heirlooms');
-    expect($$('.book-item.frame')).toHaveLength(11);
+    expect($$('.book-item.frame')).toHaveLength(10);
     tap('ArrowRight'); expect(on()).toBe('crops');
     tap('KeyA'); expect(on()).toBe('heirlooms');
     tap('Digit2'); expect(on()).toBe('orders');
@@ -96,14 +96,14 @@ describe('the Almanac on screen', () => {
 
   it('dots its button for a new entry, opens at that page, and clears the dot once shut', () => {
     expect($('#hud [data-act="almanac"] .new-dot')).toBeNull();
-    record(game().almanac, [heirloomEntry('seedTin')], 1);
+    record(game().almanac, [heirloomEntry('rootCellar')], 1);
     redraw();
     expect($('#hud [data-act="almanac"] .new-dot')).not.toBeNull();
     expect($('#hud [data-act="almanac"]')!.getAttribute('aria-label')).toBe('Almanac, new entries');
     expect($('#hud [data-act="drawer"] .new-dot')).not.toBeNull();
-    expect(text('#right [data-act="almanac"]')).toContain('Almanac 1/90');
+    expect(text('#right [data-act="almanac"]')).toContain('Almanac 1/89');
     tap('KeyB');
-    expect($$('.frame.fresh').map(f => f.dataset.id)).toEqual(['heirloom:seedTin']);
+    expect($$('.frame.fresh').map(f => f.dataset.id)).toEqual(['heirloom:rootCellar']);
     tap('ArrowLeft'); // away from the new entry, its tab is dotted
     expect($('.tabs [data-v="heirlooms"] .new-dot')).not.toBeNull();
     tap('Escape');
@@ -118,7 +118,7 @@ describe('the Almanac on screen', () => {
     const a = game().almanac;
     record(a, [cropEntry('kale', 0)], 6);
     record(a, [cropEntry('kale', 1), orderEntry('sisters')], 0);
-    record(a, [heirloomEntry('seedTin')], 1);
+    record(a, [heirloomEntry('rootCellar')], 1);
     a.harvested.kale = 3;
     tap('KeyB');
     tap('Digit1');
@@ -135,7 +135,7 @@ describe('the Almanac on screen', () => {
     expect(words('order:sisters')).toBe('First found before the book was begun.');
     expect(words('order:Root')).toBe('Not yet stamped. Fill an order for Roots.');
     tap('Digit3');
-    expect(words('heirloom:seedTin')).toBe('A second free redraw each day. First found in Spring, Year I.');
+    expect(words('heirloom:rootCellar')).toBe('Roots sell for $1 more. First found in Spring, Year I.');
     expect(words('heirloom:bigBasket')).toContain('Not yet found. The Traveling Cart sells it.');
     // a crop kept from before the book began has no count to give
     delete a.harvested.kale;

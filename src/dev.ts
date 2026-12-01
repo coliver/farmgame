@@ -6,7 +6,7 @@ import {
   CROPS, EDITION_TEXT, FEASTS, FEAST_ORDER, FIXTURES, FORECASTS, HEIRLOOMS, WEATHER, LAND_ORDER, SEASON_NAMES, SHED_ORDER, TUNING, WORKS, WORK_ORDER, inSeason, seasonList,
   type CropId, type Edition, type FixtureId, type ForecastId, type FeastId, type HeirloomId, type WeatherId, type WorkId,
 } from './data';
-import { canSize, cheats, dayLength, facingTile, plotAt, seasonIdx, setCalendar, yearOf, say, type Game, type Plot } from './game';
+import { canSize, cheats, dayLength, facingTile, plotAt, refreshHand, seasonIdx, setCalendar, yearOf, say, type Game, type Plot } from './game';
 
 const HEIRLOOM_IDS = Object.keys(HEIRLOOMS) as HeirloomId[];
 const FORECAST_IDS = Object.keys(FORECASTS) as ForecastId[];
@@ -24,14 +24,16 @@ export function setMoney(g: Game, amount: number) {
   g.money = Math.max(0, Math.round(amount));
 }
 
-/** Add seeds to the Pouch. Ones that grow this season also go straight into the hand, and the last is picked. */
+/** Add seeds to the Pouch. One that grows this season shows in the hand at once, and is picked. */
 export function giveSeeds(g: Game, crop: CropId, edition: Edition = 'none', count = 1): number {
   const n = Math.min(20, Math.max(0, Math.floor(count)));
   for (let i = 0; i < n; i++) {
     const seed = { uid: g.nextUid++, crop, edition };
     g.pouch.push(seed);
-    if (inSeason(crop, seasonIdx(g))) { g.hand.push(seed); g.selected = g.hand.length - 1; }
   }
+  refreshHand(g);
+  const at = g.hand.findIndex(s => s.crop === crop && s.edition === edition);
+  if (n && at >= 0) g.selected = at;
   return n;
 }
 

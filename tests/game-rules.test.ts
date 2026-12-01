@@ -2,8 +2,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   FIELD, SPAWN, basketSize, buy, choosePack, clockText, compostProduce, compostSeed,
-  dayLength, facingTile, fertilise, fillOrder, fillable, fixtureAt, handSize, interact,
-  leaveShop, move, newRun, placeFixture, plotAt, redrawHand, selectSeed, selectedProduce,
+  dayLength, facingTile, fertilise, fillOrder, fillable, fixtureAt, interact,
+  leaveShop, move, newRun, placeFixture, plotAt, refreshHand, selectSeed, selectedProduce,
   sellSelected, previewAction, skipPack, sleep, tileAt, toggleShip, untill, useForecast, type Game,
 } from '../src/game';
 import { HEIRLOOMS, TUNING, type CropId, type Edition, type HeirloomId } from '../src/data';
@@ -45,12 +45,11 @@ describe('map and derived values', () => {
     g.minutes = 19 * 60; expect(clockText(g)).toBe('1:00 am');
   });
 
-  it('heirlooms change day length, hand size and basket size', () => {
+  it('heirlooms change day length and basket size', () => {
     const g = farm();
     expect(dayLength(g)).toBe(TUNING.dayMinutes);
     g.heirlooms = ['earlyRiser', 'bigBasket'];
     expect(dayLength(g)).toBe(TUNING.dayMinutes + 120);
-    expect(handSize(g)).toBe(TUNING.handSize + 1);
     expect(basketSize(g)).toBe(TUNING.basketSize + 4);
   });
 
@@ -64,7 +63,7 @@ describe('map and derived values', () => {
   it('newRun works without an explicit seed', () => {
     const g = newRun();
     expect(g.pouch.length).toBeGreaterThan(10);
-    expect(g.hand).toHaveLength(TUNING.handSize);
+    expect(g.hand.length).toBeGreaterThan(3);
   });
 });
 
@@ -86,14 +85,13 @@ describe('the last action of the day lands before nightfall', () => {
     expect(g.can).toBe(TUNING.canMax - 1);
   });
 
-  it('a planted seed leaves the hand before the morning draw', () => {
+  it('planting spends no seed: the same kind can be sown again', () => {
     const g = dusk();
     plotAt(g, fx, fy)!.tilled = true;
     const seed = g.hand[0];
     interact(g);
     expect(plotAt(g, fx, fy)!.crop!.seed).toBe(seed);
-    expect(g.hand).toHaveLength(TUNING.handSize);
-    expect(g.hand).not.toContain(seed);
+    expect(g.hand).toContain(seed);
   });
 
   it('a crop harvested at dusk is in the basket by morning', () => {
@@ -522,20 +520,13 @@ describe('the shipping bin and compost', () => {
     expect(fillOrder(g, 0)).toBe(false);
   });
 
-  it('composting a seed draws one replacement, never a whole hand', () => {
+  it('compost uses charges, makes fertiliser and takes a spare seed from the Pouch', () => {
     const g = farm();
-    g.hand = g.hand.slice(0, 2);
-    compostSeed(g, 0);
-    expect(g.hand).toHaveLength(2);
-  });
-
-  it('compost uses charges, makes fertiliser and redraws seeds', () => {
-    const g = farm();
-    const pile = g.drawPile.length;
+    const pouch = g.pouch.length, kinds = g.hand.length;
     compostSeed(g, 0);
     expect(g.fertiliser).toBe(1);
-    expect(g.hand).toHaveLength(TUNING.handSize);
-    expect(g.drawPile).toHaveLength(pile - 1);
+    expect(g.pouch).toHaveLength(pouch - 1);
+    expect(g.hand).toHaveLength(kinds);
     compostSeed(g, 99); // no such seed
     expect(g.compostLeft).toBe(TUNING.compostCharges - 1);
     produce(g, 'kale', 1);
@@ -553,60 +544,41 @@ describe('the shipping bin and compost', () => {
 });
 
 describe('the seed hand', () => {
-  it('redraws once a day for free, and the morning brings a fresh redraw', () => {
+  it('offers one seed of each crop and edition that grows this season, whatever the Pouch holds', () => {
     const g = farm();
-    const before = g.hand.map(s => s.uid);
-    const pile = g.drawPile.length;
-    redrawHand(g);
-    expect(g.hand).toHaveLength(TUNING.handSize);
-    expect(g.drawPile).toHaveLength(pile);
-    expect(new Set([...g.hand, ...g.drawPile].map(s => s.uid)).size).toBe(g.pouch.length);
-    expect(g.hand.map(s => s.uid)).not.toEqual(before);
-    expect(g.redraws).toBe(0);
-    expect(g.minutes).toBe(0);
-    expect(g.cues).toContain('redraw');
-    redrawHand(g);
-    expect(lastText(g)).toMatch(/redrawn today already/);
-    sleep(g);
-    expect(g.redraws).toBe(TUNING.redraws);
+    const season = g.hand.map(s => s.crop);
+    expect(new Set(season).size).toBe(season.length);
+    expect(g.hand.length).toBeLessThan(g.pouch.length);
+    g.pouch.push({ uid: 900, crop: 'radish', edition: 'gold' });
+    refreshHand(g);
+    expect(g.hand.filter(s => s.crop === 'radish').map(s => s.edition).sort()).toEqual(['gold', 'none']);
   });
 
-  it('redraws only as many seeds as are in hand', () => {
+  it('keeps the pick on its kind when the hand is laid out again', () => {
     const g = farm();
-    g.hand = g.hand.slice(0, 2);
-    g.selected = 1;
-    redrawHand(g);
-    expect(g.hand).toHaveLength(2);
-    expect(g.selected).toBe(0);
+    selectSeed(g, 2);
+    const kind = g.hand[2].crop;
+    g.pouch.push({ uid: 901, crop: g.hand[0].crop, edition: 'twin' });
+    refreshHand(g);
+    expect(g.hand[g.selected].crop).toBe(kind);
   });
 
-  it('will not redraw an empty hand', () => {
+  it('leaves nothing picked when nothing in the Pouch grows this season', () => {
     const g = farm();
-    g.hand = [];
-    redrawHand(g);
-    expect(lastText(g)).toMatch(/hand is empty/);
-    expect(g.redraws).toBe(TUNING.redraws);
+    g.pouch = g.pouch.filter(s => s.crop === 'melon');
+    refreshHand(g);
+    expect(g.hand).toEqual([]);
+    expect(g.selected).toBe(-1);
   });
 
-  it('reshuffles the Pouch when the pile runs out, leaving out the seeds in hand', () => {
+  it('only a spare can be composted', () => {
     const g = farm();
-    g.drawPile = [];
-    const kept = g.hand.slice(0, 3);
-    g.hand = [...kept];
-    sleep(g);
-    expect(g.hand).toHaveLength(TUNING.handSize);
-    const uids = g.hand.map(s => s.uid);
-    expect(new Set(uids).size).toBe(uids.length);
-    expect(g.drawPile).toHaveLength(g.pouch.length - TUNING.handSize);
-  });
-
-  it('draws what it can when the Pouch is smaller than a hand', () => {
-    const g = farm();
-    g.pouch = g.pouch.slice(0, 2);
-    g.drawPile = [];
-    g.hand = [];
-    sleep(g);
-    expect(g.hand).toHaveLength(2);
+    g.pouch = [{ uid: 1, crop: 'radish', edition: 'none' }];
+    refreshHand(g);
+    compostSeed(g, 0);
+    expect(lastText(g)).toMatch(/only Radish seed/);
+    expect(g.pouch).toHaveLength(1);
+    expect(g.compostLeft).toBe(TUNING.compostCharges);
   });
 });
 

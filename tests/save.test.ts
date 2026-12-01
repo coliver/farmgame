@@ -34,7 +34,7 @@ describe('saving', () => {
   it('keeps each seed in hand, pile and ground tied to its Pouch entry', () => {
     const back = reload(farm());
     const owned = (uid: number) => back.pouch.find(s => s.uid === uid);
-    for (const s of [...back.hand, ...back.drawPile]) expect(s).toBe(owned(s.uid));
+    for (const s of back.hand) expect(s).toBe(owned(s.uid));
     const planted = plotAt(back, FIELD.x0, FIELD.y0)!.crop!.seed;
     expect(planted).toBe(owned(planted.uid));
     back.forecasts = ['lightning'];
