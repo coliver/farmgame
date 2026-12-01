@@ -32,7 +32,7 @@ describe('attachStick', () => {
     const seen: unknown[] = [];
     attachStick(zone, s => seen.push(s));
     expect(create).toHaveBeenCalledWith(expect.objectContaining({ zone, mode: 'dynamic' }));
-    handlers.move({ data: { angle: { degree: 90 }, force: 0.3 } });
+    handlers.move({ data: { angle: { degree: 90 }, force: 0.5 } });
     handlers.move({ data: { angle: { degree: 90 }, force: 0.9 } });
     handlers.end({ data: null });
     expect(seen).toEqual([{ dir: 'up', walk: false }, { dir: 'up', walk: true }, null]);
