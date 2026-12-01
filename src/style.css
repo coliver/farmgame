@@ -493,8 +493,9 @@ table.keys td { padding: 4px 6px; border-bottom: 1px dotted var(--ink-soft); }
 .shop .tiles.heirlooms { grid-template-columns: repeat(auto-fill, 40px); justify-content: center; }
 .item.sold { opacity: 0.4; }
 /* The works: wide cards, a picture beside the stage's name, its price at the end. */
-.shop .works { justify-content: center; gap: 10px; padding: 8px 0 4px; }
-.card.work { width: 210px; min-height: 0; padding: 5px 8px; display: flex; align-items: center; gap: 8px; text-align: left; }
+.shop .works { display: grid; grid-template-columns: repeat(4, minmax(0, 210px)); justify-content: center; gap: 8px; padding: 8px 0 4px; }
+@media (max-width: 800px) { .shop .works { grid-template-columns: repeat(2, minmax(0, 210px)); } }
+.card.work { width: auto; min-height: 0; padding: 5px 8px; display: flex; align-items: center; gap: 8px; text-align: left; }
 .card.work > .glyph { flex: none; width: 52px; height: 52px; font-size: 30px; line-height: 52px; text-align: center; color: var(--sage-ink); }
 .card.work > .glyph.art { width: 52px; height: 52px; }
 .card.work .body { flex: 1; min-width: 0; }
@@ -508,8 +509,8 @@ table.keys td { padding: 4px 6px; border-bottom: 1px dotted var(--ink-soft); }
 .stages i.on { background: var(--ochre); }
 /* The fair's feast: three small cards, each flying the pennant it will leave. */
 .fair h4 small { font-weight: normal; margin-left: 8px; }
-.fair .cards.feasts { justify-content: center; gap: 12px; padding-top: 6px; }
-.card.feast-card { width: 200px; min-height: 0; padding: 6px 8px; display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.fair .cards.feasts { display: grid; grid-template-columns: repeat(3, minmax(0, 200px)); justify-content: center; gap: 10px; padding-top: 6px; }
+.card.feast-card { width: auto; min-height: 0; padding: 6px 8px; display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .card.feast-card .flag { flex: none; width: 18px; height: 22px; background: var(--c); clip-path: polygon(0 0, 100% 0, 50% 100%); }
 .card.feast-card .name { margin: 0; flex: 1; font-size: 14px; text-align: left; }
 .card.feast-card .price { margin: 0; padding: 1px 5px; }
@@ -520,6 +521,7 @@ table.keys td { padding: 4px 6px; border-bottom: 1px dotted var(--ink-soft); }
 .modal.fair .ribbons { margin: 4px 0 12px; }
 .modal.fair .ribbon { width: 96px; height: 96px; }
 .modal.fair .ribbon b { font-size: 21px; }
+.modal.fair .ribbon.long b { font-size: 17px; }
 .modal.fair .best { margin: 6px 0 0; }
 .modal.fair .best .card.produce { min-height: 96px; }
 .modal.fair .cards.prize .card.seed { min-height: 124px; }
@@ -867,6 +869,35 @@ button.book-item.keepsake, button.book-item.keepsake:hover:not(:disabled) { widt
   }
 }
 @media (max-width: 760px) { .book-page.crops { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+/* A phone held sideways draws the fair in closer still, so the feast is seen without hunting. */
+@media (orientation: landscape) {
+  .touch .modal.fair .kicker { display: none; }
+  .touch .modal.fair { padding-top: 8px; }
+  .touch .modal.fair h2 { margin: 0; font-size: 20px; line-height: 1.1; }
+  .touch .modal.fair .ribbons { margin: 2px 0 14px; gap: 10px; }
+  .touch .modal.fair .ribbon { width: 68px; height: 68px; }
+  .touch .modal.fair .ribbon::after { bottom: -11px; width: 22px; height: 18px; }
+  .touch .modal.fair .ribbon b { font-size: 16px; }
+  .touch .modal.fair .ribbon.long b { font-size: 13px; }
+  .touch .modal.fair .ribbon small { font-size: 9px; max-width: 46px; }
+  .touch .modal.fair .best { margin: 0; }
+  .touch .modal.fair .best .card.produce { display: none; }
+  .touch .modal.fair .best .rosette { font-size: 18px; }
+  .touch .modal.fair .best b { display: inline; margin-right: 8px; font-size: 17px; }
+  .touch .modal.fair .cards.prize .card.seed { width: 96px; min-height: 0; }
+  .touch .modal.fair .cards.prize .card.seed .orb { width: 30px; height: 30px; }
+  .touch .modal.fair .cards.prize .card.seed .fam { display: none; }
+  .touch .modal.fair h4 { font-size: 15px; }
+  /* the prize and the feast stand side by side */
+  .touch .fair-choices { display: flex; justify-content: center; align-items: flex-start; gap: 22px; }
+  .touch .fair-feast { max-width: 200px; }
+  .touch .fair .cards.feasts { grid-template-columns: 170px; gap: 5px; padding-top: 4px; }
+  .touch .card.feast-card { padding: 3px 8px; }
+  .touch .fair h4 small { display: block; margin: 0; }
+  .touch .card.work > .glyph, .touch .card.work > .glyph.art { width: 42px; height: 42px; }
+  .touch .card.work { padding: 4px 6px; gap: 5px; }
+}
 
 /* ---------------------------------------------------------------- card life */
 /* A newly drawn seed is dealt into the hand, each one a beat after the last. */

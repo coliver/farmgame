@@ -797,7 +797,9 @@ function feastRow(g: Game) {
 function fairScreen(g: Game) {
   const f = g.fair!;
   const best = f.best ? CROPS[f.best.crop] : null;
-  const ribbon = (value: string | number, label: string, cls = '') => `<span class="ribbon ${cls}"><b>${value}</b><small>${label}</small></span>`;
+  // a sum in the tens of thousands is set smaller, to stay inside its rosette
+  const ribbon = (value: string | number, label: string) =>
+    `<span class="ribbon ${String(value).startsWith('$') && String(value).length > 5 ? 'long' : ''}"><b>${value}</b><small>${label}</small></span>`;
   const prize = g.pack?.seeds;
   return `<div class="modal fair">
     <div class="kicker">The close of Year ${roman(f.year)}</div>
@@ -812,10 +814,10 @@ function fairScreen(g: Game) {
     ${best ? `<div class="best"><span class="rosette" aria-hidden="true">✪</span>
       ${produceCard({ uid: 0, crop: best.id, quality: f.best!.quality }, salePrice({ uid: 0, crop: best.id, quality: f.best!.quality }, []))}
       <span><b>Best in show</b><small>${QUALITY_NAME[f.best!.quality]} ${best.name}</small></span></div>` : ''}
-    ${prize ? `<h4>Your prize: choose a seed for the Spring</h4>
+    <div class="fair-choices"><div>${prize ? `<h4>Your prize: choose a seed for the Spring</h4>
       <div class="cards prize">${prize.map((s, i) => seedCard(s, i, { act: 'choose', key: i + 1 })).join('')}</div>`
-      : '<p class="muted">Your prize seed is in your Pouch, waiting for the Spring.</p>'}
-    ${feastRow(g)}
+      : '<p class="muted">Your prize seed is in your Pouch, waiting for the Spring.</p>'}</div>
+    <div class="fair-feast">${feastRow(g)}</div></div>
     <div class="actions"><button class="primary" data-act="leaveFair">On to the Cart <kbd>Enter</kbd></button></div>
   </div>`;
 }
