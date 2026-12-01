@@ -67,18 +67,22 @@ function drawDucks(ctx: Ctx, s: WorkScene) {
 function drawJetty(ctx: Ctx, s: WorkScene) {
   const bob = s.calm || s.season === 3 ? 0 : Math.sin(s.t / 700) * 1.2;
   ctx.lineCap = 'round';
-  for (const x of [574, 590, 604]) stroke(ctx, '#4a3624', 3.5, x, 80, x, 90);
+  for (const x of [572, 590, 603]) stroke(ctx, '#4a3624', 3, x, 82, x, 90);
   ctx.lineCap = 'butt';
+  // the deck, seen a little from above, with the beam along its near side
   ctx.strokeStyle = INK; ctx.lineWidth = 1.1;
-  for (let i = 0; i < 8; i++) {
-    const x = 552 + i * 7, lift = ((i * 5) % 3) - 1;
-    shape(ctx, i % 2 ? '#9a7246' : '#8a6a46', [[x, 71 + lift], [x + 6.4, 71.5 + lift], [x + 6, 83 + lift], [x - 0.4, 82.5 + lift]]);
-  }
-  if (s.season === 3) for (const x of [558, 579, 600]) oval(ctx, x, 73, 6, 1.8, SNOW, 0, false);
+  shape(ctx, '#b08a58', [[550, 71], [607, 74], [607, 81], [550, 81]]);
+  for (let x = 557; x < 606; x += 7) stroke(ctx, 'rgba(43,33,24,0.55)', 0.8, x, 71.5, x - 1.5, 80.5);
+  ctx.strokeStyle = INK; ctx.lineWidth = 1.1;
+  shape(ctx, '#6b4a2e', [[550, 81], [607, 81], [607, 84.5], [550, 84]]);
+  // the mooring post
+  shape(ctx, '#7a5634', [[600, 66], [605, 66], [605, 77], [600, 77]]);
+  oval(ctx, 602.5, 66, 2.8, 1.4, '#b08a58');
+  if (s.season === 3) for (const x of [560, 578, 594]) oval(ctx, x, 74, 6, 1.5, SNOW, 0, false);
   // the boat
   const bx = 628, by = 58 + bob;
   ctx.strokeStyle = '#8a7350'; ctx.lineWidth = 1;
-  ctx.beginPath(); ctx.moveTo(606, 72); ctx.quadraticCurveTo(606, 66, bx - 17, by); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(603, 68); ctx.quadraticCurveTo(608, 70, bx - 17, by); ctx.stroke();
   ctx.strokeStyle = INK; ctx.lineWidth = 1.2;
   ctx.fillStyle = '#9c3b2a';
   ctx.beginPath(); ctx.moveTo(bx - 18, by - 1); ctx.quadraticCurveTo(bx - 10, by + 10, bx + 6, by + 8);

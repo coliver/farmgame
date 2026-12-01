@@ -729,11 +729,11 @@ function shopScreen(g: Game) {
   return `<div class="modal shop">
     <div class="kicker">The weekend</div>
     <h2>The Traveling Cart</h2>
-    ${p ? `<div class="payout">
+    <div class="tally-row">${p ? `<div class="payout">
       <span class="coin"><b>$${p.earned}</b><small>Earned this week</small></span>
       <span class="coin"><b>${p.filled} of ${p.orders}</b><small>Orders filled</small></span>
     </div>` : ''}
-    <div class="purse">Purse <b>$${g.money}</b></div>
+    <div class="purse">Purse <b>$${g.money}</b></div></div>
     ${p?.bundle?.length ? `<div class="bundle">
       <h4>${SEASON_NAMES[g.season % 4]}'s seeds, a gift for your Pouch</h4>
       <div class="cards">${[...p.bundle].sort((a, b) => cropOrder.indexOf(a.crop) - cropOrder.indexOf(b.crop))
