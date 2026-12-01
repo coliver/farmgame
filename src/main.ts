@@ -2,8 +2,8 @@ import './fonts.css';
 import './style.css';
 import { ambience, play, toggleMusic, toggleMuted } from './audio';
 import {
-  buy, buyHomestead, choosePack, choosePlacing, compostProduce, compostSeed, cyclePlacing, fertilise, fillOrder, fillable, interact,
-  leaveFair, leaveShop, move, newRun, onPath, placeFixture, redrawHand, say, selectSeed, sellAll, sellSelected, skipPack,
+  buy, buyHomestead, buyWork, choosePack, choosePlacing, compostProduce, compostSeed, cyclePlacing, fertilise, fillOrder, fillable, interact,
+  leaveFair, leaveShop, move, newRun, nextStage, onPath, placeFixture, redrawHand, say, selectSeed, sellAll, sellSelected, skipPack,
   dayLength, facingTile, plotAt, seeAlmanac, sleep, toggleShip, untill, useForecast, walkable, type Dir, type Game,
 } from './game';
 import { PAGE_IDS, type PageId } from './almanac';
@@ -11,9 +11,9 @@ import { CH, CW, actFor, draw, drawPortrait, type View } from './render';
 import { look, randomLook, replaceLook, setLook, type Part } from './farmer';
 import { loadGame, saveGame } from './save';
 import { setSortMode, type SortMode } from './sort';
-import { CROPS, type FixtureId } from './data';
+import { CROPS, WORK_ORDER, type FixtureId } from './data';
 import {
-  armFrost, askSellAll, frostArmed, initTips, openBook, pickEntry, renderAll, renderToasts, sellAllAsked, turnPage, turnTo,
+  WORK_KEYS, armFrost, askSellAll, askWork, workAsked, frostArmed, initTips, openBook, pickEntry, renderAll, renderToasts, sellAllAsked, turnPage, turnTo,
 } from './ui';
 import type { Steer } from './touch';
 
@@ -188,10 +188,23 @@ function bookKey(e: KeyboardEvent) {
   refresh();
 }
 
+/** Is there a stage left to buy in Cart place `i`? */
+const nextWork = (i: number) => !!WORK_ORDER[i] && !!nextStage(g, WORK_ORDER[i]);
+
 /** The Traveling Cart and its packs: number keys pick, as the seed hand does on the farm. With
  *  Shift, they buy from the homestead stock. */
 function cartKey(e: KeyboardEvent) {
-  if (e.repeat) return;
+  if (e.repeat || /^(Shift|Control|Alt|Meta)/.test(e.code)) return;
+  const asked = workAsked();
+  askWork(null); // any other key calls off a work waiting for its second press
+  const work = WORK_KEYS.findIndex(k => e.code === `Key${k}`);
+  if (work >= 0 && !g.pack && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    if (asked === work) { const err = buyWork(g, work); if (err) flash(err); }
+    else if (nextWork(work)) { askWork(work); play('select'); }
+    refresh();
+    return;
+  }
+  if (asked !== null) refresh();
   const digit = /^Digit([1-9])$/.exec(e.code);
   const i = digit ? Number(digit[1]) - 1 : -1;
   if (i < 0) return;
@@ -236,7 +249,7 @@ window.addEventListener('keydown', e => {
   if (confirmKey) {
     if (g.phase === 'intro') { begin(); refresh(); }
     else if (g.phase === 'fair') { leaveFair(g); refresh(); }
-    else if (g.phase === 'shop' && !g.pack) after(() => leaveShop(g));
+    else if (g.phase === 'shop' && !g.pack) { askWork(null); after(() => leaveShop(g)); }
     else if (g.modal === 'sleep') after(() => sleep(g));
     else if (g.modal === 'ship') { binConfirm(e.repeat); refresh(); }
     return;
@@ -340,6 +353,7 @@ document.addEventListener('click', e => {
   if (el.dataset.act !== 'forecast') armFrost(null);
   const asked = sellAllAsked();
   askSellAll(false); // any other click calls off a waiting Sell all
+  askWork(null);
   switch (el.dataset.act) {
     case 'begin': begin(); break;
     case 'act': if (farming()) after(() => interact(g)); return;
@@ -375,6 +389,7 @@ document.addEventListener('click', e => {
     case 'randomLook': replaceLook(randomLook()); play('redraw'); break;
     case 'buy': { const err = buy(g, i); if (err) flash(err); break; }
     case 'buyHome': { const err = buyHomestead(g, i); if (err) flash(err); break; }
+    case 'buyWork': { const err = buyWork(g, i); if (err) flash(err); break; }
     case 'placing': choosePlacing(g, el.dataset.id as FixtureId); break;
     case 'choose': { const err = choosePack(g, i); if (err) flash(err); break; }
     case 'skip': skipPack(g); play('close'); break;

@@ -487,6 +487,20 @@ table.keys td { padding: 4px 6px; border-bottom: 1px dotted var(--ink-soft); }
 .card.ware.land { background: linear-gradient(180deg, #e3ead0, #c3cfa0); }
 .shop .tiles.heirlooms { grid-template-columns: repeat(auto-fill, 40px); justify-content: center; }
 .item.sold { opacity: 0.4; }
+/* The works: wide cards, a picture beside the stage's name, its price at the end. */
+.shop .works { justify-content: center; gap: 10px; padding: 8px 0 4px; }
+.card.work { width: 210px; min-height: 0; padding: 5px 8px; display: flex; align-items: center; gap: 8px; text-align: left; }
+.card.work > .glyph { flex: none; width: 52px; height: 52px; font-size: 30px; line-height: 52px; text-align: center; color: var(--sage-ink); }
+.card.work > .glyph.art { width: 52px; height: 52px; }
+.card.work .body { flex: 1; min-width: 0; }
+.card.work .name { display: block; font-size: 14px; margin: 0; line-height: 1.15; }
+.card.work .price { flex: none; margin: 0; padding: 1px 6px; }
+.card.work.asked { box-shadow: 0 0 0 3px var(--madder); }
+.card.work.asked .price { background: var(--madder); font-size: 13px; }
+.card.work.done .price { background: none; color: var(--sage-ink); }
+.stages { display: flex; gap: 4px; margin-top: 4px; }
+.stages i { width: 8px; height: 8px; border: 1px solid var(--ink); transform: rotate(45deg); }
+.stages i.on { background: var(--ochre); }
 /* A new season's gift of seeds, dealt in a row above the shelf. */
 .shop .bundle { margin: 4px 0 8px; padding: 8px 10px; border: 1px dashed var(--ink-soft); border-radius: 4px; background: rgba(125, 143, 90, 0.12); }
 .shop .bundle h4 { margin: 0 0 6px; font-style: italic; font-weight: normal; }
