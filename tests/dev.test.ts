@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from 'vitest';
-import { FIELD, cheats, interact, move, newRun, plotAt, seasonIdx, setCalendar, type Game } from '../src/game';
+import { FIELD, cheats, feastShowing, interact, move, newRun, plotAt, seasonIdx, setCalendar, type Game } from '../src/game';
 import { devWanted } from '../src/dev-flag';
-import { removeAllWorks, setWork, buildAllWorks, clearAllLand, giveFixture, giveForecast, giveHeirloom, giveMoney, giveSeeds, mountDevMenu, removeCrops, ripenCrops, setMoney } from '../src/dev';
+import { setWeather, clearFeasts, setFeast, removeAllWorks, setWork, buildAllWorks, clearAllLand, giveFixture, giveForecast, giveHeirloom, giveMoney, giveSeeds, mountDevMenu, removeCrops, ripenCrops, setMoney } from '../src/dev';
 import { HEIRLOOMS, LAND_ORDER, SHED_ORDER, TUNING, WORKS, WORK_ORDER } from '../src/data';
 
 function farm() {
@@ -28,16 +28,16 @@ describe('dev cheats', () => {
     expect(g.money).toBe(55);
   });
 
-  it('seeds in season go to the pouch and the hand; others only to the pouch', () => {
+  it('seeds in season go to the pouch and show in the hand as one new kind; others only to the pouch', () => {
     const g = farm();
     const pouch = g.pouch.length, hand = g.hand.length;
     giveSeeds(g, 'carrot', 'gold', 2);
     expect(g.pouch.length).toBe(pouch + 2);
-    expect(g.hand.length).toBe(hand + 2);
+    expect(g.hand.length).toBe(hand + 1);
     expect(g.hand[g.selected]).toMatchObject({ crop: 'carrot', edition: 'gold' });
     giveSeeds(g, 'melon'); // a summer crop, in spring
     expect(g.pouch.length).toBe(pouch + 3);
-    expect(g.hand.length).toBe(hand + 2);
+    expect(g.hand.length).toBe(hand + 1);
   });
 
   it('ripens and removes every crop, or only the faced one', () => {
@@ -113,6 +113,35 @@ describe('dev items', () => {
   });
 });
 
+describe('dev feasts', () => {
+  it('one feast a year, kept in order, and shown the spring after', () => {
+    const g = farm();
+    setFeast(g, 2, 'grand');
+    setFeast(g, 1, 'supper');
+    setFeast(g, 2, 'feast'); // replaces year 2's
+    expect(g.feasts).toEqual([{ year: 1, size: 'supper' }, { year: 2, size: 'feast' }]);
+    setCalendar(g, 5, 1, 1); // year 2, Spring, week 1
+    expect(feastShowing(g)).toBe('supper');
+    expect(clearFeasts(g)).toBe(2);
+    expect(feastShowing(g)).toBeNull();
+  });
+});
+
+describe('dev weather', () => {
+  it('showers water tilled plots now; a lost long day cannot leave the clock past its end', () => {
+    const g = farm();
+    const wet = plant(g, FIELD.x0, FIELD.y0);
+    wet.watered = false;
+    setWeather(g, 'showers');
+    expect(g.weather).toBe('showers');
+    expect(wet.watered).toBe(true);
+    setWeather(g, 'long');
+    g.minutes = TUNING.dayMinutes + 100;
+    setWeather(g, 'fair');
+    expect(g.minutes).toBe(TUNING.dayMinutes - 1);
+  });
+});
+
 describe('dev free time', () => {
   it('steps and actions cost no daylight while it is on, and cost it again once off', () => {
     const g = farm();
@@ -158,6 +187,14 @@ describe('dev panel', () => {
     expect(g.money).toBe(TUNING.startMoney + 250);
     set('year', '3'); set('season', '1'); set('week', '3'); set('day', '2'); press('go');
     expect([g.season, g.week, g.dayInWeek]).toEqual([10, 3, 2]);
+    set('weather', 'market'); press('weather');
+    expect(g.weather).toBe('market');
+    expect(panel.querySelector('#dev-weather')!.textContent).toBe('Market week');
+    set('feast', 'grand'); set('feastYear', '1'); press('feast');
+    expect(g.feasts).toEqual([{ year: 1, size: 'grand' }]);
+    expect(panel.querySelector('#dev-feasts')!.textContent).toBe('Y1 Grand feast');
+    press('noFeasts');
+    expect(g.feasts).toEqual([]);
     set('work', 'pond:2'); press('work');
     expect(g.works.pond).toBe(2);
     set('crop', 'melon'); set('edition', 'iridium'); set('count', '2'); press('seed');

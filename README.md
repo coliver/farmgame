@@ -33,7 +33,7 @@ Every push to `main` runs the tests, builds the game and publishes it to GitHub 
 
 ## How to play
 
-1. **Seeds are cards.** Each morning you draw up to 7 from your Seed Pouch, from the seeds that grow this season. Once a day you can swap the seeds still in your hand for as many fresh ones, for free, and when the pile runs out it is reshuffled from the Pouch. Walk to the field, till a plot, plant a seed and water it every day it is growing.
+1. **Seeds are stock.** The tray offers every kind in your Pouch that grows this season, with how many you hold, and planting uses one. Buy more by the packet from the seed shelf at the Shipping Bin (a packet is 5 seeds, for about half what they would fetch grown, and takes no daylight), or save a seed from produce at the compost heap. Walk to the field, till a plot, plant a seed and water it every day it is growing. If you ever have no seeds, nothing growing, nothing to sell and too little for a packet, a neighbour leaves one by the gate.
 2. **Daylight sets the pace.** Walking and farm actions move the clock. At sunset you head home to sleep; you can also sleep early at the farmhouse door. A tag at the tile you face says what `E` will do there and how many minutes it costs.
 3. **Sell anything.** Harvested produce goes into your Basket. At the Shipping Bin, pick any produce and sell it, or use **Sell all** to empty the Basket once you confirm. Each crop has a price; Silver sells for 1.5×, Gold 2×, Iridium 3×. Sort the cards by harvest order, crop, family, quality or price.
 4. **Fill orders.** Each week posts three orders, such as "3 Carrots", "4 Roots, Silver or better", "Three Sisters" or "4 different crops". Pick exactly what one asks for and fill it at the bin for about four times what the produce would sell for, and sometimes a new seed. Unfilled orders lapse quietly at the end of the week.
@@ -44,7 +44,7 @@ Every push to `main` runs the tests, builds the game and publishes it to GitHub 
 
 **The harvest feast** can be hosted once at each fair: a Supper ($1,000), a Feast ($4,000) or a Grand feast ($10,000). Lanterns, then bunting, then fireworks at dusk deck the farm for the first week of Spring, and a pennant stays on the farmhouse.
 
-**Heirlooms** are kept for good: no slots, no selling. Eleven of them, from more daylight and a bigger watering can to a second daily redraw, now and then an extra produce, and a better price for each family of crop.
+**Heirlooms** are kept for good: no slots, no selling. Ten of them, from more daylight and a bigger watering can to now and then an extra produce and a better price for each family of crop.
 
 **Forecasts** are single-use cards, two at a time (`Z` and `X`): Rain, Heatwave and Long Day change the day; Lightning and Twin Moon give the selected seed an edition; Hard Frost removes it from the Pouch for good.
 
@@ -56,7 +56,7 @@ Every push to `main` runs the tests, builds the game and publishes it to GitHub 
 
 **Weather** changes each week and never does harm: Showers or Snow water the field for you, a Warm spell grows crops two days a night, Long days add daylight, and a Market week pays $1 more for every produce. The week's glyph sits beside its name in the top bar.
 
-**The Almanac** (`B`) is the long game: a book of every crop at every quality, every kind of order you fill and every heirloom, 90 entries in all. A higher quality fills the lower marks too. Open it with `B` or the book button (on a touch screen, from ☰ Satchel). A new entry stamps a notice and dots the button, and hovering or tapping anything in the book says when you found it or how to. Complete a set and a keepsake, for decoration only, waits in your shed: a sundial, a birdbath, a corn dolly, a weathervane, a market stall or an heirloom chest.
+**The Almanac** (`B`) is the long game: a book of every crop at every quality, every kind of order you fill and every heirloom, 89 entries in all. A higher quality fills the lower marks too. Open it with `B` or the book button (on a touch screen, from ☰ Satchel). A new entry stamps a notice and dots the button, and hovering or tapping anything in the book says when you found it or how to. Complete a set and a keepsake, for decoration only, waits in your shed: a sundial, a birdbath, a corn dolly, a weathervane, a market stall or an heirloom chest.
 
 **The harvest fair** closes each year after Winter: the year's coins, harvests, orders, kinds of crop and new Almanac entries as rosettes, best in show, and a prize seed with an edition. Then the farm goes on, for as long as you like.
 
@@ -75,7 +75,6 @@ The farm saves automatically after every action, so you can close or reload the 
 | `T` / `Shift+T` | Choose what `R` places (or click it in the shed) |
 | `U` | Lift what you placed back into the shed; turn an empty tilled plot back to grass; or pull up a sleeping crop |
 | `1`–`9`, `Tab` / `Shift+Tab` | Select a seed (or click it) |
-| `Q` | Swap the seeds in your hand for fresh ones, once a day (twice with the Seed Tin) |
 | `Z` / `X` | Use Forecast slot 1 / 2 (or click it). Hard Frost asks for a second press before it removes a seed |
 | `P` | Seed Pouch |
 | `B` | The Almanac. `←` `→`, `A` `D` or `1`–`3` turn its pages; `B`, `Enter` or `Esc` close it |
@@ -104,14 +103,14 @@ Touch screens (detected with the CSS `pointer: coarse` media query) get a landsc
 - **Drag anywhere on the left** to bring up a joystick ([nipplejs](https://github.com/yoannmoinet/nipplejs)). A small push turns you to face a tile; a full push walks.
 - **The big button on the right** does what `E` does, and names it ("Water Kale, 10 min").
 - **Fertilise, Place, Lift, Un-till and Pull up** buttons appear above it when there is something for them to do.
-- **Seed cards** in the top left: tap to select. The round arrow beside them redraws.
+- **Seed cards** along the bottom, with how many you hold: tap to select. The round button beside them opens the Pouch.
 - **☰ Satchel** opens a drawer with the Almanac at its head (tap anything in the book to read about it), then the heirlooms, Forecasts (tap to use), the shed (tap to choose what to place) and the basket, and buttons for the Pouch, help, sound, music, your farmer and a new farm. The week's orders stay in the top bar as colour swatches and their pay.
 
 On any panel, `Tab` moves between its buttons and cards, and `Enter` or `Space` presses the one in focus. On the farm, `Tab` cycles the seed hand instead.
 
 ## Prototype contents
 
-18 crops across four seasons · 6 kinds of weather · the harvest fair · 4 kinds of order · 11 Heirlooms · 6 Forecasts · 4 seed editions · 2 meadows to clear · 8 things to place · 4 works of 3 stages each · the harvest feast in 3 sizes · the 90-entry Almanac and its 6 keepsakes · the Cart · synthesised sound and music · autosave.
+18 crops across four seasons · 6 kinds of weather · the harvest fair · 4 kinds of order · 10 Heirlooms · 6 Forecasts · 4 seed editions · 2 meadows to clear · 8 things to place · 4 works of 3 stages each · the harvest feast in 3 sizes · the 90-entry Almanac and its 6 keepsakes · the Cart · synthesised sound and music · autosave.
 
 Open questions are in [GDD.md](GDD.md) §12.5. Prices were set with a simulated player; works and feasts take the coins left after the second year, until income outgrows them around year 6.
 

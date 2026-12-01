@@ -57,8 +57,7 @@ describe('seasonal crops', () => {
     for (let w = 0; w < 4; w++) {
       for (let d = 0; d < TUNING.weekDays; d++) {
         const s = ((g.season - 1) % 4) as 0;
-        expect([...g.hand, ...g.drawPile].every(x => inSeason(x.crop, s))).toBe(true);
-        g.hand = []; // plant everything, so the pile reshuffles often
+        expect(g.hand.every(x => inSeason(x.crop, s))).toBe(true);
         sleep(g);
         if (g.phase !== 'farm') break;
       }
@@ -66,7 +65,7 @@ describe('seasonal crops', () => {
       leaveShop(g);
     }
     expect(g.season).toBe(2);
-    expect(g.hand.some(s => s.crop === 'melon') || g.drawPile.some(s => s.crop === 'melon')).toBe(true);
+    expect(g.hand.some(s => s.crop === 'melon')).toBe(true);
   });
 });
 

@@ -24,7 +24,7 @@ function farm(seed = 42) {
 }
 
 describe('farming verbs', () => {
-  it('till → plant → water consumes daylight, a seed and a can charge', () => {
+  it('till → plant → water consumes daylight and a can charge, not the seed', () => {
     const g = farm();
     faceField(g);
     const handBefore = g.hand.length;
@@ -33,7 +33,7 @@ describe('farming verbs', () => {
     interact(g); // water
     const p = plotAt(g, fx, fy)!;
     expect(p.tilled && p.crop && p.watered).toBeTruthy();
-    expect(g.hand.length).toBe(handBefore - 1);
+    expect(g.hand.length).toBe(handBefore);
     expect(g.can).toBe(9);
     expect(g.minutes).toBe(20 + 10 + 10);
   });

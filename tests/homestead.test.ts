@@ -2,8 +2,8 @@
 import { describe, expect, it } from 'vitest';
 import { FIXTURES, HOMESTEAD, LAND, TUNING } from '../src/data';
 import {
-  SPAWN, buyHomestead, buy, canSize, cyclePlacing, choosePlacing, groundAt, homestead, interact, landAt, leaveShop,
-  move, newRun, placeFixture, plotAt, previewAction, redrawHand, sleep, stepCost, untill, walkable, type Game,
+  SPAWN, buyHomestead, buy, canSize, cyclePlacing, choosePlacing, groundAt, homestead, interact, landAt,
+  move, newRun, placeFixture, plotAt, previewAction, sleep, stepCost, untill, walkable, type Game,
 } from '../src/game';
 
 function farm(seed = 3): Game {
@@ -160,15 +160,5 @@ describe('heirlooms', () => {
     buy(g, 0);
     expect(canSize(g)).toBe(TUNING.copperCanMax);
     expect(g.can).toBe(TUNING.copperCanMax);
-  });
-
-  it('the Seed Tin gives a second redraw each morning', () => {
-    const g = farm();
-    g.heirlooms = ['seedTin'];
-    g.dayInWeek = TUNING.weekDays;
-    sleep(g); leaveShop(g);
-    expect(g.redraws).toBe(2);
-    redrawHand(g); redrawHand(g);
-    expect(g.redraws).toBe(0);
   });
 });

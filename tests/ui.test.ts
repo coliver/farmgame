@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { FIXTURES, FORECASTS, HEIRLOOMS, HOMESTEAD, TUNING, type ForecastId, type HeirloomId } from '../src/data';
+import { FIXTURES, FORECASTS, HEIRLOOMS, HOMESTEAD, TUNING, packetPrice, seasonCrops, type ForecastId, type HeirloomId } from '../src/data';
 import { FIELD, newRun, plotAt, say, sleep, toggleShip, type Game, type Modal } from '../src/game';
 import type { Order } from '../src/orders';
 import { armFrost, initTips, renderAll, renderToasts } from '../src/ui';
@@ -108,8 +108,8 @@ describe('panels', () => {
     expect(text('#hud .board')).toContain('Week I · Spring');
     expect(text('#hud .board .earned')).toBe('+$0');
     expect($$('#hud .order-list .order')).toHaveLength(g.orders.length);
-    expect($$('#tray .hand .card.mini')).toHaveLength(TUNING.handSize);
-    expect(text('#tray .deck').trim()).toBe(String(g.drawPile.length));
+    expect($$('#tray .hand .card.mini')).toHaveLength(g.hand.length);
+    expect($('#tray .hand .card.mini .count')!.textContent).toMatch(/^×\d/);
     expect(text('#right .basket')).toContain('Empty');
     expect($$('#right .tile.empty')).toHaveLength(TUNING.forecastSlots - g.forecasts.length);
     expect($('#right .tiles.fixtures')).toBeNull(); // nothing to show, so no heading either
@@ -183,20 +183,13 @@ describe('panels', () => {
     expect(rows).toEqual(['Carrot×3★★ ★', 'Cabbage×1', 'Radish×1']);
   });
 
-  it('explains an empty hand, and offers one redraw a day', () => {
+  it('explains an empty hand, and keeps the Pouch a button away', () => {
     const g = farm();
     renderAll(g);
-    expect($('#tray [data-act=redraw]')!.hasAttribute('disabled')).toBe(false);
-    expect($('#tray [data-act=redraw]')!.dataset.tipKey).toBe('Q');
-    g.redraws = 0;
-    renderAll(g);
-    expect($('#tray [data-act=redraw]')!.hasAttribute('disabled')).toBe(true);
-    expect($('#tray [data-act=redraw]')!.dataset.tip).toContain('Used today');
-    g.redraws = 1;
+    expect($('#tray [data-act=pouch]')!.dataset.tipKey).toBe('P');
     g.hand = [];
     renderAll(g);
-    expect(text('#tray .hand')).toContain('You draw again tomorrow');
-    expect($('#tray [data-act=redraw]')!.hasAttribute('disabled')).toBe(true);
+    expect(text('#tray .hand')).toContain('No seeds to sow');
   });
 
   it('renders every heirloom, forecast and fixture', () => {
@@ -307,8 +300,8 @@ describe('panels', () => {
     expect(card.hidden).toBe(false);
     expect(text('#tip')).toContain('Lucky Clover');
     expect(text('#tip')).toContain(HEIRLOOMS.luckyClover.text);
-    over('#tray .deck');
-    expect(text('#tip')).toContain('Seed pile');
+    over('#tray .pouchbtn');
+    expect(text('#tip')).toContain('Seed Pouch');
     expect(text('#tip kbd')).toBe('P');
     over('#right');
     expect(card.hidden).toBe(true);
@@ -380,12 +373,35 @@ describe('shipping bin', () => {
   });
 });
 
+describe('the seed shelf', () => {
+  it('lists each crop in season with how many seeds are held and the price of a packet', () => {
+    const g = farm();
+    g.money = packetPrice('radish');
+    open(g, 'ship');
+    const rows = $$('.shelf li');
+    expect(rows).toHaveLength(seasonCrops(0).length);
+    const radish = $('.shelf [data-crop=radish]')!;
+    expect(radish.textContent).toBe(`$${packetPrice('radish')}`);
+    expect(radish.hasAttribute('disabled')).toBe(false);
+    expect($('.shelf [data-crop=cabbage]')!.hasAttribute('disabled')).toBe(true);
+    expect(text('.shelf')).toContain(`×${g.pouch.filter(s => s.crop === 'radish').length}`);
+  });
+
+  it('puts every basket item at the heap twice: to compost, and to save as a seed', () => {
+    const g = farm();
+    stock(g, 2);
+    open(g, 'compost');
+    expect($$('[data-act=compostProduce]')).toHaveLength(2);
+    expect($$('[data-act=saveSeed]')).toHaveLength(2);
+  });
+});
+
 describe('other modals', () => {
   it('compost lists seeds and produce, or says there are none', () => {
     const g = farm();
     stock(g, 1);
     open(g, 'compost');
-    expect($$('[data-act=compostSeed]')).toHaveLength(TUNING.handSize);
+    expect($$('[data-act=compostSeed]')).toHaveLength(g.hand.length);
     expect($$('[data-act=compostProduce]')).toHaveLength(1);
     g.hand = []; g.basket = [];
     open(g, 'compost');

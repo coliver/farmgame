@@ -365,16 +365,17 @@ function drawSky(ctx: CanvasRenderingContext2D, a: Ambience) {
       ctx.fillStyle = 'rgba(255,214,107,0.07)'; ctx.fillRect(0, 0, a.w, a.h);
       break;
     case 'market': {
-      // two swags of pennants: farmhouse eave to the bin's post, and on to the oak
-      const swags: [number, number, number, number][] = [[5 * T - 2, 1.4 * T, 8.6 * T, 2.2 * T], [8.6 * T, 2.2 * T, 11.4 * T, 1.7 * T]];
+      // two swags of pennants, tied at the farmhouse eave, the top of the SHIP signpost and the oak's trunk
+      const swags: [number, number, number, number][] = [[192, 100, 277, 121], [277, 121, 459, 104]];
       const colors = ['#9c3b2a', '#c08a2e', '#34466b', '#7d8f5a', '#efe3c8'];
       let k = 0;
       for (const [x1, y1, x2, y2] of swags) {
-        const sag = 16, mx = (x1 + x2) / 2, my = (y1 + y2) / 2 + sag;
+        const len = Math.hypot(x2 - x1, y2 - y1), sag = len * 0.09, mx = (x1 + x2) / 2, my = (y1 + y2) / 2 + sag;
         ctx.strokeStyle = '#2b2118'; ctx.lineWidth = 1;
         ctx.beginPath(); ctx.moveTo(x1, y1); ctx.quadraticCurveTo(mx, my, x2, y2); ctx.stroke();
-        for (let i = 1; i < 8; i++, k++) {
-          const u = i / 8;
+        const n = Math.round(len / 28);
+        for (let i = 1; i < n; i++, k++) {
+          const u = i / n;
           const x = (1 - u) * (1 - u) * x1 + 2 * u * (1 - u) * mx + u * u * x2;
           const y = (1 - u) * (1 - u) * y1 + 2 * u * (1 - u) * my + u * u * y2;
           const flap = a.calm ? 0 : wind(x, a.t) * 2.5;

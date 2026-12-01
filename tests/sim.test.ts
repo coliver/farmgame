@@ -47,15 +47,15 @@ describe('the simulated player', () => {
   });
 
   it('spends what is left over on works, then on feasts, without earning more', () => {
-    const rich = play(seedOf(0), 72);
-    const without = play(seedOf(0), 72, { ...DEFAULTS, works: false });
+    const rich = play(seedOf(0), 96);
+    const without = play(seedOf(0), 96, { ...DEFAULTS, works: false });
     expect(rich.map(w => w.earned)).toEqual(without.map(w => w.earned));
     expect(without.at(-1)).toMatchObject({ works: 0, feasts: 0 });
     expect(rich.at(-1)!.works).toBe(12);
     expect(rich.at(-1)!.feasts).toBeGreaterThan(0);
     expect(rich.at(-1)!.money).toBeLessThan(without.at(-1)!.money);
     expect(weeklyReport([rich])).toMatch(/every work\s+week \d+/);
-  }, 30_000);
+  }, 60_000);
 
   it('reports the weeks and what an item is worth', () => {
     const farms = [play(seedOf(0), 12), play(seedOf(1), 12)];
