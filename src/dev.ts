@@ -3,8 +3,8 @@
 // and its keys never reach the game.
 import './dev.css';
 import {
-  CROPS, EDITION_TEXT, FIXTURES, FORECASTS, HEIRLOOMS, LAND_ORDER, SEASON_NAMES, SHED_ORDER, TUNING, WORKS, WORK_ORDER, inSeason, seasonList,
-  type CropId, type Edition, type FixtureId, type ForecastId, type HeirloomId, type WorkId,
+  CROPS, EDITION_TEXT, FEASTS, FEAST_ORDER, FIXTURES, FORECASTS, HEIRLOOMS, LAND_ORDER, SEASON_NAMES, SHED_ORDER, TUNING, WORKS, WORK_ORDER, inSeason, seasonList,
+  type CropId, type Edition, type FixtureId, type ForecastId, type FeastId, type HeirloomId, type WorkId,
 } from './data';
 import { canSize, cheats, facingTile, plotAt, seasonIdx, setCalendar, yearOf, say, type Game, type Plot } from './game';
 
@@ -101,6 +101,19 @@ export function setWork(g: Game, id: WorkId, stage: number): number {
   return at;
 }
 
+/** Record a feast as hosted at the fair that closed `year`, in place of any held that year. */
+export function setFeast(g: Game, year: number, size: FeastId) {
+  const y = Math.max(1, Math.floor(year));
+  g.feasts = [...g.feasts.filter(f => f.year !== y), { year: y, size }].sort((a, b) => a.year - b.year);
+}
+
+/** Forget every feast. Returns how many there were. */
+export function clearFeasts(g: Game): number {
+  const n = g.feasts.length;
+  g.feasts = [];
+  return n;
+}
+
 /** Take every work back to nothing. Returns how many stages that removed. */
 export function removeAllWorks(g: Game): number {
   const stages = WORK_ORDER.reduce((n, id) => n + (g.works[id] ?? 0), 0);
@@ -124,6 +137,8 @@ function workOptions(g: Game) {
     return `<optgroup label="${WORKS[id].name}">${options(stages, `${id}:${at}`)}</optgroup>`;
   }).join('');
 }
+
+const feastList = (g: Game) => g.feasts.map(f => `Y${f.year} ${FEASTS[f.size].name}`).join(', ') || 'none';
 
 function panelHtml(g: Game) {
   const crops = CROP_IDS.map(c => [c, `${CROPS[c].name} (${seasonList(c)})`] as [string, string]);
@@ -156,6 +171,11 @@ function panelHtml(g: Game) {
         <button data-dev="work">Set</button></div>
       <div class="row"><button data-dev="land">Clear all land</button><button data-dev="noWorks">Remove all works</button></div>
       <div class="row"><button data-dev="everything">Give everything</button></div></section>
+    <section><h3>Harvest feasts <small id="dev-feasts">${feastList(g)}</small></h3>
+      <div class="row"><select name="feast" aria-label="Feast">${options(FEAST_ORDER.map(f => [f, FEASTS[f].name]))}</select></div>
+      <div class="row"><label>Year <input name="feastYear" type="number" min="1" value="${Math.max(1, yearOf(g) - 1)}"></label>
+        <button data-dev="feast">Host</button><button data-dev="noFeasts">Clear</button></div>
+      <p class="hint">A feast decks the farm for week 1 of the next year's Spring.</p></section>
     <section><h3>Time</h3>
       <label class="check"><input name="freeTime" type="checkbox"${cheats.freeTime ? ' checked' : ''}> Actions and steps cost no time</label></section>
     <section><h3>Crops</h3>
@@ -185,6 +205,8 @@ export function mountDevMenu(host: DevHost) {
     host.refresh();
     const m = panel.querySelector('#dev-money');
     if (m) m.textContent = `$${host.game().money}`;
+    const f = panel.querySelector('#dev-feasts');
+    if (f) f.textContent = feastList(host.game());
   };
 
   const actions: Record<string, (g: Game) => void> = {
@@ -213,6 +235,12 @@ export function mountDevMenu(host: DevHost) {
       const at = setWork(g, id as WorkId, Number(stage));
       done(at ? `${WORKS[id as WorkId].name}: ${WORKS[id as WorkId].stages[at - 1].name}.` : `${WORKS[id as WorkId].name}: nothing built.`);
     },
+    feast: g => {
+      const size = val(panel, 'feast') as FeastId, year = num(panel, 'feastYear');
+      setFeast(g, year, size);
+      done(`${FEASTS[size].name} hosted for year ${Math.max(1, Math.floor(year))}.`);
+    },
+    noFeasts: g => done(`${clearFeasts(g)} feasts cleared.`),
     noWorks: g => done(`${removeAllWorks(g)} stages removed.`),
     everything: g => {
       HEIRLOOM_IDS.forEach(h => giveHeirloom(g, h));

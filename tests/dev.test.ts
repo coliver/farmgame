@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from 'vitest';
-import { FIELD, cheats, interact, move, newRun, plotAt, seasonIdx, setCalendar, type Game } from '../src/game';
+import { FIELD, cheats, feastShowing, interact, move, newRun, plotAt, seasonIdx, setCalendar, type Game } from '../src/game';
 import { devWanted } from '../src/dev-flag';
-import { removeAllWorks, setWork, buildAllWorks, clearAllLand, giveFixture, giveForecast, giveHeirloom, giveMoney, giveSeeds, mountDevMenu, removeCrops, ripenCrops, setMoney } from '../src/dev';
+import { clearFeasts, setFeast, removeAllWorks, setWork, buildAllWorks, clearAllLand, giveFixture, giveForecast, giveHeirloom, giveMoney, giveSeeds, mountDevMenu, removeCrops, ripenCrops, setMoney } from '../src/dev';
 import { HEIRLOOMS, LAND_ORDER, SHED_ORDER, TUNING, WORKS, WORK_ORDER } from '../src/data';
 
 function farm() {
@@ -113,6 +113,20 @@ describe('dev items', () => {
   });
 });
 
+describe('dev feasts', () => {
+  it('one feast a year, kept in order, and shown the spring after', () => {
+    const g = farm();
+    setFeast(g, 2, 'grand');
+    setFeast(g, 1, 'supper');
+    setFeast(g, 2, 'feast'); // replaces year 2's
+    expect(g.feasts).toEqual([{ year: 1, size: 'supper' }, { year: 2, size: 'feast' }]);
+    setCalendar(g, 5, 1, 1); // year 2, Spring, week 1
+    expect(feastShowing(g)).toBe('supper');
+    expect(clearFeasts(g)).toBe(2);
+    expect(feastShowing(g)).toBeNull();
+  });
+});
+
 describe('dev free time', () => {
   it('steps and actions cost no daylight while it is on, and cost it again once off', () => {
     const g = farm();
@@ -158,6 +172,11 @@ describe('dev panel', () => {
     expect(g.money).toBe(TUNING.startMoney + 250);
     set('year', '3'); set('season', '1'); set('week', '3'); set('day', '2'); press('go');
     expect([g.season, g.week, g.dayInWeek]).toEqual([10, 3, 2]);
+    set('feast', 'grand'); set('feastYear', '1'); press('feast');
+    expect(g.feasts).toEqual([{ year: 1, size: 'grand' }]);
+    expect(panel.querySelector('#dev-feasts')!.textContent).toBe('Y1 Grand feast');
+    press('noFeasts');
+    expect(g.feasts).toEqual([]);
     set('work', 'pond:2'); press('work');
     expect(g.works.pond).toBe(2);
     set('crop', 'melon'); set('edition', 'iridium'); set('count', '2'); press('seed');
