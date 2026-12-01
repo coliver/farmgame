@@ -2,9 +2,9 @@
 
 *A cozy, walkable farming game where your seeds are a deck of cards.*
 
-Version 0.8 · 2026-11-30
+Version 0.9 · 2026-12-01
 
-A section marked **Built** describes how the game plays now. A new design is marked **Planned** until it is built, or **Proposed** while it waits for approval; there are none at present. Numbers in Built sections match [src/data.ts](src/data.ts), [src/orders.ts](src/orders.ts) and [src/almanac.ts](src/almanac.ts); if they disagree, the code wins and this document should be corrected.
+A section marked **Built** describes how the game plays now. A new design is marked **Planned** until it is built, or **Proposed** while it waits for approval. Numbers in Built sections match [src/data.ts](src/data.ts), [src/orders.ts](src/orders.ts) and [src/almanac.ts](src/almanac.ts); if they disagree, the code wins and this document should be corrected.
 
 ---
 
@@ -169,6 +169,17 @@ After the last week of Winter, before the Cart, the **harvest fair** celebrates 
 
 Then the year's tally starts again and the farm carries on into Spring. Nothing is reset.
 
+### 6.3 The harvest feast · Planned
+At each fair you may host one feast. It earns nothing, and skipping it costs nothing.
+
+| Feast | Cost | On the farm for the first week of Spring |
+|---|---|---|
+| Supper | $1,000 | Lanterns |
+| Feast | $4,000 | Lanterns and bunting |
+| Grand feast | $10,000 | The same, with fireworks at dusk |
+
+Every feast leaves a pennant on the farmhouse, coloured by its size.
+
 ## 7. Seed editions and Forecasts · Built
 
 **Seed editions** belong to a seed card and come from Seed Packets, Forecasts or the fair's prize:
@@ -209,6 +220,19 @@ Bought things wait in **the shed**, shown as small pictures in the side panel wi
 The Almanac's keepsakes (§10) go in the shed too, and are placed and lifted the same way. The Cart doesn't sell them.
 
 All but the stepping stones are solid. A thing on the field keeps that plot from being tilled until it is lifted. Fences and the rest can wall the farmer in, but whatever is in front of you can always be lifted, so it never traps you.
+
+### 8.3 Works · Planned
+Great improvements to the farm, bought at the Cart a stage at a time, from the first Cart on. They earn nothing and save no time. They change only the pond, the farmhouse, the lane and the tree border, so nothing you have placed moves.
+
+| Work | Stage 1, $1,000 | Stage 2, $2,500 | Stage 3, $5,000 |
+|---|---|---|---|
+| Pond | Ducks paddling | Jetty and rowing boat | Willow trailing in the water |
+| Farmhouse | Climbing roses | Thatched roof | Dovecote with doves in flight |
+| Lane | Cobbles | Gates at both ends | Lamps that light at dusk |
+| Woodland edge | Blossom and autumn colour | Owl and nesting birds | Old oak with a rope swing |
+
+- The Cart's third row, **Works**, shows the next stage of each. Keys `Q` `W` `E` `R` buy them, on a second press, since two of those keys also walk and act on the farm.
+- All twelve cost $34,000. Coins recorded from the simulated player suggest the last is bought around week 66.
 
 ## 9. Heirlooms · Built
 
@@ -306,7 +330,7 @@ A new farm starts a new book. A farm saved before the Almanac gets one begun fro
 
 ## 12. Roadmap
 
-The cozy rebuild was planned in five steps, each leaving the game playable. All are built.
+The cozy rebuild was planned in five steps, each leaving the game playable. All are built. Step 6 gives coins a lasting use.
 
 | Step | Contents | State |
 |---|---|---|
@@ -315,6 +339,7 @@ The cozy rebuild was planned in five steps, each leaving the game playable. All 
 | 3 | Heirlooms and farm growth: heirlooms, the meadows, things to place | **Built** |
 | 4 | The Almanac collection book | **Built** |
 | 5 | Documentation | This document; kept current from here on |
+| 6 | Works and the harvest feast | Approved; planned (§12.4) |
 
 ### 12.1 Seasons and weather (Step 2)
 Built: see §4 and §6. Trees and mushrooms for Fall and Winter were left out; orchard trees may come with farm growth.
@@ -325,13 +350,15 @@ Built: see §8 and §9. Left out for now: the Cart moving onto the map as a week
 ### 12.3 The Almanac (Step 4)
 Built as proposed: see §10. Left out: pages for weather, seed editions and decorations; rewards that earn; and one book spanning every farm. One addition: a farm that gets its book late is also given stamps for the orders filled that week.
 
-### 12.4 Open questions
+### 12.4 Works and the harvest feast (Step 6)
+Planned: see §8.3 and §6.3. It answers what coins buy once everything lasting is owned. An orchard was set aside, because fruit would earn and make coins gather faster. The Almanac stays at 90 entries.
+
+### 12.5 Open questions
 - How often should orders ask for Silver or Gold once soil improves across the farm?
 - Should leftover produce carry across seasons, or be sold off at the fair? (It carries over at present.)
 - Should the fair judge anything else, such as a Gold produce of every family, now that it only reports?
 - A Warm spell doubles a week's growth. Is it too generous once coins have somewhere to go?
 - With no failure, does Hard Frost (permanently removing a seed) still earn its place?
-- What should coins buy once everything lasting is owned? Higher prices only delay that day; it needs something bought again and again.
 - Orders fall well short of 40% of income once the farm grows. Should the board, or its rewards, grow with the farm?
 - Should cleared meadows come with a reason to farm them, such as soil that starts rich?
 - Is the Seed Tin worth $150 now that a redraw only swaps seeds?

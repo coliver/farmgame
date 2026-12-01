@@ -108,7 +108,7 @@ On any panel, `Tab` moves between its buttons and cards, and `Enter` or `Space` 
 
 18 crops across four seasons · 6 kinds of weather · the harvest fair · 4 kinds of order · 11 Heirlooms · 6 Forecasts · 4 seed editions · 2 meadows to clear · 8 things to place · the 90-entry Almanac and its 6 keepsakes · the Cart · synthesised sound and music · autosave.
 
-Open questions are in [GDD.md](GDD.md) §12.4. Heirloom and homestead prices were set with a simulated player; once everything lasting is bought, during the second year, coins gather again.
+Open questions are in [GDD.md](GDD.md) §12.5. Heirloom and homestead prices were set with a simulated player; once everything lasting is bought, during the second year, coins gather again.
 
 ## Code map
 
