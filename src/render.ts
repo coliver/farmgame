@@ -1,6 +1,6 @@
 // Canvas renderer: woodcut / almanac look, everything drawn procedurally.
 import { CROPS, LAND, type CropId, type Family, type FixtureId, type LandId, type WorkId } from './data';
-import { drawWorks, paintWork } from './works';
+import { drawWorkLights, drawWorkStill, drawWorks, gateAt, paintWork } from './works';
 import { CHIMNEY, WINDOWS, drawAir, pondPath, drawLights, drawWorld, wind, type Ambience, type Season } from './ambient';
 import {
   FIELD, H, MAP, W, dayLength, facingTile, fixtureAt, isDormant, landAt, plotAt,
@@ -45,7 +45,7 @@ const SEASON_PAL = [
 ];
 
 /** The background is static, so it is painted once per render scale, season and cleared land, and reused. */
-let bg: { canvas: HTMLCanvasElement; scale: number; season: number; land: string } | null = null;
+let bg: { canvas: HTMLCanvasElement; scale: number; season: number; built: string } | null = null;
 
 function line(ctx: CanvasRenderingContext2D, x1: number, y1: number, x2: number, y2: number) {
   ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
@@ -59,7 +59,7 @@ function hatch(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h
   ctx.restore();
 }
 
-function buildBackground(scale: number, season: number, land: readonly LandId[]): HTMLCanvasElement {
+function buildBackground(scale: number, season: number, land: readonly LandId[], works: Game['works']): HTMLCanvasElement {
   const pal = SEASON_PAL[season];
   const ground = (x: number, y: number): Tile => {
     const t = MAP[y * W + x];
@@ -145,11 +145,12 @@ function buildBackground(scale: number, season: number, land: readonly LandId[])
   for (const l of Object.values(LAND)) if (!land.includes(l.id)) drawThicket(ctx, l.id, season);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const t = ground(x, y);
-    if (t === 'tree') drawTree(ctx, x * TILE, y * TILE, x, y, pal.leaves, season);
+    if (t === 'tree' && !gateAt(works, x, y)) drawTree(ctx, x * TILE, y * TILE, x, y, pal.leaves, season);
     if (t === 'bin') drawBin(ctx, x * TILE, y * TILE);
     if (t === 'compost') drawCompost(ctx, x * TILE, y * TILE);
     if (t === 'well') drawWell(ctx, x * TILE, y * TILE);
   }
+  drawWorkStill(ctx, works, season);
   return c;
 }
 
@@ -1794,9 +1795,9 @@ export interface View {
  */
 export function draw(ctx: CanvasRenderingContext2D, g: Game, view: View, t: number, scale = 1) {
   const season = (g.season - 1) % 4;
-  const land = [...g.land].sort().join();
-  if (!bg || bg.scale !== scale || bg.season !== season || bg.land !== land) {
-    bg = { canvas: buildBackground(scale, season, g.land), scale, season, land };
+  const built = `${[...g.land].sort().join()}|${JSON.stringify(g.works)}`;
+  if (!bg || bg.scale !== scale || bg.season !== season || bg.built !== built) {
+    bg = { canvas: buildBackground(scale, season, g.land, g.works), scale, season, built };
   }
   ctx.setTransform(scale, 0, 0, scale, 0, 0);
   ctx.drawImage(bg.canvas, 0, 0, CW, CH);
@@ -1880,6 +1881,7 @@ export function draw(ctx: CanvasRenderingContext2D, g: Game, view: View, t: numb
   }
 
   drawLanternGlow(ctx, g, f, t, !!view.calm);
+  drawWorkLights(ctx, g.works, f, t, !!view.calm);
   drawLights(ctx, amb);
 
   // vignette
