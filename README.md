@@ -4,13 +4,13 @@ A cozy, walkable farming game where your seeds are a deck of cards. Plant, tend 
 
 **[Play it in your browser](https://coliver.github.io/farmgame/)**
 
-![The farm in week two of spring: a field of strawberries, corn, carrots, kale and squash, some ripe, with the farmer among the rows and a sprinkler; the week's three orders (one ticked off), the clock and the charms around it, and a hand of seed cards below.](docs/screenshot.webp)
+![The farm in the second week of summer: strawberries, corn, tomatoes, melons and sunflowers in the field and the cleared west meadow, with Sprinklers, a scarecrow, stepping stones, a fence, flower beds, a bee skep, a bench and a lantern; bramble still covering the east meadow; the week's three orders (one ticked off), the clock, the heirlooms, Forecasts, shed and basket around it, and a hand of seed cards below.](docs/screenshot.webp)
 
 Design, roadmap and the reasons Yield moved from a roguelike to a cozy game: [GDD.md](GDD.md). This repository holds the playable prototype.
 
 ## Quick start
 
-Needs Node.js 18 or newer (developed on Node 24).
+Needs Node.js 20, or 22 or newer (developed on Node 24). On a computer the game wants a keyboard and a window at least 900 pixels wide; phones and tablets play it sideways.
 
 ```sh
 npm install
@@ -40,7 +40,11 @@ Every push to `main` runs the tests, builds the game and publishes it to GitHub 
 5. **Visit the Traveling Cart.** Every week runs 5 days; then the Cart calls with two Heirlooms, two packs (Seed Packets or Forecast Packs), and everything for the farm.
 6. **Make the farm your own.** The Cart can clear the bramble meadows at either end of the field for more ground, and sells Sprinklers, stepping stones, fences, flower beds, a bee skep, lanterns, benches and a scarecrow. Place them with `R` on grass or untilled field; `U` lifts one back into your shed whenever you like, for nothing. Stepping stones, like the lane, take 3 minutes a step instead of 5.
 
-**Heirlooms** are kept for good: no slots, no selling. Eleven of them, from more daylight and a bigger watering can to a second daily redraw and a better price for each family of crop.
+**Heirlooms** are kept for good: no slots, no selling. Eleven of them, from more daylight and a bigger watering can to a second daily redraw, now and then an extra produce, and a better price for each family of crop.
+
+**Forecasts** are single-use cards, two at a time (`Z` and `X`): Rain, Heatwave and Long Day change the day; Lightning and Twin Moon give the selected seed an edition; Hard Frost removes it from the Pouch for good.
+
+**Seed editions** make a seed special: Gold pays $2 at each harvest, Twin gives two produce, Iridium always grows Iridium quality, and Perennial regrows.
 
 **Compost** unwanted seeds or produce (4 charges a week) for fertiliser. Fertilised soil grows Silver, then Gold, produce.
 
@@ -52,7 +56,7 @@ Every push to `main` runs the tests, builds the game and publishes it to GitHub 
 
 ### Saving
 
-The farm saves automatically after every action, so you can close or reload the page and pick up where you left off. One farm is kept, in the browser's local storage. It belongs to that browser and address: another browser, or the dev server on a different port, starts its own. **New farm** (in Help, or the touch menu) starts over. Farms saved before seasons carry on, with crops already in the ground sleeping if they're out of season. Farms saved with Charms keep them as Heirlooms, and unplaced fixtures wait in the shed. Saves from the earlier quota version can't be read and start a new farm.
+The farm saves automatically after every action, so you can close or reload the page and pick up where you left off. One farm is kept, in the browser's local storage. It belongs to that browser and address: another browser, or the dev server on a different port, starts its own. **New farm** (in Help, or the touch menu) starts over. Farms saved before seasons carry on, with crops already in the ground sleeping if they're out of season. Farms saved with Charms keep them as Heirlooms (Seed Maker becomes the Horn of Plenty), and unplaced fixtures wait in the shed. Saves from the earlier quota version can't be read and start a new farm.
 
 ### Controls
 
@@ -65,14 +69,17 @@ The farm saves automatically after every action, so you can close or reload the 
 | `T` / `Shift+T` | Choose what `R` places (or click it in the shed) |
 | `U` | Lift what you placed back into the shed; turn an empty tilled plot back to grass; or pull up a sleeping crop |
 | `1`–`9`, `Tab` / `Shift+Tab` | Select a seed (or click it) |
-| `Q` | Redraw your seed hand, once a day |
+| `Q` | Swap the seeds in your hand for fresh ones, once a day (twice with the Seed Tin) |
 | `Z` / `X` | Use Forecast slot 1 / 2 (or click it). Hard Frost asks for a second press before it removes a seed |
 | `P` | Seed Pouch |
-| `C` | Dress your farmer: skin, hair, hair style, hat, smock, trousers (looks only, remembered between farms) |
+| `C` | Dress your farmer, from the farm or the title page: skin, hair, hair style, hat, smock, trousers (looks only, remembered between farms) |
 | `H` | Help |
 | `M` | Sound on / off (remembered between visits) |
-| `Enter` (main or numpad) | Confirm: begin, sleep, leave the Cart; at the bin, fill the order the picked produce matches, or sell it |
+| `N` | Music on / off (remembered between visits) |
+| `Enter` (main or numpad) | Confirm: begin, sleep, leave the fair or the Cart; at the bin, fill the order the picked produce matches, or sell it |
 | `Esc` | Close a panel, or skip a pack |
+
+At the harvest fair, `1`–`3` chooses the prize seed.
 
 At the Traveling Cart:
 
@@ -89,8 +96,8 @@ Touch screens (detected with the CSS `pointer: coarse` media query) get a landsc
 - **Drag anywhere on the left** to bring up a joystick ([nipplejs](https://github.com/yoannmoinet/nipplejs)). A small push turns you to face a tile; a full push walks.
 - **The big button on the right** does what `E` does, and names it ("Water Kale, 10 min").
 - **Fertilise, Place, Lift, Un-till and Pull up** buttons appear above it when there is something for them to do.
-- **Seed cards** in the top left: tap to select.
-- **☰ Almanac** opens a drawer with the heirlooms, forecasts (tap to use), the shed (tap to choose what to place), basket, pouch and help. The week's orders stay in the top bar.
+- **Seed cards** in the top left: tap to select. The round arrow beside them redraws.
+- **☰ Almanac** opens a drawer with the heirlooms, Forecasts (tap to use), the shed (tap to choose what to place) and the basket, and buttons for the Pouch, help, sound, music, your farmer and a new farm. The week's orders stay in the top bar as colour swatches and their pay.
 
 On any panel, `Tab` moves between its buttons and cards, and `Enter` or `Space` presses the one in focus. On the farm, `Tab` cycles the seed hand instead.
 
@@ -98,22 +105,25 @@ On any panel, `Tab` moves between its buttons and cards, and `Enter` or `Space` 
 
 18 crops across four seasons · 6 kinds of weather · the harvest fair · 4 kinds of order · 11 Heirlooms · 6 Forecasts · 4 seed editions · 2 meadows to clear · 8 things to place · the Cart · synthesised sound and music · autosave.
 
-**Planned next:** an Almanac collection book. Heirloom and homestead prices were set with a simulated player; once everything lasting is bought, during the second year, coins gather again.
+**Planned next:** an Almanac collection book, with a design proposed in [GDD.md](GDD.md) §11.3. Heirloom and homestead prices were set with a simulated player; once everything lasting is bought, during the second year, coins gather again.
 
 ## Code map
 
 | File | Contents |
 |---|---|
-| [src/data.ts](src/data.ts) | All content and tuning numbers (`TUNING`, crops and their seasons, weather) |
+| [src/data.ts](src/data.ts) | All content and tuning numbers: crops and their seasons, heirlooms, Forecasts, the homestead, weather, `TUNING` |
 | [src/orders.ts](src/orders.ts) | Sale prices and the weekly order board. Pure functions |
 | [src/game.ts](src/game.ts) | Run state and rules. No DOM |
-| [src/render.ts](src/render.ts) | Canvas drawing |
+| [src/render.ts](src/render.ts) | Canvas drawing: the farm, crops, placed things and the farmer |
+| [src/ambient.ts](src/ambient.ts) | The moving layer: wind, water, smoke, seasonal motes, weather and light |
+| [src/farmer.ts](src/farmer.ts) | The farmer's looks and the remembered choice |
 | [src/ui.ts](src/ui.ts) | DOM panels and overlays |
 | [src/audio.ts](src/audio.ts) | Sound effects, synthesised with Web Audio (no audio files) |
 | [src/save.ts](src/save.ts) | Autosave to local storage |
 | [src/sort.ts](src/sort.ts) | Sort orders for produce at the Shipping Bin |
 | [src/main.ts](src/main.ts) | Input handling and the frame loop |
-| [src/style.css](src/style.css) | Styling |
+| [src/touch.ts](src/touch.ts) | The touch joystick |
+| [src/style.css](src/style.css) · [src/fonts.css](src/fonts.css) | Styling and the bundled fonts |
 | [sim/player.ts](sim/player.ts) | The simulated player |
 | [sim/report.ts](sim/report.ts) · [sim/run.ts](sim/run.ts) | Its tables and command line |
 
@@ -134,9 +144,12 @@ Tests use Vitest. Browser-facing files run under jsdom with a stubbed canvas, so
 | [tests/orders.test.ts](tests/orders.test.ts) | Sale prices, filling orders, and the weekly board |
 | [tests/game.test.ts](tests/game.test.ts) | Core farming, the week and the Cart |
 | [tests/game-rules.test.ts](tests/game-rules.test.ts) | Edge cases for every rule: selling, orders, the seed hand, Forecasts and the Cart |
+| [tests/seasons.test.ts](tests/seasons.test.ts) | Seasonal crops, dormancy, season bundles, weather and the harvest fair |
+| [tests/seasons-ui.test.ts](tests/seasons-ui.test.ts) | How seasons, weather and the fair show on screen |
 | [tests/homestead.test.ts](tests/homestead.test.ts) | Heirlooms, clearing the meadows, and placing and lifting things on the farm |
 | [tests/render.test.ts](tests/render.test.ts) | Canvas renderer |
 | [tests/audio.test.ts](tests/audio.test.ts) | Synth, mute preference and sound cues |
+| [tests/farmer.test.ts](tests/farmer.test.ts) | Farmer looks and the remembered choice |
 | [tests/ui.test.ts](tests/ui.test.ts) | Panels, modals and screens |
 | [tests/main.test.ts](tests/main.test.ts) | Keyboard, mouse, joystick, touch buttons and frame loop through the real entry point |
 | [tests/touch.test.ts](tests/touch.test.ts) | Reading the joystick as a direction, turn or walk |
