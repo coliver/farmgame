@@ -4,7 +4,7 @@
 import './dev.css';
 import {
   CROPS, EDITION_TEXT, FIXTURES, FORECASTS, HEIRLOOMS, LAND_ORDER, SEASON_NAMES, SHED_ORDER, TUNING, WORKS, WORK_ORDER, inSeason, seasonList,
-  type CropId, type Edition, type FixtureId, type ForecastId, type HeirloomId,
+  type CropId, type Edition, type FixtureId, type ForecastId, type HeirloomId, type WorkId,
 } from './data';
 import { canSize, cheats, facingTile, plotAt, seasonIdx, setCalendar, yearOf, say, type Game, type Plot } from './game';
 
@@ -94,6 +94,13 @@ export function buildAllWorks(g: Game): number {
   return added;
 }
 
+/** Set one work to a stage (0 is none), clamped to what it has. Returns the stage it is at. */
+export function setWork(g: Game, id: WorkId, stage: number): number {
+  const at = Math.min(WORKS[id].stages.length, Math.max(0, Math.floor(stage)));
+  if (at) g.works[id] = at; else delete g.works[id];
+  return at;
+}
+
 /** Take every work back to nothing. Returns how many stages that removed. */
 export function removeAllWorks(g: Game): number {
   const stages = WORK_ORDER.reduce((n, id) => n + (g.works[id] ?? 0), 0);
@@ -108,6 +115,15 @@ const val = (root: ParentNode, name: string) => (root.querySelector(`[name="${na
 const options = (items: [string, string][], chosen = '') =>
   items.map(([v, label]) => `<option value="${v}"${v === chosen ? ' selected' : ''}>${label}</option>`).join('');
 const range = (n: number) => Array.from({ length: n }, (_, i) => i + 1);
+
+/** Each work, grouped, with a choice for every stage it can stand at: the one it is at is chosen. */
+function workOptions(g: Game) {
+  return WORK_ORDER.map(id => {
+    const at = g.works[id] ?? 0;
+    const stages: [string, string][] = [[`${id}:0`, 'None'], ...WORKS[id].stages.map((st, i) => [`${id}:${i + 1}`, `${i + 1}. ${st.name}`] as [string, string])];
+    return `<optgroup label="${WORKS[id].name}">${options(stages, `${id}:${at}`)}</optgroup>`;
+  }).join('');
+}
 
 function panelHtml(g: Game) {
   const crops = CROP_IDS.map(c => [c, `${CROPS[c].name} (${seasonList(c)})`] as [string, string]);
@@ -136,8 +152,9 @@ function panelHtml(g: Game) {
         <button data-dev="forecast">Give</button></div>
       <div class="row"><select name="fixture" aria-label="Fixture">${options(SHED_ORDER.map(f => [f, FIXTURES[f].name]))}</select>
         <button data-dev="fixture">Give</button></div>
-      <div class="row"><button data-dev="land">Clear all land</button><button data-dev="works">Build all works</button></div>
-      <div class="row"><button data-dev="noWorks">Remove all works</button></div>
+      <div class="row"><select name="work" aria-label="Work">${workOptions(g)}</select>
+        <button data-dev="work">Set</button></div>
+      <div class="row"><button data-dev="land">Clear all land</button><button data-dev="noWorks">Remove all works</button></div>
       <div class="row"><button data-dev="everything">Give everything</button></div></section>
     <section><h3>Time</h3>
       <label class="check"><input name="freeTime" type="checkbox"${cheats.freeTime ? ' checked' : ''}> Actions and steps cost no time</label></section>
@@ -191,7 +208,11 @@ export function mountDevMenu(host: DevHost) {
     forecast: g => { const id = val(panel, 'forecast') as ForecastId; giveForecast(g, id); done(`${FORECASTS[id].name} given.`); },
     fixture: g => { const id = val(panel, 'fixture') as FixtureId; giveFixture(g, id); done(`${FIXTURES[id].name} is in the shed. R places it.`); },
     land: g => done(`${clearAllLand(g)} meadows cleared.`),
-    works: g => done(`${buildAllWorks(g)} stages built.`),
+    work: g => {
+      const [id, stage] = val(panel, 'work').split(':');
+      const at = setWork(g, id as WorkId, Number(stage));
+      done(at ? `${WORKS[id as WorkId].name}: ${WORKS[id as WorkId].stages[at - 1].name}.` : `${WORKS[id as WorkId].name}: nothing built.`);
+    },
     noWorks: g => done(`${removeAllWorks(g)} stages removed.`),
     everything: g => {
       HEIRLOOM_IDS.forEach(h => giveHeirloom(g, h));

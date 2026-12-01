@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FIELD, cheats, interact, move, newRun, plotAt, seasonIdx, setCalendar, type Game } from '../src/game';
 import { devWanted } from '../src/dev-flag';
-import { removeAllWorks, buildAllWorks, clearAllLand, giveFixture, giveForecast, giveHeirloom, giveMoney, giveSeeds, mountDevMenu, removeCrops, ripenCrops, setMoney } from '../src/dev';
+import { removeAllWorks, setWork, buildAllWorks, clearAllLand, giveFixture, giveForecast, giveHeirloom, giveMoney, giveSeeds, mountDevMenu, removeCrops, ripenCrops, setMoney } from '../src/dev';
 import { HEIRLOOMS, LAND_ORDER, SHED_ORDER, TUNING, WORKS, WORK_ORDER } from '../src/data';
 
 function farm() {
@@ -93,13 +93,20 @@ describe('dev items', () => {
     expect(g.placing).toBe('fence');
   });
 
-  it('clears all land and builds all works', () => {
+  it('clears all land, and sets, builds and removes works', () => {
     const g = farm();
     expect(clearAllLand(g)).toBe(LAND_ORDER.length);
     expect(clearAllLand(g)).toBe(0);
     expect(g.land).toEqual(LAND_ORDER);
     expect(buildAllWorks(g)).toBe(WORK_ORDER.length * 3);
     expect(WORK_ORDER.every(w => g.works[w] === WORKS[w].stages.length)).toBe(true);
+    expect(removeAllWorks(g)).toBe(WORK_ORDER.length * 3);
+    expect(setWork(g, 'lane', 2)).toBe(2);
+    expect(g.works).toEqual({ lane: 2 });
+    expect(setWork(g, 'lane', 9)).toBe(3); // clamps to its last stage
+    expect(setWork(g, 'lane', 0)).toBe(0);
+    expect(g.works).toEqual({});
+    buildAllWorks(g);
     expect(removeAllWorks(g)).toBe(WORK_ORDER.length * 3);
     expect(g.works).toEqual({});
     expect(removeAllWorks(g)).toBe(0);
@@ -151,6 +158,8 @@ describe('dev panel', () => {
     expect(g.money).toBe(TUNING.startMoney + 250);
     set('year', '3'); set('season', '1'); set('week', '3'); set('day', '2'); press('go');
     expect([g.season, g.week, g.dayInWeek]).toEqual([10, 3, 2]);
+    set('work', 'pond:2'); press('work');
+    expect(g.works.pond).toBe(2);
     set('crop', 'melon'); set('edition', 'iridium'); set('count', '2'); press('seed');
     expect(g.pouch.filter(s => s.crop === 'melon' && s.edition === 'iridium').length).toBe(2);
     expect(g.hand.some(s => s.crop === 'melon')).toBe(true);
