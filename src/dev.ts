@@ -2,9 +2,14 @@
 // remembers it in this browser, `?dev=0` turns it off. It lives apart from the game's own panels,
 // and its keys never reach the game.
 import './dev.css';
-import { CROPS, EDITION_TEXT, SEASON_NAMES, TUNING, seasonList, inSeason, type CropId, type Edition } from './data';
-import { facingTile, plotAt, seasonIdx, setCalendar, yearOf, say, type Game, type Plot } from './game';
+import {
+  CROPS, EDITION_TEXT, FIXTURES, FORECASTS, HEIRLOOMS, LAND_ORDER, SEASON_NAMES, SHED_ORDER, TUNING, WORKS, WORK_ORDER, inSeason, seasonList,
+  type CropId, type Edition, type FixtureId, type ForecastId, type HeirloomId,
+} from './data';
+import { canSize, facingTile, plotAt, seasonIdx, setCalendar, yearOf, say, type Game, type Plot } from './game';
 
+const HEIRLOOM_IDS = Object.keys(HEIRLOOMS) as HeirloomId[];
+const FORECAST_IDS = Object.keys(FORECASTS) as ForecastId[];
 const EDITIONS = Object.keys(EDITION_TEXT) as Edition[];
 const CROP_IDS = Object.keys(CROPS) as CropId[];
 
@@ -52,6 +57,43 @@ export function removeCrops(g: Game, only = false): number {
   return plots.length;
 }
 
+/** Give a heirloom, once only. Returns false if the farm already has it. */
+export function giveHeirloom(g: Game, id: HeirloomId): boolean {
+  if (g.heirlooms.includes(id)) return false;
+  g.heirlooms.push(id);
+  if (id === 'copperCan') g.can = canSize(g);
+  return true;
+}
+
+/** Give a forecast: into a free slot, or over the last one if both are taken. */
+export function giveForecast(g: Game, id: ForecastId) {
+  if (g.forecasts.length < TUNING.forecastSlots) g.forecasts.push(id);
+  else g.forecasts[g.forecasts.length - 1] = id;
+}
+
+/** Put a fixture, as bought at the Cart (stones and fences by the bundle), into the shed. */
+export function giveFixture(g: Game, id: FixtureId, count = FIXTURES[id].per) {
+  g.shed[id] = (g.shed[id] ?? 0) + Math.max(0, Math.floor(count));
+  g.placing ??= id;
+}
+
+/** Every meadow cleared of bramble. Returns how many were still wild. */
+export function clearAllLand(g: Game): number {
+  const wild = LAND_ORDER.filter(l => !g.land.includes(l));
+  g.land.push(...wild);
+  return wild.length;
+}
+
+/** Every work built to its last stage. Returns how many stages that added. */
+export function buildAllWorks(g: Game): number {
+  let added = 0;
+  for (const id of WORK_ORDER) {
+    added += WORKS[id].stages.length - (g.works[id] ?? 0);
+    g.works[id] = WORKS[id].stages.length;
+  }
+  return added;
+}
+
 // ---------------------------------------------------------------- panel
 
 const num = (root: ParentNode, name: string) => Number((root.querySelector(`[name="${name}"]`) as HTMLInputElement).value);
@@ -80,6 +122,15 @@ function panelHtml(g: Game) {
       <div class="row"><select name="edition" aria-label="Edition">${options(EDITIONS.map(e => [e, e === 'none' ? 'Plain' : `${e[0].toUpperCase()}${e.slice(1)}`]))}</select>
         <input name="count" type="number" min="1" max="20" value="1" aria-label="How many">
         <button data-dev="seed">Give</button></div></section>
+    <section><h3>Items</h3>
+      <div class="row"><select name="heirloom" aria-label="Heirloom">${options(HEIRLOOM_IDS.map(h => [h, HEIRLOOMS[h].name]))}</select>
+        <button data-dev="heirloom">Give</button></div>
+      <div class="row"><select name="forecast" aria-label="Forecast">${options(FORECAST_IDS.map(f => [f, FORECASTS[f].name]))}</select>
+        <button data-dev="forecast">Give</button></div>
+      <div class="row"><select name="fixture" aria-label="Fixture">${options(SHED_ORDER.map(f => [f, FIXTURES[f].name]))}</select>
+        <button data-dev="fixture">Give</button></div>
+      <div class="row"><button data-dev="land">Clear all land</button><button data-dev="works">Build all works</button></div>
+      <div class="row"><button data-dev="everything">Give everything</button></div></section>
     <section><h3>Crops</h3>
       <div class="row"><button data-dev="ripenAll">Ripen all</button><button data-dev="ripenOne">Ripen faced</button></div>
       <div class="row"><button data-dev="removeAll">Remove all</button><button data-dev="removeOne">Remove faced</button></div></section>
@@ -122,6 +173,20 @@ export function mountDevMenu(host: DevHost) {
       const n = giveSeeds(g, crop, edition, num(panel, 'count'));
       const grows = inSeason(crop, seasonIdx(g)) as boolean;
       done(`${n} × ${CROPS[crop].name} added to the Pouch${grows ? ' and your hand' : '. Out of season, so not in your hand'}.`);
+    },
+    heirloom: g => {
+      const id = val(panel, 'heirloom') as HeirloomId;
+      done(giveHeirloom(g, id) ? `${HEIRLOOMS[id].name} given.` : `You have the ${HEIRLOOMS[id].name} already.`);
+    },
+    forecast: g => { const id = val(panel, 'forecast') as ForecastId; giveForecast(g, id); done(`${FORECASTS[id].name} given.`); },
+    fixture: g => { const id = val(panel, 'fixture') as FixtureId; giveFixture(g, id); done(`${FIXTURES[id].name} is in the shed. R places it.`); },
+    land: g => done(`${clearAllLand(g)} meadows cleared.`),
+    works: g => done(`${buildAllWorks(g)} stages built.`),
+    everything: g => {
+      HEIRLOOM_IDS.forEach(h => giveHeirloom(g, h));
+      SHED_ORDER.forEach(f => giveFixture(g, f));
+      clearAllLand(g); buildAllWorks(g);
+      done('Every heirloom, fixture, meadow and work is yours.');
     },
     ripenAll: g => done(`${ripenCrops(g)} crops ripe.`),
     ripenOne: g => { const n = ripenCrops(g, true); done(n ? 'Ripe.' : 'No crop on the tile you face.'); },

@@ -2,8 +2,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FIELD, newRun, plotAt, seasonIdx, setCalendar, type Game } from '../src/game';
 import { devWanted } from '../src/dev-flag';
-import { giveMoney, giveSeeds, mountDevMenu, removeCrops, ripenCrops, setMoney } from '../src/dev';
-import { TUNING } from '../src/data';
+import { buildAllWorks, clearAllLand, giveFixture, giveForecast, giveHeirloom, giveMoney, giveSeeds, mountDevMenu, removeCrops, ripenCrops, setMoney } from '../src/dev';
+import { HEIRLOOMS, LAND_ORDER, SHED_ORDER, TUNING, WORKS, WORK_ORDER } from '../src/data';
 
 function farm() {
   const g = newRun(7);
@@ -75,6 +75,34 @@ describe('dev cheats', () => {
   });
 });
 
+describe('dev items', () => {
+  it('gives heirlooms once, forecasts into the slots, fixtures to the shed', () => {
+    const g = farm();
+    expect(giveHeirloom(g, 'copperCan')).toBe(true);
+    expect(giveHeirloom(g, 'copperCan')).toBe(false);
+    expect(g.heirlooms).toEqual(['copperCan']);
+    expect(g.can).toBe(20);
+    giveForecast(g, 'heatwave'); // slot two
+    expect(g.forecasts).toEqual(['rain', 'heatwave']);
+    giveForecast(g, 'longDay'); // full: replaces the last
+    expect(g.forecasts).toEqual(['rain', 'longDay']);
+    giveFixture(g, 'fence');
+    giveFixture(g, 'sundial');
+    expect(g.shed.fence).toBeGreaterThan(1);
+    expect(g.shed.sundial).toBe(1);
+    expect(g.placing).toBe('fence');
+  });
+
+  it('clears all land and builds all works', () => {
+    const g = farm();
+    expect(clearAllLand(g)).toBe(LAND_ORDER.length);
+    expect(clearAllLand(g)).toBe(0);
+    expect(g.land).toEqual(LAND_ORDER);
+    expect(buildAllWorks(g)).toBe(WORK_ORDER.length * 3);
+    expect(WORK_ORDER.every(w => g.works[w] === WORKS[w].stages.length)).toBe(true);
+  });
+});
+
 describe('dev flag', () => {
   beforeEach(() => localStorage.clear());
   it('?dev turns it on and the browser remembers; ?dev=0 forgets', () => {
@@ -108,12 +136,15 @@ describe('dev panel', () => {
     set('crop', 'melon'); set('edition', 'iridium'); set('count', '2'); press('seed');
     expect(g.pouch.filter(s => s.crop === 'melon' && s.edition === 'iridium').length).toBe(2);
     expect(g.hand.some(s => s.crop === 'melon')).toBe(true);
+    press('everything');
+    expect(g.heirlooms.length).toBe(Object.keys(HEIRLOOMS).length);
+    expect(SHED_ORDER.every(f => (g.shed[f] ?? 0) > 0)).toBe(true);
     plant(g, FIELD.x0, FIELD.y0);
     press('ripenAll');
     expect(plotAt(g, FIELD.x0, FIELD.y0)!.crop!.ripe).toBe(true);
     press('removeAll');
     expect(plotAt(g, FIELD.x0, FIELD.y0)!.crop).toBeNull();
-    expect(refreshed).toBeGreaterThanOrEqual(5);
+    expect(refreshed).toBeGreaterThanOrEqual(6);
 
     panel.querySelector('input')!.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW', bubbles: true }));
     expect(seen).not.toContain('KeyW');
