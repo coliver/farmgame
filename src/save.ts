@@ -4,7 +4,7 @@ import { newAlmanac } from './almanac';
 import type { FixtureId, HeirloomId } from './data';
 
 const KEY = 'yield.save';
-const VERSION = 5; // bump when saved runs can no longer be read correctly (2: orders replaced quotas; 3: seasons; 4: heirlooms and the homestead; 5: the Almanac)
+const VERSION = 6; // bump when saved runs can no longer be read correctly (2: orders replaced quotas; 3: seasons; 4: heirlooms and the homestead; 5: the Almanac; 6: works)
 
 export function saveGame(g: Game) {
   try { localStorage.setItem(KEY, JSON.stringify({ version: VERSION, game: g })); }
@@ -15,12 +15,13 @@ export function saveGame(g: Game) {
 export function loadGame(): Game | null {
   try {
     const data = JSON.parse(localStorage.getItem(KEY) ?? 'null');
-    if (![2, 3, 4, VERSION].includes(data?.version)) return null;
+    if (![2, 3, 4, 5, VERSION].includes(data?.version)) return null;
     const g = data.game as Game;
     if (data.version === 2) fromVersion2(g);
     if (data.version <= 3) fromVersion3(g);
     const bookless = data.version <= 4;
     if (bookless) g.almanac = newAlmanac();
+    if (data.version <= 5) g.works = {};
     if (!Object.keys(newRun(0)).every(key => key in g)) return null; // saved before a field existed
     renameSeedMaker(g);
     relinkSeeds(g);
