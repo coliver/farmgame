@@ -2,18 +2,23 @@
 // Dev-only, never deployed. Modelled on wordgrid's tools/perf/bench.js.
 //
 // Usage (dev server up): node tools/perf.mjs [--url http://localhost:5173/] [--throttle 4] [--runs 3]
-//          [--seconds 3] [--out result.json] [--profile "farm, winter snow"]
+//          [--seconds 3] [--out result.json] [--profile "farm, winter snow"] [--software | --windows]
 //        node tools/perf.mjs --compare before.json after.json
 //
 // Per scene and view size it reports: frames per second, "work" (time inside the game's
 // requestAnimationFrame callback: the tick, the draw and its canvas calls), dropped frames (a gap
 // over 1.5 frames) and long animation frames (over 50 ms, as Chrome counts them). Each run is a fresh
 // page; the table gives the median of the runs. --throttle 4 stands in for a mid-range phone.
-// Headless Chromium draws canvas in software, so compare scenes and commits rather than trusting the
-// absolute numbers. --profile writes a CPU profile of one scene and prints its top functions.
+// SwiftShader stands in for a GPU (as wordgrid's bench does), so canvas raster runs off the main thread
+// as on a real machine; --software leaves it out and headless Chromium then rasterises the canvas on
+// the main thread. Both are far slower than a real GPU at full-window sizes. Under WSL, --windows
+// runs the same benchmark in the Windows Chrome (headless, on the real GPU) through Windows node.
+// Compare scenes and commits rather than trusting the absolute numbers. --profile writes a CPU profile of one scene and prints its top functions.
 import { createRequire } from 'node:module';
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 
 const args = process.argv.slice(2);
 const arg = (name, dflt) => { const i = args.indexOf(`--${name}`); return i < 0 ? dflt : args[i + 1]; };
@@ -23,6 +28,7 @@ const RUNS = Number(arg('runs', 3));
 const SECONDS = Number(arg('seconds', 3));
 const OUT = arg('out', null);
 const PROFILE = arg('profile', null);
+const GPU_ARGS = ['--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--enable-gpu-rasterization', '--ignore-gpu-blocklist'];
 const VIEWS = [[1280, 720, 1], [1920, 1080, 2]];
 
 // Each scene is set up in the page through the debug hook (window.__yield) and the dev cheats.
@@ -36,6 +42,11 @@ const SCENES = {
   'farm, showers': (g, dev) => { g.season = 1; dev.setWeather(g, 'showers'); dev.setHour(g, 12); dev.warpTo(g, 'farm'); },
   'farm, winter snow': (g, dev) => { g.season = 4; dev.setWeather(g, 'snow'); dev.setHour(g, 12); dev.warpTo(g, 'farm'); },
   'farm, night': (g, dev) => { g.season = 3; dev.setWeather(g, 'fair'); dev.setHour(g, 23); dev.warpTo(g, 'farm'); },
+  'road, farm all grown': (g, dev) => {
+    g.season = 2; dev.setWeather(g, 'fair'); dev.clearAllLand(g); dev.buildAllWorks(g);
+    for (const p of g.plots) { p.tilled = true; p.watered = true; p.crop = { seed: { uid: 1, crop: 'potato', edition: 'none' }, age: 3, target: 3, ripe: true }; }
+    dev.setHour(g, 12); dev.warpTo(g, 'road');
+  },
   'road': (g, dev) => { g.season = 1; dev.setWeather(g, 'fair'); dev.setHour(g, 12); dev.warpTo(g, 'road'); },
   'town': (g, dev) => { g.season = 1; dev.setWeather(g, 'fair'); dev.setHour(g, 12); dev.warpTo(g, 'town'); },
 };
@@ -54,6 +65,16 @@ function printTable(now, before) {
     return row;
   });
   console.table(rows);
+}
+
+const WIN = args.includes('--windows');
+if (WIN && process.platform === 'linux') {
+  const winPath = p => execFileSync('wslpath', ['-w', p], { encoding: 'utf8' }).trim();
+  const pw = process.env.PLAYWRIGHT_CORE ?? `${homedir()}/code/job-thing/node_modules/playwright-core`;
+  const r = spawnSync('/mnt/c/Program Files/nodejs/node.exe', [winPath(fileURLToPath(import.meta.url)), ...args], {
+    stdio: 'inherit', env: { ...process.env, PLAYWRIGHT_CORE: winPath(pw), WSLENV: 'PLAYWRIGHT_CORE' },
+  });
+  process.exit(r.status ?? 1);
 }
 
 if (args.includes('--compare')) {
@@ -92,9 +113,12 @@ async function runOnce(browser) {
     });
     const cdp = await ctx.newCDPSession(page);
     if (THROTTLE > 1) await cdp.send('Emulation.setCPUThrottlingRate', { rate: THROTTLE });
-    await page.goto(URL_);
-    await page.waitForFunction(() => window.__yield);
     for (const [name, setup] of Object.entries(SCENES)) {
+      // every scene starts from a new farm, so one scene's planting doesn't weigh on the next
+      await page.goto(URL_);
+      await page.evaluate(() => localStorage.clear());
+      await page.reload();
+      await page.waitForFunction(() => window.__yield);
       await page.evaluate(async src => {
         const dev = await import('/src/dev.ts');
         const g = window.__yield.game();
@@ -139,7 +163,10 @@ function topFunctions(profile) {
 }
 
 const { chromium } = loadPlaywright();
-const browser = await chromium.launch({ executablePath: chromePath() });
+const browser = WIN
+  ? await chromium.launch({ executablePath: arg('chrome', 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe') })
+  : await chromium.launch({ executablePath: chromePath(), args: args.includes('--software') ? [] : GPU_ARGS });
+const RENDER = WIN ? 'Windows Chrome' : args.includes('--software') ? 'Software canvas' : 'SwiftShader GPU';
 const results = [];
 for (let r = 0; r < RUNS; r++) results.push(await runOnce(browser));
 await browser.close();
@@ -148,6 +175,6 @@ for (const k of Object.keys(results[0])) {
   med[k] = {};
   for (const key of KEYS) med[k][key] = round(median(results.map(r => r[k][key])));
 }
-console.log(`CPU throttle ${THROTTLE}x, ${SECONDS}s per scene, median of ${RUNS} runs (times in ms)`);
+console.log(`${RENDER}, CPU throttle ${THROTTLE}x, ${SECONDS}s per scene, median of ${RUNS} runs (times in ms)`);
 printTable(med);
 if (OUT) writeFileSync(OUT, JSON.stringify({ throttle: THROTTLE, runs: RUNS, median: med, runsRaw: results }, null, 1));
