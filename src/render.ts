@@ -105,6 +105,15 @@ function buildBackground(scale: number, season: number, land: readonly LandId[],
         ctx.ellipse(px + 6 + hash(x, y, k) * 28, py + 6 + hash(x, y, k + 4) * 28, 2.5, 1.6, 0, 0, Math.PI * 2);
         ctx.fill();
       }
+      if (season === 3) {
+        // the lane keeps its ruts, but snow lies everywhere else on it
+        ctx.fillStyle = 'rgba(244,246,250,0.75)';
+        for (let k = 0; k < 4; k++) {
+          ctx.beginPath();
+          ctx.ellipse(px + hash(x, y, k + 190) * 40, py + hash(x, y, k + 195) * 40, 10 + hash(x, y, k + 200) * 8, 4 + hash(x, y, k + 205) * 3, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
     } else if (t === 'field') {
       ctx.fillStyle = C.fieldGround; ctx.fillRect(px, py, TILE, TILE);
       ctx.fillStyle = C.inkSoft;
@@ -116,6 +125,15 @@ function buildBackground(scale: number, season: number, land: readonly LandId[],
         ctx.fillStyle = '#b9a67c'; ctx.strokeStyle = 'rgba(43,33,24,0.5)';
         ctx.beginPath(); ctx.ellipse(px + 6 + hash(x, y, 31) * 28, py + 6 + hash(x, y, 32) * 28, 2.6, 1.8, 0, 0, Math.PI * 2);
         ctx.fill(); ctx.stroke();
+      }
+      // winter lays snow over the bare field, drifted in soft overlapping banks
+      if (season === 3) {
+        ctx.fillStyle = 'rgba(244,246,250,0.82)';
+        for (let k = 0; k < 4; k++) {
+          ctx.beginPath();
+          ctx.ellipse(px + hash(x, y, k + 140) * 40, py + hash(x, y, k + 150) * 40, 12 + hash(x, y, k + 160) * 10, 6 + hash(x, y, k + 170) * 5, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
     }
   }
@@ -749,7 +767,7 @@ const SOIL_WET = ['#5b4330', '#4d3828', '#3f2d20'];
  * (lit on top, shadowed below) with a few clods. Water soaks in as `wet` rises from 0 to 1,
  * darkening the earth and leaving a glint or two.
  */
-function drawSoil(ctx: CanvasRenderingContext2D, px: number, py: number, x: number, y: number, wet: number, rich: number, n: Joins) {
+function drawSoil(ctx: CanvasRenderingContext2D, px: number, py: number, x: number, y: number, wet: number, rich: number, n: Joins, snowy = false) {
   soilPath(ctx, px, py, n);
   ctx.fillStyle = SOIL[rich]; ctx.fill();
   if (wet > 0) {
@@ -777,7 +795,23 @@ function drawSoil(ctx: CanvasRenderingContext2D, px: number, py: number, x: numb
     ctx.fillStyle = k % 2 ? 'rgba(214,180,100,0.55)' : 'rgba(120,140,70,0.5)';
     ctx.fillRect(px + 4 + hash(x, y, k + 110) * 30, py + 5 + hash(x, y, k + 120) * 30, 2.2, 1.2);
   }
-  if (wet > 0.5) {
+  if (snowy) {
+    // snow settles along the ridges and in a few soft drifts
+    ctx.strokeStyle = 'rgba(244,246,250,0.75)'; ctx.lineWidth = 1.6; ctx.lineCap = 'round';
+    for (let k = 0; k < 4; k++) {
+      const ry = py + 8 + k * 8 + (hash(0, y, k + 80) - 0.5) * 1.5;
+      for (let sx = px; sx < px + TILE; sx += 8) {
+        const a = hash(sx, ry, 181);
+        if (a < 0.4) continue;
+        line(ctx, Math.max(x0, sx + 1), ry, Math.min(x1, sx + 2 + a * 6), ry);
+      }
+    }
+    ctx.fillStyle = 'rgba(244,246,250,0.7)';
+    for (let k = 0; k < 2; k++) {
+      ctx.beginPath(); ctx.ellipse(px + hash(x, y, k + 130) * 40, py + hash(x, y, k + 135) * 40, 9, 4, 0, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  if (wet > 0.5 && !snowy) {
     ctx.fillStyle = `rgba(226,236,245,${0.5 * wet})`;
     for (let k = 0; k < 2; k++) ctx.fillRect(px + 6 + hash(x, y, k + 96) * 26, py + 8 + hash(x, y, k + 98) * 24, 3, 1);
   }
@@ -1920,7 +1954,7 @@ export function draw(ctx: CanvasRenderingContext2D, g: Game, view: View, t: numb
       // Fresh soil turns over when the hoe lands; watered soil darkens as the water soaks in.
       if (acting('till', x, y)) ctx.globalAlpha = clamp01((ap! - 0.55) / 0.15);
       const wet = !p.watered ? 0 : acting('water', x, y) ? clamp01((ap! - 0.3) / 0.5) : 1;
-      drawSoil(ctx, px, py, x, y, wet, p.richness, joins(x, y));
+      drawSoil(ctx, px, py, x, y, wet, p.richness, joins(x, y), season === 3);
       ctx.restore();
     }
   }
