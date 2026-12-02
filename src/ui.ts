@@ -158,6 +158,7 @@ function renderHud(g: Game) {
   const days = Array.from({ length: TUNING.weekDays }, (_, i) =>
     `<i class="${i + 1 < g.dayInWeek ? 'past' : i + 1 === g.dayInWeek ? 'now' : ''}"></i>`).join('');
   const hoursLeft = Math.max(0, Math.floor((dayLength(g) - g.minutes) / 60));
+  const left = hoursLeft ? `${hoursLeft}h until bed at 2 am.` : 'Bed at 2 am, very soon.';
   const drawer = !!document.getElementById('app')?.classList.contains('drawer-open');
   const wx = WEATHER[g.weather];
   const orders = g.orders.map(o => `<li class="order ${o.filled ? 'filled' : ''}" ${orderTip(o)}>${orderSwatch(o)}
@@ -169,7 +170,7 @@ function renderHud(g: Game) {
         <span class="earned" ${tip('This week', `$${g.weekEarned} earned from sales and orders.`)}>+$${g.weekEarned}</span></div>
       <ul class="order-list" aria-label="This week's orders">${orders}</ul>
     </div>
-    <div class="clock" ${tip(`Day ${g.dayInWeek} of ${TUNING.weekDays}`, `${hoursLeft}h of daylight left. Every step and action spends it.`)}>
+    <div class="clock" ${tip(`Day ${g.dayInWeek} of ${TUNING.weekDays}`, `${left} The clock pauses while a panel is open.`)}>
       <div class="time">${clockText(g)}</div>
       <div class="daybar"><i style="width:${(1 - frac) * 100}%"></i></div>
       <div class="days" aria-label="Day ${g.dayInWeek} of ${TUNING.weekDays}">${days}</div>
@@ -283,8 +284,8 @@ function renderRight(g: Game) {
 }
 
 /**
- * A tag at the facing tile saying what E will do and what it costs, so daylight is spent on
- * purpose. It sits above the tile, or below it when the player faces down and stands above it.
+ * A tag at the facing tile saying what E will do. It sits above the tile, or below it when the
+ * player faces down and stands above it.
  */
 function renderActionTag(g: Game) {
   const el = $('action-tag');
@@ -293,10 +294,10 @@ function renderActionTag(g: Game) {
   if (!a) return;
   const { x, y } = facingTile(g);
   const below = g.player.facing === 'down' || y <= 0;
-  el.className = `${a.kind} ${below ? 'below' : 'above'} ${a.endsDay ? 'late' : ''}`;
+  el.className = `${a.kind} ${below ? 'below' : 'above'}`;
   el.style.left = `${Math.min(88, Math.max(12, ((x + 0.5) / W) * 100))}%`;
   el.style.top = `${((below ? y + 1 : y) / H) * 100}%`;
-  el.innerHTML = `<kbd>E</kbd> ${a.label}${a.minutes ? ` <span class="min">${a.minutes} min</span>` : ''}${a.endsDay ? ' <em>ends the day</em>' : ''}`;
+  el.innerHTML = `<kbd>E</kbd> ${a.label}`;
 }
 
 /**
@@ -320,7 +321,7 @@ function renderPad(g: Game) {
   el.innerHTML = `
     ${extra ? `<div class="pad-extra">${extra}</div>` : ''}
     <button class="pad-act ${a?.kind ?? 'none'}" data-act="act">
-      <span>${a ? a.label : 'Act'}</span>${a?.minutes ? `<small>${a.minutes} min</small>` : ''}
+      <span>${a ? a.label : 'Act'}</span>
     </button>`;
 }
 
@@ -476,7 +477,7 @@ function helpModal() {
         <p><b>Seeds</b> live in your Pouch, and the tray offers every kind that grows this season, with how many you hold. Planting uses one. Buy more by the packet from the seed shelf at the Shipping Bin, or save a seed from produce at the compost heap. Water what you plant daily, and harvest when ripe.</p>
         <p><b>Sell anything</b> at the Shipping Bin. Better quality fetches more.</p>
         <p><b>Orders</b> come with each week: a few requests, such as three Carrots or the Three Sisters. Fill one at the bin for more than the produce would sell for. Unfilled orders simply lapse.</p>
-        <p><b>Every step and action spends daylight.</b> When the sun sets you head home to sleep.</p>
+        <p><b>The clock runs</b> from 6 am to 2 am, about 14 real minutes, and stops while a panel is open. The sun sets at 8 pm and the lamps come on. At 2 am you head home to sleep, or go to bed early at the farmhouse door.</p>
         <p><b>Seasons</b> turn every ${TUNING.weeksPerSeason} weeks, each with its own crops. You draw only seeds in season; the rest wait in your Pouch. A crop caught out of season sleeps in the ground until its season returns, and each new season brings a bundle of its seeds.</p>
         <p><b>Weather</b> changes with the week: showers that water for you, warm spells, long days, market weeks. None of it does harm.</p>
         <p>Each year ends with the <b>harvest fair</b>, a look back at the year and a prize. Then the farm carries on. At the fair you may also host a feast, which decks the farm and earns nothing.</p>
@@ -693,7 +694,7 @@ function introScreen(g: Game) {
     <p class="lede">The field is yours. Grow what you like.</p>
     <div class="cols">
       <ul>
-        <li>Walk the farm, <b>till</b>, <b>plant</b>, <b>water</b>, and <b>harvest</b><span class="keys-only"> (E)</span>. Every step spends daylight.</li>
+        <li>Walk the farm, <b>till</b>, <b>plant</b>, <b>water</b>, and <b>harvest</b><span class="keys-only"> (E)</span>. The day runs from 6 am to 2 am.</li>
         <li><b>Sell</b> anything at the Shipping Bin. Better soil grows better produce, and better produce fetches more.</li>
         <li>Fill the week's <b>orders</b> for a little extra, and now and then a new seed.</li>
         <li>Each <b>season</b> brings its own crops and weather, and each year ends with a harvest fair.</li>

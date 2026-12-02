@@ -24,7 +24,7 @@ function farm(seed = 42) {
 }
 
 describe('farming verbs', () => {
-  it('till → plant → water consumes daylight and a can charge, not the seed', () => {
+  it('till → plant → water uses a can charge, not the seed, and no clock time', () => {
     const g = farm();
     faceField(g);
     const handBefore = g.hand.length;
@@ -35,7 +35,19 @@ describe('farming verbs', () => {
     expect(p.tilled && p.crop && p.watered).toBeTruthy();
     expect(g.hand.length).toBe(handBefore);
     expect(g.can).toBe(9);
-    expect(g.minutes).toBe(20 + 10 + 10);
+    expect(g.minutes).toBe(0);
+  });
+
+  it('the Golden Hoe tills three plots in a row, skipping a placed thing', () => {
+    const g = farm();
+    g.heirlooms = ['goldenHoe'];
+    g.fixtures.push({ id: 'scarecrow', x: fx, y: fy + 1 });
+    faceField(g);
+    interact(g);
+    expect([0, 1, 2].map(i => plotAt(g, fx, fy + i)!.tilled)).toEqual([true, false, true]);
+    g.player = { x: FIELD.x1 - 1, y: fy, facing: 'right' }; // the field's edge stops it
+    interact(g);
+    expect(plotAt(g, FIELD.x1, fy)!.tilled).toBe(true);
   });
 
   it('watered crops grow overnight; dry ones do not', () => {

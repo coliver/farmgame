@@ -104,7 +104,9 @@ export interface Game {
   week: number;          // 1..weeksPerSeason
   dayInWeek: number;
   dayCount: number;
+  /** Game minutes since waking. The clock runs in real time while farming (see `tick`). */
   minutes: number;
+  /** Game minutes the clock will stand still for, from a Long Day. The name predates the clock. */
   extraDaylight: number;
 
   weather: WeatherId;    // this week's weather
@@ -195,8 +197,18 @@ export function wakesIn(g: Game, crop: CropId) {
 export const sellBonus = (g: Game) => (g.weather === 'market' ? 1 : 0);
 /** What one produce fetches at the bin today. */
 export const priceOf = (g: Game, p: Produce) => salePrice(p, g.heirlooms, sellBonus(g));
-export const dayLength = (g: Game) => TUNING.dayMinutes + (has(g, 'earlyRiser') ? 120 : 0)
-  + (g.weather === 'long' ? TUNING.longDays : 0) + g.extraDaylight;
+/** Game minutes from waking to 2 am: Early Riser wakes at 4 am. */
+export const dayLength = (g: Game) => TUNING.dayMinutes + earlyHours(g);
+const earlyHours = (g: Game) => (has(g, 'earlyRiser') ? 120 : 0);
+/** Real ms per game minute: a week of Long days runs the clock slower. */
+export const msPerMinute = (g: Game) =>
+  TUNING.msPerMinute * (g.weather === 'long' ? (TUNING.dayMinutes + TUNING.longDays) / TUNING.dayMinutes : 1);
+/** When the farmer wakes, in minutes after midnight: 6 am, or 4 am with Early Riser. */
+export const wakeAt = (g: Game) => 6 * 60 - earlyHours(g);
+/** Minutes after midnight on the clock face: 360 is 6 am, 1560 is 2 am. */
+const clockMinutes = (g: Game) => wakeAt(g) + g.minutes;
+/** How far the sun has come: 0 at 6 am, 1 at sunset (8 pm) and after. Before 6 am it is still 0. */
+export const sunUp = (g: Game) => Math.min(1, Math.max(0, (clockMinutes(g) - 6 * 60) / TUNING.sunsetMinutes));
 export const basketSize = (g: Game) => TUNING.basketSize + (has(g, 'bigBasket') ? 4 : 0);
 export const canSize = (g: Game) => (has(g, 'copperCan') ? TUNING.copperCanMax : TUNING.canMax);
 /** The produce picked at the bin, in the order it was picked. */
@@ -207,8 +219,9 @@ export const fillable = (g: Game): number[] => {
   const sel = selectedProduce(g);
   return g.orders.flatMap((o, i) => (fills(o, sel) ? [i] : []));
 };
+/** The clock face, in ten-minute steps. */
 export const clockText = (g: Game) => {
-  const m = 6 * 60 + g.minutes;
+  const m = Math.floor(clockMinutes(g) / 10) * 10;
   const h = Math.floor(m / 60), mm = m % 60;
   return `${((h + 11) % 12) + 1}:${String(mm).padStart(2, '0')} ${h < 12 || h >= 24 ? 'am' : 'pm'}`;
 };
@@ -288,8 +301,6 @@ function startWeek(g: Game) {
 
 /** Dev menu switches. Not part of a run, so they are never saved. */
 export const cheats = { freeTime: false };
-/** Daylight an action costs: none while the dev menu has time stopped. */
-const cost = (minutes: number) => (cheats.freeTime ? 0 : minutes);
 
 /**
  * Dev menu: move the calendar to a day. That week starts afresh (weather, board, hand) and the
@@ -342,19 +353,33 @@ export function refreshHand(g: Game) {
 
 // ---------------------------------------------------------------- time
 
+/** Is the clock running? Only while farming with no panel open, and not while the dev menu stops it. */
+export const clockRuns = (g: Game) => g.phase === 'farm' && !g.modal && !cheats.freeTime;
+
 /**
- * Spend daylight on an action. Its effect lands before any nightfall, so the night sees even the
- * day's last action. Does nothing if the day is already over.
+ * Let `ms` of real time pass. A Long Day's still time is used first. Midnight brings a reminder,
+ * and at 2 am the farmer goes home to bed.
  */
-function spend(g: Game, minutes: number, effect: () => void) {
-  if (g.minutes >= dayLength(g)) return;
-  g.minutes += cost(minutes);
-  effect();
+export function tick(g: Game, ms: number) {
+  if (!clockRuns(g) || ms <= 0) return;
+  let mins = ms / msPerMinute(g);
+  const still = Math.min(g.extraDaylight, mins);
+  g.extraDaylight -= still; mins -= still;
+  if (mins <= 0) return;
+  const midnight = 24 * 60 - wakeAt(g);
+  const before = g.minutes;
+  g.minutes = Math.min(dayLength(g), g.minutes + mins);
+  if (before < midnight && g.minutes >= midnight && g.minutes < dayLength(g)) say(g, 'Midnight. Bed soon: the day ends at 2 am.');
   if (g.minutes >= dayLength(g)) {
-    g.minutes = dayLength(g);
-    say(g, 'The sun sets, and you walk home to bed.');
+    say(g, 'It is 2 am. You head home to bed.');
     sleep(g);
   }
+}
+
+/** A farming action: it lands at once and costs no clock time, only the moment its pose takes. */
+function spend(g: Game, effect: () => void) {
+  if (g.minutes >= dayLength(g)) return;
+  effect();
 }
 
 // ---------------------------------------------------------------- actions: movement
@@ -364,15 +389,15 @@ export function move(g: Game, dir: Dir): boolean {
   const d = DIRS[dir];
   const nx = g.player.x + d.dx, ny = g.player.y + d.dy;
   if (!walkable(g, nx, ny)) return false;
-  spend(g, stepCost(g, nx, ny), () => {
+  spend(g, () => {
     g.player.x = nx; g.player.y = ny;
     cue(g, 'step');
   });
   return true;
 }
 
-/** Daylight for a step onto this tile. */
-export const stepCost = (g: Game, x: number, y: number) => (onPath(g, x, y) ? TUNING.pathStepCost : TUNING.stepCost);
+/** Real ms a step onto this tile takes. */
+export const stepMs = (g: Game, x: number, y: number) => (onPath(g, x, y) ? TUNING.pathStepMs : TUNING.stepMs);
 
 // ---------------------------------------------------------------- actions: farming
 
@@ -387,7 +412,7 @@ export function interact(g: Game) {
   if (t === 'compost') { g.modal = 'compost'; cue(g, 'open'); return; }
   if (t === 'well' || t === 'pond') {
     if (g.can >= canSize(g)) { deny(g, 'The watering can is already full.', 'info'); return; }
-    spend(g, TUNING.refillCost, () => { g.can = canSize(g); cue(g, 'refill'); say(g, 'Watering can refilled.'); });
+    spend(g, () => { g.can = canSize(g); cue(g, 'refill'); say(g, 'Watering can refilled.'); });
     return;
   }
   if (groundAt(g, x, y) === 'brush') {
@@ -401,14 +426,24 @@ export function interact(g: Game) {
   if (!plot) return;
 
   if (!plot.tilled) {
-    const cost = has(g, 'goldenHoe') ? 0 : TUNING.tillCost;
-    spend(g, cost, () => { plot.tilled = true; cue(g, 'till'); });
+    spend(g, () => {
+      plot.tilled = true;
+      // the Golden Hoe turns the two plots beyond as well
+      if (has(g, 'goldenHoe')) {
+        const d = DIRS[g.player.facing];
+        for (let i = 1; i <= 2; i++) {
+          const p = plotAt(g, x + d.dx * i, y + d.dy * i);
+          if (p && !p.tilled && !fixtureAt(g, x + d.dx * i, y + d.dy * i)) p.tilled = true;
+        }
+      }
+      cue(g, 'till');
+    });
     return;
   }
   if (!plot.crop) {
     const seed = g.hand[g.selected];
     if (!seed) { deny(g, 'No seed to plant. Buy a packet at the bin, or save a seed from produce at the compost heap.'); return; }
-    spend(g, TUNING.plantCost, () => {
+    spend(g, () => {
       plot.crop = { seed, age: 0, target: CROPS[seed.crop].days, ripe: false };
       g.pouch = g.pouch.filter(x => x !== seed);
       refreshHand(g);
@@ -418,7 +453,7 @@ export function interact(g: Game) {
   }
   if (plot.crop.ripe) {
     if (g.basket.length >= basketSize(g)) deny(g, 'Your basket is full. Ship or compost something first.');
-    else spend(g, TUNING.harvestCost, () => harvest(g, plot));
+    else spend(g, () => harvest(g, plot));
     return;
   }
   if (isDormant(g, plot.crop)) {
@@ -428,7 +463,7 @@ export function interact(g: Game) {
   }
   if (!plot.watered) {
     if (g.can <= 0) { deny(g, 'The can is empty. Refill it at the well.'); return; }
-    spend(g, TUNING.waterCost, () => { plot.watered = true; g.can--; cue(g, 'water'); });
+    spend(g, () => { plot.watered = true; g.can--; cue(g, 'water'); });
     return;
   }
   const left = plot.crop.target - plot.crop.age;
@@ -436,47 +471,42 @@ export function interact(g: Game) {
   say(g, `${CROPS[plot.crop.seed.crop].name}: ripe in ${left} day${left === 1 ? '' : 's'}.`);
 }
 
-/** What E would do on the facing tile, before doing it. `minutes` is null when nothing is spent. */
+/** What E would do on the facing tile, before doing it. */
 export interface ActionPreview {
   label: string;
-  minutes: number | null;
   /** 'go' does something; 'info' only tells you something; 'blocked' is refused and says why. */
   kind: 'go' | 'info' | 'blocked';
-  /** The action would use up the last of the daylight, so the day ends with it. */
-  endsDay: boolean;
 }
 
 /** Mirrors `interact` branch for branch, without changing anything. */
 export function previewAction(g: Game): ActionPreview | null {
   const { x, y } = facingTile(g);
   const t = tileAt(x, y);
-  const go = (label: string, minutes: number): ActionPreview =>
-    ({ label, minutes: cost(minutes), kind: 'go', endsDay: g.minutes + cost(minutes) >= dayLength(g) });
-  const say = (label: string, kind: 'info' | 'blocked' = 'info'): ActionPreview =>
-    ({ label, minutes: null, kind, endsDay: false });
+  const go = (label: string): ActionPreview => ({ label, kind: 'go' });
+  const say = (label: string, kind: 'info' | 'blocked' = 'info'): ActionPreview => ({ label, kind });
 
   if (t === 'door') return say('Sleep');
   if (t === 'bin') return say('Sell produce');
   if (t === 'compost') return say('Compost');
-  if (t === 'well' || t === 'pond') return g.can >= canSize(g) ? say('The can is full') : go('Refill the can', TUNING.refillCost);
+  if (t === 'well' || t === 'pond') return g.can >= canSize(g) ? say('The can is full') : go('Refill the can');
   if (groundAt(g, x, y) === 'brush') return say('Bramble');
   const fx = fixtureAt(g, x, y);
   if (fx) return say(FIXTURES[fx.id].name);
   const plot = plotAt(g, x, y);
   if (!plot) return null;
-  if (!plot.tilled) return go('Till', has(g, 'goldenHoe') ? 0 : TUNING.tillCost);
+  if (!plot.tilled) return go('Till');
   if (!plot.crop) {
     const seed = g.hand[g.selected];
-    return seed ? go(`Plant ${CROPS[seed.crop].name}`, TUNING.plantCost) : say('No seed in hand', 'blocked');
+    return seed ? go(`Plant ${CROPS[seed.crop].name}`) : say('No seed in hand', 'blocked');
   }
   const name = CROPS[plot.crop.seed.crop].name;
   if (plot.crop.ripe) {
-    return g.basket.length >= basketSize(g) ? say('Basket full', 'blocked') : go(`Harvest ${name}`, TUNING.harvestCost);
+    return g.basket.length >= basketSize(g) ? say('Basket full', 'blocked') : go(`Harvest ${name}`);
   }
   if (isDormant(g, plot.crop)) return say(`${name} sleeps until ${wakesIn(g, plot.crop.seed.crop)}`);
   if (!plot.watered) {
     return g.can <= 0 ? say('Can empty: refill at the well', 'blocked')
-      : go(`Water ${name}`, TUNING.waterCost);
+      : go(`Water ${name}`);
   }
   const left = plot.crop.target - plot.crop.age;
   return say(`${name}: ripe in ${left} day${left === 1 ? '' : 's'}`);
@@ -568,7 +598,7 @@ export function fertilise(g: Game) {
   if (!plot || !plot.tilled) { deny(g, 'Face a tilled plot to fertilise it.', 'info'); return; }
   if (g.fertiliser <= 0) { deny(g, 'No fertiliser. Compost seeds or produce to make some.'); return; }
   if (plot.richness >= 2) { deny(g, 'This soil is as rich as it gets.', 'info'); return; }
-  spend(g, TUNING.fertiliseCost, () => {
+  spend(g, () => {
     plot.richness = (plot.richness + 1) as 1 | 2;
     g.fertiliser--;
     cue(g, 'fertilise');
@@ -589,7 +619,7 @@ export function untill(g: Game) {
   if (!plot || !plot.tilled) { deny(g, 'Face a tilled plot to un-till it, or something you placed to lift it.', 'info'); return; }
   if (plot.crop && isDormant(g, plot.crop)) {
     const name = CROPS[plot.crop.seed.crop].name;
-    spend(g, TUNING.pullCost, () => {
+    spend(g, () => {
       plot.crop = null;
       cue(g, 'untill');
       say(g, `${name} pulled up. Its seed is still in your Pouch.`);
@@ -597,7 +627,7 @@ export function untill(g: Game) {
     return;
   }
   if (plot.crop) { deny(g, 'Something is growing here. Only empty plots can be un-tilled.'); return; }
-  spend(g, TUNING.untillCost, () => {
+  spend(g, () => {
     plot.tilled = false;
     plot.watered = false;
     cue(g, 'untill');

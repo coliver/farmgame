@@ -109,21 +109,27 @@ describe('main', () => {
     g.player = { x: 3, y: 4, facing: 'up' };
     tap('KeyW'); // the door
     expect(g.player.y).toBe(4);
-    g.minutes = 14 * 60 - 1;
+    frame();
+    g.minutes = 20 * 60 - 1; // 1:59 am
     g.player = { x: 8, y: 5, facing: 'right' };
     tap('KeyD');
+    frame(250); frame(250); frame(250);
     expect(g.dayInWeek).toBe(2);
-    frame();
+    expect(view()).toMatchObject({ fromX: g.player.x, fromY: g.player.y, act: null });
   });
 
-  it('plays a pose for each farming action, and a step ends it', () => {
+  it('plays a pose for each farming action, which holds the farmer until it ends', () => {
     const g = game();
     g.player = { x: 5, y: 5, facing: 'down' };
     tap('KeyE');
     expect(view().act).toMatchObject({ kind: 'till', x: 5, y: 6 });
-    frame(100); // mid-swing
+    frame(100); // mid-swing: E waits
+    tap('KeyE');
+    expect(view().act?.kind).toBe('till');
+    frame(300);
     tap('KeyE');
     expect(view().act?.kind).toBe('plant');
+    frame(400);
     const p = g.plots[6 * 20 + 5];
     p.crop!.ripe = true;
     const crop = p.crop!.seed.crop;
@@ -132,6 +138,9 @@ describe('main', () => {
     frame(100);
     const strides = view().strides!;
     g.player.facing = 'right';
+    tap('KeyD'); // mid-pose: the step waits
+    expect(view().strides).toBe(strides);
+    frame(400);
     tap('KeyD');
     expect(view().act).toBeNull();
     expect(view().strides).toBe(strides + 1);
@@ -172,8 +181,10 @@ describe('main', () => {
     expect(g.plots[6 * 20 + 5].tilled).toBe(true);
     expect(view().act?.kind).toBe('till'); // the touch button plays the same pose as E
     g.fertiliser = 1;
+    frame(400);
     click('fertilise');
     expect(g.fertiliser).toBe(0);
+    frame(400);
     click('untill');
     expect(g.plots[6 * 20 + 5].tilled).toBe(false);
     g.shed = { scarecrow: 1, bench: 1 }; g.placing = 'scarecrow';
@@ -210,12 +221,14 @@ describe('main', () => {
     tap('Digit3'); expect(g.selected).toBe(2);
     tap('Tab'); expect(g.selected).toBe(3);
     key('Tab', { shiftKey: true }); expect(g.selected).toBe(2);
-    tap('KeyE'); tap('Space');
+    tap('KeyE'); frame(400); tap('Space');
     expect(g.plots[6 * 20 + 5].crop).not.toBeNull();
     g.fertiliser = 1;
+    frame(400);
     tap('KeyF'); expect(g.fertiliser).toBe(0);
     g.player.x = 7;
-    tap('KeyE'); tap('KeyU');
+    frame(400);
+    tap('KeyE'); frame(400); tap('KeyU');
     expect(g.plots[6 * 20 + 7].tilled).toBe(false);
     g.shed = { scarecrow: 1, bench: 1, lantern: 1 }; g.placing = 'scarecrow';
     tap('KeyT'); expect(g.placing).toBe('lantern'); // the shed keeps the Cart's order, and wraps

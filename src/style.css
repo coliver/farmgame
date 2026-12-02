@@ -156,11 +156,8 @@ small { font-size: 0.85em; color: var(--ink-2); }
 }
 #action-tag.below { transform: translate(-50%, 3px); }
 #action-tag kbd { margin: 0 3px 0 0; }
-#action-tag .min { color: var(--ink-2); font-style: italic; }
 #action-tag.info { color: var(--ink-2); }
 #action-tag.blocked { border-color: var(--madder); color: var(--madder); box-shadow: 2px 2px 0 var(--madder); }
-#action-tag.late { border-color: var(--madder); }
-#action-tag.late em { color: var(--madder); }
 .toast {
   background: var(--parch); border: 1px solid var(--ink); padding: 4px 12px; border-radius: 2px;
   box-shadow: 2px 2px 0 rgba(43,33,24,0.4); font-size: 16px;
@@ -789,9 +786,7 @@ button.book-item.keepsake, button.book-item.keepsake:hover:not(:disabled) { widt
     background: var(--madder); color: var(--parch); font-size: 16px; line-height: 1.15;
     display: flex; flex-direction: column; align-items: center; justify-content: center;
   }
-  .touch #pad .pad-act small { color: var(--parch-3); font-size: 12px; font-style: italic; }
   .touch #pad .pad-act.info, .touch #pad .pad-act.none { background: var(--parch-2); color: var(--ink); }
-  .touch #pad .pad-act.info small { color: var(--ink-2); }
   .touch #pad .pad-act.blocked { background: var(--parch-2); color: var(--madder); border-color: var(--madder); }
   .touch #pad .pad-act:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--ink); }
 

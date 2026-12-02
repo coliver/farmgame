@@ -216,13 +216,13 @@ describe('panels', () => {
     expect(text('#announce')).toBe('second third');
   });
 
-  it('tags the facing tile with what E does and its cost, above or below it', () => {
+  it('tags the facing tile with what E does, above or below it', () => {
     const g = farm();
     g.player = { x: 5, y: 5, facing: 'down' };
     renderAll(g);
     const tag = $('#action-tag')!;
     expect(tag.hidden).toBe(false);
-    expect(text('#action-tag')).toBe('E Till 20 min');
+    expect(text('#action-tag')).toBe('E Till');
     expect(tag.className).toContain('below');
     expect(tag.className).toContain('go');
     g.player = { x: 5, y: 7, facing: 'up' };
@@ -232,10 +232,6 @@ describe('panels', () => {
     expect(text('#action-tag')).toBe('E No seed in hand');
     expect(tag.className).toContain('above');
     expect(tag.className).toContain('blocked');
-    g.minutes = 14 * 60 - 5;
-    g.player = { x: 6, y: 5, facing: 'down' };
-    renderAll(g);
-    expect(text('#action-tag')).toContain('ends the day');
     g.player = { x: 2, y: 4, facing: 'down' }; // grass: nothing to do
     renderAll(g);
     expect(tag.hidden).toBe(true);

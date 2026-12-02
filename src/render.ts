@@ -1,13 +1,14 @@
 // Canvas renderer: woodcut / almanac look, everything drawn procedurally.
-import { CROPS, LAND, type CropId, type Family, type FixtureId, type LandId, type WorkId } from './data';
+import { ACT_MS, CROPS, LAND, type ActKind, type CropId, type Family, type FixtureId, type LandId, type WorkId } from './data';
 import { drawFestival, drawPennants, drawWorkLights, drawWorkStill, drawWorks, gateAt, paintWork } from './works';
 import { CHIMNEY, WINDOWS, drawAir, pondPath, drawLights, drawWorld, wind, type Ambience, type Season } from './ambient';
 import {
-  FIELD, H, MAP, W, dayLength, facingTile, feastShowing, fixtureAt, isDormant, landAt, plotAt,
+  FIELD, H, MAP, W, facingTile, sunUp, feastShowing, fixtureAt, isDormant, landAt, plotAt,
   type Cue, type Dir, type Game, type Growing, type Tile,
 } from './game';
 import { DEFAULT_LOOK, colorOf, type Look } from './farmer';
 import { drawGrade, drawShadows, lampsAt, sunAt, type Caster } from './light';
+export { ACT_MS, type ActKind };
 
 export const TILE = 40;
 export const CW = W * TILE;
@@ -1355,14 +1356,6 @@ export const landIcon = () => iconOf('land', ctx => {
 
 // ---------------------------------------------------------------- motion
 
-/** The farming actions that play a pose, keyed to the sound cue each one already sends. */
-export type ActKind = 'till' | 'untill' | 'water' | 'plant' | 'harvest' | 'fertilise' | 'refill' | 'place' | 'lift';
-
-/** How long each pose plays, in ms. Input never waits for one: a step ends it at once. */
-export const ACT_MS: Record<ActKind, number> = {
-  till: 340, untill: 340, water: 480, plant: 340, harvest: 460, fertilise: 400, refill: 440, place: 280, lift: 280,
-};
-
 /** An action pose: what was done, when, and to which tile. Harvest keeps the crop it lifted. */
 export interface Act { kind: ActKind; at: number; x: number; y: number; crop?: CropId }
 
@@ -1852,7 +1845,7 @@ export function draw(ctx: CanvasRenderingContext2D, g: Game, view: View, t: numb
       ctx.restore();
     }
   }
-  const day = g.minutes / dayLength(g);
+  const day = sunUp(g);
   const sky = g.phase === 'intro' ? undefined : g.weather;
   // the sun's shadows: the plate's own casters, what has been placed, and the farmer
   if (shadowLayer) {
@@ -1886,7 +1879,7 @@ export function draw(ctx: CanvasRenderingContext2D, g: Game, view: View, t: numb
 
 
   // stepping stones lie flat, under everything else
-  const scene: FixtureScene = { season, t, calm: !!view.calm, day: g.minutes / dayLength(g) };
+  const scene: FixtureScene = { season, t, calm: !!view.calm, day: sunUp(g) };
   for (const f of g.fixtures) if (f.id === 'stones') drawFixture(ctx, f.id, f.x * TILE, f.y * TILE, scene);
 
   // crops, over the soil and its shadows
@@ -1905,7 +1898,7 @@ export function draw(ctx: CanvasRenderingContext2D, g: Game, view: View, t: numb
       ? { l: fenceAt(f.x - 1, f.y), r: fenceAt(f.x + 1, f.y), u: fenceAt(f.x, f.y - 1), d: fenceAt(f.x, f.y + 1) } : undefined;
     drawFixture(ctx, f.id, f.x * TILE, f.y * TILE, { ...scene, link });
   }
-  if (season < 3 && g.minutes / dayLength(g) < 0.85) {
+  if (season < 3 && sunUp(g) < 0.85) {
     for (const f of standing) if (f.id === 'skep') drawBees(ctx, f.x * TILE, f.y * TILE, t, !!view.calm);
   }
 
