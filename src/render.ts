@@ -106,6 +106,15 @@ function buildBackground(scale: number, season: number, land: readonly LandId[],
         ctx.ellipse(px + 6 + hash(x, y, k) * 28, py + 6 + hash(x, y, k + 4) * 28, 2.5, 1.6, 0, 0, Math.PI * 2);
         ctx.fill();
       }
+      if (season === 3) {
+        // the lane keeps its ruts, but snow lies everywhere else on it
+        ctx.fillStyle = 'rgba(244,246,250,0.75)';
+        for (let k = 0; k < 4; k++) {
+          ctx.beginPath();
+          ctx.ellipse(px + hash(x, y, k + 190) * 40, py + hash(x, y, k + 195) * 40, 10 + hash(x, y, k + 200) * 8, 4 + hash(x, y, k + 205) * 3, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
     } else if (t === 'field') {
       ctx.fillStyle = C.fieldGround; ctx.fillRect(px, py, TILE, TILE);
       ctx.fillStyle = C.inkSoft;
@@ -117,6 +126,15 @@ function buildBackground(scale: number, season: number, land: readonly LandId[],
         ctx.fillStyle = '#b9a67c'; ctx.strokeStyle = 'rgba(43,33,24,0.5)';
         ctx.beginPath(); ctx.ellipse(px + 6 + hash(x, y, 31) * 28, py + 6 + hash(x, y, 32) * 28, 2.6, 1.8, 0, 0, Math.PI * 2);
         ctx.fill(); ctx.stroke();
+      }
+      // winter lays snow over the bare field, drifted in soft overlapping banks
+      if (season === 3) {
+        ctx.fillStyle = 'rgba(244,246,250,0.82)';
+        for (let k = 0; k < 4; k++) {
+          ctx.beginPath();
+          ctx.ellipse(px + hash(x, y, k + 140) * 40, py + hash(x, y, k + 150) * 40, 12 + hash(x, y, k + 160) * 10, 6 + hash(x, y, k + 170) * 5, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
     }
   }
@@ -140,12 +158,22 @@ function buildBackground(scale: number, season: number, land: readonly LandId[],
     }
   }
 
-  // field border: double ink rule like an almanac plate, taking in any meadow cleared beside it
+  // the field's edge: a faint rule softened by grass leaning in over it, taking in any meadow cleared beside it
   const x0 = land.includes('west') ? LAND.west.x0 : FIELD.x0, x1 = land.includes('east') ? LAND.east.x1 : FIELD.x1;
   const fx = x0 * TILE, fy = FIELD.y0 * TILE;
   const fw = (x1 - x0 + 1) * TILE, fh = (FIELD.y1 - FIELD.y0 + 1) * TILE;
-  ctx.strokeStyle = C.ink; ctx.lineWidth = 2; ctx.strokeRect(fx - 3, fy - 3, fw + 6, fh + 6);
-  ctx.lineWidth = 1; ctx.strokeRect(fx - 7, fy - 7, fw + 14, fh + 14);
+  ctx.strokeStyle = 'rgba(43,33,24,0.3)'; ctx.lineWidth = 1.2;
+  ctx.beginPath(); ctx.roundRect(fx - 2, fy - 2, fw + 4, fh + 4, 10); ctx.stroke();
+  ctx.fillStyle = pal.grass; ctx.strokeStyle = pal.ink; ctx.lineWidth = 1;
+  for (const [edge, dir] of [[fy - 2, 1], [fy + fh + 2, -1]] as const) {
+    ctx.beginPath(); ctx.moveTo(fx + 8, edge);
+    for (let x = fx + 8; x <= fx + fw - 8; x += 7) ctx.lineTo(x, edge + dir * (1 + hash(x, edge, 73) * 4));
+    ctx.lineTo(fx + fw - 8, edge); ctx.closePath(); ctx.fill();
+    for (let x = fx + 10; x < fx + fw - 10; x += 9 + hash(x, edge, 74) * 16) {
+      const gy = edge + dir * 3;
+      line(ctx, x, gy, x - 2, gy - dir * 5); line(ctx, x, gy, x + 2, gy - dir * 6);
+    }
+  }
 
   drawPondBed(ctx, season);
   const props = document.createElement('canvas');
@@ -204,12 +232,14 @@ function drawThicket(ctx: CanvasRenderingContext2D, id: LandId, season: number) 
     ctx.beginPath(); ctx.moveTo(gx, gy); ctx.quadraticCurveTo(gx + lean * 0.3, gy - h * 0.6, gx + lean, gy - h); ctx.stroke();
   }
   ctx.lineCap = 'butt';
-  const STEP = 15;
+  // mounds of every size, scattered rather than set out in rows
+  const STEP = 19;
   for (let y = y0 + 4; y <= y1 - 2; y += STEP) {
     for (let x = x0 + 2, k = 0; x <= x1 - 2; x += STEP, k++) {
-      const jx = x + (hash(x, y, 84) - 0.5) * 8 + ((y / STEP) % 2) * 6, jy = y + (hash(x, y, 85) - 0.5) * 6;
-      if (hash(x, y, 86) < 0.12) continue; // a gap now and then, where the grass shows
-      drawBramble(ctx, jx, jy, 8 + hash(x, y, 87) * 5, x * 7 + y, pal, season);
+      const jx = x + (hash(x, y, 84) - 0.5) * 14 + ((y / STEP) % 2) * 9, jy = y + (hash(x, y, 85) - 0.5) * 10;
+      if (hash(x, y, 86) < 0.16) continue; // a gap now and then, where the grass shows
+      const big = hash(x, y, 87);
+      drawBramble(ctx, jx, jy, 8 + big * big * 11, x * 7 + y, pal, season);
     }
   }
   for (const [tx, ty] of THICKET_TREES[id]) drawTree(ctx, tx * TILE, ty * TILE, tx, ty, SEASON_PAL[season].leaves, season);
@@ -284,15 +314,20 @@ function drawBramble(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: n
 }
 
 /**
- * A tree on its tile: a broadleaf with a lumpy, shaded crown, or now and then a pine. Size, lean and
- * shape come from the tile, so the woods are varied but the same every visit. Broadleaves go bare
- * in winter; pines stay green under snow.
+ * Where a tree stands on its tile and how big it is. Sizes range from saplings to old giants, and
+ * trees on the map's rim lean out past it, so the woods read as going on rather than as a hedge.
  */
+function treeShape(tx: number, ty: number) {
+  const s = 0.76 + hash(tx, ty, 1) * 0.5;
+  const out = tx === 0 ? -1 : tx === W - 1 ? 1 : 0, up = ty === 0 ? -1 : ty === H - 1 ? 1 : 0;
+  const dx = (hash(tx, ty, 2) - 0.5) * 14 + out * 6, dy = (hash(tx, ty, 6) - 0.5) * 6 + up * 4;
+  return { s, dx, dy, pine: hash(tx, ty, 4) < 0.28 };
+}
+
 /** A tree's foot, crown and height, matching how `drawTree` places it. */
 function treeCaster(tx: number, ty: number): Caster {
-  const s = 0.88 + hash(tx, ty, 1) * 0.3;
-  const pine = hash(tx, ty, 4) < 0.28;
-  return { kind: 'round', x: tx * TILE + TILE / 2 + (hash(tx, ty, 2) - 0.5) * 6, y: ty * TILE + TILE - 3, r: (pine ? 11 : 15) * s, h: (pine ? 48 : 40) * s };
+  const { s, dx, dy, pine } = treeShape(tx, ty);
+  return { kind: 'round', x: tx * TILE + TILE / 2 + dx, y: ty * TILE + TILE - 3 + dy, r: (pine ? 11 : 15) * s, h: (pine ? 48 : 40) * s };
 }
 
 /** How tall each placed thing stands, for its shadow. */
@@ -301,10 +336,14 @@ const FIXTURE_H: Partial<Record<FixtureId, number>> = {
   scarecrow: 36, lantern: 36, weathervane: 42,
 };
 
+/**
+ * A tree on its tile: a broadleaf with a lumpy, shaded crown, or now and then a pine. Size, lean and
+ * shape come from the tile, so the woods are varied but the same every visit. Broadleaves go bare
+ * in winter; pines stay green under snow.
+ */
 function drawTree(ctx: CanvasRenderingContext2D, px: number, py: number, tx: number, ty: number, leaves: string[], season: number) {
-  const s = 0.88 + hash(tx, ty, 1) * 0.3;
-  const cx = px + TILE / 2 + (hash(tx, ty, 2) - 0.5) * 6, base = py + TILE - 3;
-  const pine = hash(tx, ty, 4) < 0.28;
+  const { s, dx, dy, pine } = treeShape(tx, ty);
+  const cx = px + TILE / 2 + dx, base = py + TILE - 3 + dy;
   ctx.fillStyle = 'rgba(52,40,28,0.2)';
   ctx.beginPath(); ctx.ellipse(cx + 4, base, 15 * s, 4.5 * s, 0, 0, Math.PI * 2); ctx.fill();
   ctx.strokeStyle = C.ink; ctx.lineWidth = 1.3;
@@ -650,7 +689,7 @@ function drawWell(ctx: CanvasRenderingContext2D, px: number, py: number) {
 // ---------------------------------------------------------------- dynamic layer
 
 /** A crop out of season sleeps: drawn faded under a bed of straw, with a moon to say it waits. */
-function drawCrop(ctx: CanvasRenderingContext2D, px: number, py: number, g: Growing, t: number, asleep = false) {
+function drawCrop(ctx: CanvasRenderingContext2D, px: number, py: number, g: Growing, t: number, asleep = false, calm = false) {
   const def = CROPS[g.seed.crop];
   const prog = g.ripe ? 1 : g.age / g.target;
   const cx = px + TILE / 2, base = py + TILE - 8;
@@ -660,7 +699,15 @@ function drawCrop(ctx: CanvasRenderingContext2D, px: number, py: number, g: Grow
     ctx.beginPath(); ctx.ellipse(cx, base - 2, 5, 3, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     return;
   }
-  const s = 0.45 + 0.55 * prog;
+  if (g.seed.edition !== 'none') {
+    // a special seed shows as a ring of colour in the earth round its stem
+    ctx.save();
+    ctx.globalAlpha = 0.55;
+    ctx.strokeStyle = EDITION_INK[g.seed.edition]; ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.ellipse(cx, base, 11, 4, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+  }
+  const s = 0.5 + 0.7 * prog;
   const sway = asleep ? 0 : wind(px, t) * (g.ripe ? 0.09 : 0.06) + (g.ripe ? Math.sin(t / 500 + px) * 0.02 : 0);
   ctx.save();
   if (asleep) ctx.globalAlpha = 0.5;
@@ -678,55 +725,124 @@ function drawCrop(ctx: CanvasRenderingContext2D, px: number, py: number, g: Grow
       line(ctx, cx + Math.sin(a) * 2, base - 1, cx + Math.sin(a) * r, base + 1 - Math.cos(a) * 3);
     }
     ctx.restore();
-    inkedGlyph(ctx, '☾', px + 8, py + 13, 12, '#dfe6f2', 'center');
   }
-  if (g.seed.edition !== 'none') {
-    const col = { gold: C.ochre, twin: C.indigo, iridium: '#7b4f8f', perennial: C.sage }[g.seed.edition];
-    ctx.fillStyle = col;
-    ctx.beginPath(); ctx.arc(px + TILE - 7, py + 7, 3.5, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = C.ink; ctx.lineWidth = 1; ctx.stroke();
-  }
-  if (g.ripe) {
-    const a = 0.5 + 0.5 * Math.sin(t / 250 + py);
-    ctx.save();
-    ctx.globalAlpha = 0.7 + a * 0.3;
-    inkedGlyph(ctx, '✦', px + 8, py + 13, 13, '#ffd36b', 'center');
-    ctx.restore();
+  // Ripe crops catch the light now and then, each on its own beat, rather than all wearing a badge.
+  if (g.ripe && !asleep) {
+    const beat = 2600 + hash(px, py, 7) * 1800;
+    const q = calm ? 0.5 : ((t + hash(px, py, 8) * beat) % beat) / 420;
+    if (q < 1) {
+      const a = Math.sin(q * Math.PI);
+      const gx = cx + 7 - hash(px, py, 9) * 14, gy = base - 14 * s - hash(px, py, 10) * 6;
+      ctx.save();
+      ctx.globalAlpha = a;
+      ctx.fillStyle = '#fff6d8';
+      ctx.beginPath();
+      ctx.moveTo(gx, gy - 6 * a); ctx.lineTo(gx + 1.3, gy - 1.3); ctx.lineTo(gx + 6 * a, gy); ctx.lineTo(gx + 1.3, gy + 1.3);
+      ctx.lineTo(gx, gy + 6 * a); ctx.lineTo(gx - 1.3, gy + 1.3); ctx.lineTo(gx - 6 * a, gy); ctx.lineTo(gx - 1.3, gy - 1.3);
+      ctx.closePath(); ctx.fill();
+      ctx.restore();
+    }
   }
 }
 
+/** The faced plot tells everything: its soil's richness, its seed's edition, and a sleeping crop's moon. */
+function drawPlotDetail(ctx: CanvasRenderingContext2D, px: number, py: number, richness: number, g: Growing | null, asleep: boolean) {
+  if (richness > 0) inkedGlyph(ctx, richness === 2 ? '★★' : '★', px + 4, py + TILE - 4, 11, richness === 2 ? '#ffd36b' : '#f2f2f2', 'left');
+  if (!g) return;
+  if (asleep) inkedGlyph(ctx, '☾', px + 8, py + 13, 12, '#dfe6f2', 'center');
+  if (g.seed.edition !== 'none') {
+    ctx.fillStyle = EDITION_INK[g.seed.edition];
+    ctx.beginPath(); ctx.arc(px + TILE - 7, py + 7, 3.5, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = C.ink; ctx.lineWidth = 1; ctx.stroke();
+  }
+}
+
+const EDITION_INK = { gold: C.ochre, twin: C.indigo, iridium: '#7b4f8f', perennial: C.sage } as const;
+
+/** Which sides of a tilled plot run on into another tilled plot. */
+interface Joins { l: boolean; r: boolean; u: boolean; d: boolean }
+
+/** A plot's soil shape: it reaches across joined sides and rounds only its open corners. */
+function soilPath(ctx: CanvasRenderingContext2D, px: number, py: number, n: Joins, over = 0) {
+  const x0 = px + (n.l ? -over : 2), x1 = px + TILE - (n.r ? -over : 2);
+  const y0 = py + (n.u ? -over : 2), y1 = py + TILE - (n.d ? -over : 2);
+  const r = (a: boolean, b: boolean) => (a || b ? 0 : 6);
+  ctx.beginPath(); ctx.roundRect(x0, y0, x1 - x0, y1 - y0, [r(n.l, n.u), r(n.r, n.u), r(n.r, n.d), r(n.l, n.d)]);
+}
+
+/** Soil richness shows in the earth itself: darker, with flecks of compost worked in. */
+const SOIL = ['#8a6a46', '#76573a', '#5f452e'];
+const SOIL_WET = ['#5b4330', '#4d3828', '#3f2d20'];
+
 /**
- * A tilled bed: a rounded mound with ridged furrows (lit on top, shadowed below) and a few clods.
- * Water soaks in as `wet` rises from 0 to 1, darkening the earth and leaving a glint or two.
+ * A tilled bed. Neighbouring plots join into one bed whose furrows run straight across, ridged
+ * (lit on top, shadowed below) with a few clods. Water soaks in as `wet` rises from 0 to 1,
+ * darkening the earth and leaving a glint or two.
  */
-function drawSoil(ctx: CanvasRenderingContext2D, px: number, py: number, x: number, y: number, wet: number) {
-  ctx.fillStyle = C.soil;
-  ctx.beginPath(); ctx.roundRect(px + 2, py + 2, TILE - 4, TILE - 4, 5); ctx.fill();
+function drawSoil(ctx: CanvasRenderingContext2D, px: number, py: number, x: number, y: number, wet: number, rich: number, n: Joins, snowy = false) {
+  soilPath(ctx, px, py, n);
+  ctx.fillStyle = SOIL[rich]; ctx.fill();
   if (wet > 0) {
     ctx.save(); ctx.globalAlpha *= wet;
-    ctx.fillStyle = C.soilWet; ctx.fill();
+    ctx.fillStyle = SOIL_WET[rich]; ctx.fill();
     ctx.restore();
   }
   ctx.save(); ctx.clip();
   ctx.lineWidth = 1.6;
+  const x0 = px + (n.l ? 0 : 3), x1 = px + TILE - (n.r ? 0 : 3);
   for (let k = 0; k < 4; k++) {
-    const ry = py + 9 + k * 8, bow = (hash(x, y, k + 80) - 0.5) * 2;
+    // a furrow's line belongs to its row, so it runs on unbroken from plot to plot
+    const ry = py + 9 + k * 8 + (hash(0, y, k + 80) - 0.5) * 1.5;
     ctx.strokeStyle = wet > 0.5 ? 'rgba(150,120,90,0.3)' : 'rgba(180,140,100,0.38)';
-    ctx.beginPath(); ctx.moveTo(px + 3, ry - 1); ctx.quadraticCurveTo(px + TILE / 2, ry - 2 + bow, px + TILE - 3, ry - 1); ctx.stroke();
+    line(ctx, x0, ry - 1, x1, ry - 1);
     ctx.strokeStyle = 'rgba(30,20,12,0.5)';
-    ctx.beginPath(); ctx.moveTo(px + 3, ry + 1.5); ctx.quadraticCurveTo(px + TILE / 2, ry + 0.5 + bow, px + TILE - 3, ry + 1.5); ctx.stroke();
+    line(ctx, x0, ry + 1.5, x1, ry + 1.5);
   }
   ctx.fillStyle = 'rgba(30,20,12,0.45)';
   for (let k = 0; k < 3; k++) {
     ctx.beginPath(); ctx.ellipse(px + 6 + hash(x, y, k + 90) * 28, py + 6 + hash(x, y, k + 93) * 28, 1.8, 1.2, 0, 0, Math.PI * 2); ctx.fill();
   }
-  if (wet > 0.5) {
+  // compost worked into rich soil: pale flecks of straw and leaf
+  for (let k = 0; k < rich * 4; k++) {
+    ctx.fillStyle = k % 2 ? 'rgba(214,180,100,0.55)' : 'rgba(120,140,70,0.5)';
+    ctx.fillRect(px + 4 + hash(x, y, k + 110) * 30, py + 5 + hash(x, y, k + 120) * 30, 2.2, 1.2);
+  }
+  if (snowy) {
+    // snow settles along the ridges and in a few soft drifts
+    ctx.strokeStyle = 'rgba(244,246,250,0.75)'; ctx.lineWidth = 1.6; ctx.lineCap = 'round';
+    for (let k = 0; k < 4; k++) {
+      const ry = py + 8 + k * 8 + (hash(0, y, k + 80) - 0.5) * 1.5;
+      for (let sx = px; sx < px + TILE; sx += 8) {
+        const a = hash(sx, ry, 181);
+        if (a < 0.4) continue;
+        line(ctx, Math.max(x0, sx + 1), ry, Math.min(x1, sx + 2 + a * 6), ry);
+      }
+    }
+    ctx.fillStyle = 'rgba(244,246,250,0.7)';
+    for (let k = 0; k < 2; k++) {
+      ctx.beginPath(); ctx.ellipse(px + hash(x, y, k + 130) * 40, py + hash(x, y, k + 135) * 40, 9, 4, 0, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  if (wet > 0.5 && !snowy) {
     ctx.fillStyle = `rgba(226,236,245,${0.5 * wet})`;
     for (let k = 0; k < 2; k++) ctx.fillRect(px + 6 + hash(x, y, k + 96) * 26, py + 8 + hash(x, y, k + 98) * 24, 3, 1);
   }
   ctx.restore();
-  ctx.strokeStyle = C.ink; ctx.lineWidth = 1.2;
-  ctx.beginPath(); ctx.roundRect(px + 2, py + 2, TILE - 4, TILE - 4, 5); ctx.stroke();
+}
+
+/** The bed's inked rim, only along its open sides, so joined plots read as one bed. */
+function drawSoilEdge(ctx: CanvasRenderingContext2D, px: number, py: number, n: Joins) {
+  ctx.save();
+  ctx.beginPath(); ctx.rect(px - (n.l ? 0 : 2), py - (n.u ? 0 : 2), TILE + (n.l ? 0 : 2) + (n.r ? 0 : 2), TILE + (n.u ? 0 : 2) + (n.d ? 0 : 2));
+  ctx.clip();
+  soilPath(ctx, px, py, n, 3);
+  ctx.strokeStyle = 'rgba(43,33,24,0.75)'; ctx.lineWidth = 1.2; ctx.stroke();
+  // the bed's lip catches the light along its top
+  if (!n.u) {
+    ctx.strokeStyle = 'rgba(200,165,120,0.45)'; ctx.lineWidth = 1;
+    line(ctx, px + (n.l ? 0 : 7), py + 3.5, px + TILE - (n.r ? 0 : 7), py + 3.5);
+  }
+  ctx.restore();
 }
 
 const icons = new Map<CropId, string | null>();
@@ -1830,6 +1946,9 @@ export function draw(ctx: CanvasRenderingContext2D, g: Game, view: View, t: numb
   const act = ap === null ? null : view.act!;
   const acting = (kind: ActKind, x: number, y: number) => !!act && act.kind === kind && act.x === x && act.y === y;
   // tilled soil lies on the ground, so the shadows fall across it
+  const tilled = (x: number, y: number) => !!plotAt(g, x, y)?.tilled && !acting('till', x, y);
+  const joins = (x: number, y: number): Joins =>
+    ({ l: tilled(x - 1, y), r: tilled(x + 1, y), u: tilled(x, y - 1), d: tilled(x, y + 1) });
   for (let y = FIELD.y0; y <= FIELD.y1; y++) for (let x = 0; x < W; x++) {
     const p = plotAt(g, x, y);
     if (!p) continue;
@@ -1839,11 +1958,16 @@ export function draw(ctx: CanvasRenderingContext2D, g: Game, view: View, t: numb
       // Fresh soil turns over when the hoe lands; watered soil darkens as the water soaks in.
       if (acting('till', x, y)) ctx.globalAlpha = clamp01((ap! - 0.55) / 0.15);
       const wet = !p.watered ? 0 : acting('water', x, y) ? clamp01((ap! - 0.3) / 0.5) : 1;
-      drawSoil(ctx, px, py, x, y, wet);
-      // Soil richness lasts the whole run, so its mark must read on dry and wet soil alike.
-      if (p.richness > 0) inkedGlyph(ctx, p.richness === 2 ? '★★' : '★', px + 4, py + TILE - 4, 11, p.richness === 2 ? '#ffd36b' : '#f2f2f2', 'left');
+      drawSoil(ctx, px, py, x, y, wet, p.richness, joins(x, y), season === 3);
       ctx.restore();
     }
+  }
+  for (let y = FIELD.y0; y <= FIELD.y1; y++) for (let x = 0; x < W; x++) {
+    if (!plotAt(g, x, y)?.tilled) continue;
+    ctx.save();
+    if (acting('till', x, y)) ctx.globalAlpha = clamp01((ap! - 0.55) / 0.15);
+    drawSoilEdge(ctx, x * TILE, y * TILE, joins(x, y));
+    ctx.restore();
   }
   const day = sunUp(g);
   const sky = g.phase === 'intro' ? undefined : g.weather;
@@ -1888,7 +2012,7 @@ export function draw(ctx: CanvasRenderingContext2D, g: Game, view: View, t: numb
     if (!p) continue;
     const px = x * TILE, py = y * TILE;
     // A new seed shows once it has dropped from the hand.
-    if (p.crop && !(acting('plant', x, y) && ap! < 0.55)) drawCrop(ctx, px, py, p.crop, t, isDormant(g, p.crop));
+    if (p.crop && !(acting('plant', x, y) && ap! < 0.55)) drawCrop(ctx, px, py, p.crop, t, isDormant(g, p.crop), !!view.calm);
   }
   // the rest, nearer ones over farther ones
   const fenceAt = (x: number, y: number) => fixtureAt(g, x, y)?.id === 'fence';
@@ -1905,6 +2029,8 @@ export function draw(ctx: CanvasRenderingContext2D, g: Game, view: View, t: numb
   // facing marker
   if (g.phase === 'farm' && !g.modal) {
     const ft = facingTile(g);
+    const fp = plotAt(g, ft.x, ft.y);
+    if (fp) drawPlotDetail(ctx, ft.x * TILE, ft.y * TILE, fp.tilled ? fp.richness : 0, fp.crop, !!fp.crop && isDormant(g, fp.crop));
     ctx.save();
     ctx.strokeStyle = C.madder; ctx.lineWidth = 2; ctx.setLineDash([5, 4]);
     ctx.lineDashOffset = -t / 60;
