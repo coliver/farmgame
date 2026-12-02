@@ -1,10 +1,11 @@
 // Canvas renderer: woodcut / almanac look, everything drawn procedurally.
 import { ACT_MS, CROPS, LAND, type ActKind, type CropId, type Family, type FixtureId, type LandId, type WorkId } from './data';
 import { drawFestival, drawPennants, drawWorkLights, drawWorkStill, drawWorks, gateAt, paintWork } from './works';
-import { CHIMNEY, WINDOWS, drawAir, drawDawn, drawAirElsewhere, pondPath, drawLights, drawWorld, drawWorldElsewhere, wind, type Ambience, type Season } from './ambient';
+import { CHIMNEY, POND, WINDOWS, drawAir, drawDawn, drawAirElsewhere, pondPath, drawLights, drawWorld, drawWorldElsewhere, wind, type Ambience, type Season } from './ambient';
+import { drawOrchardFruit, drawRuin } from './landmarks';
 import { drawCottage, drawFountain, drawSign, drawStore, drawTownLights } from './town';
 import {
-  FIELD, H, LANE_Y, SCREENS, W, facingTile, playerTile, screenAt, sunUp, STORE, type Screen, feastShowing, fixtureAt, isDormant, landAt, plotAt,
+  EAST_POND, FIELD, H, LANE_Y, SCREENS, W, facingTile, playerTile, screenAt, sunUp, STORE, type Screen, feastShowing, fixtureAt, isDormant, landAt, plotAt,
   type Cue, type Dir, type Game, type Growing, type Tile,
 } from './game';
 import { DEFAULT_LOOK, colorOf, type Look } from './farmer';
@@ -101,7 +102,7 @@ function buildBackground(scale: number, season: number, land: readonly LandId[],
     const t = ground(x, y);
     const px = x * TILE, py = y * TILE;
     if (t === 'grass' || t === 'brush' || t === 'tree' || t === 'house' || t === 'door' || t === 'pond' || t === 'bin' || t === 'compost' || t === 'well'
-      || t === 'sign' || t === 'cottage' || t === 'fountain') {
+      || t === 'sign' || t === 'cottage' || t === 'fountain' || t === 'orchard' || t === 'ruin') {
       ctx.fillStyle = pal.grass; ctx.fillRect(px, py, TILE, TILE);
       ctx.strokeStyle = pal.ink; ctx.lineWidth = 1;
       for (let k = 0; k < 4; k++) {
@@ -202,6 +203,11 @@ function buildBackground(scale: number, season: number, land: readonly LandId[],
   }
 
   if (farm) drawPondBed(ctx, season);
+  if (screen.id === 'farmE') { // the east screen's pond is the home pond's bed, moved over to its own tiles
+    ctx.save(); ctx.translate((EAST_POND.x0 - 14) * TILE, (EAST_POND.y0 - 1) * TILE);
+    drawPondBed(ctx, season, true);
+    ctx.restore();
+  }
   const props = document.createElement('canvas');
   props.width = c.width; props.height = c.height;
   ctx = props.getContext('2d')!;
@@ -239,6 +245,14 @@ function buildBackground(scale: number, season: number, land: readonly LandId[],
     if (t === 'tree' && !gateAt(works, x, y)) {
       drawTree(ctx, x * TILE, y * TILE, x, y, pal.leaves, season);
       casters.push(treeCaster(x, y));
+    }
+    if (t === 'orchard') {
+      drawTree(ctx, x * TILE, y * TILE, x, y, pal.leaves, season, true);
+      casters.push(treeCaster(x, y, true));
+    }
+    if (t === 'ruin' && screen.tiles[y * W + x - 1] !== 'ruin' && screen.tiles[(y - 1) * W + x] !== 'ruin') {
+      drawRuin(ctx, x * TILE, y * TILE, season);
+      casters.push({ kind: 'box', x0: x * TILE + 6, x1: (x + 3) * TILE - 6, y: (y + 1) * TILE + 6, depth: 16, h: 30 });
     }
     if (t === 'sign') {
       if (screen.id === 'road') drawSign(ctx, x * TILE, y * TILE, 'Farm', 'Town');
@@ -405,7 +419,8 @@ function drawBramble(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: n
  * Where a tree stands on its tile and how big it is. Sizes range from saplings to old giants, and
  * trees on the map's rim lean out past it, so the woods read as going on rather than as a hedge.
  */
-function treeShape(tx: number, ty: number) {
+function treeShape(tx: number, ty: number, orchard = false) {
+  if (orchard) return { s: 0.9 + hash(tx, ty, 1) * 0.12, dx: (hash(tx, ty, 2) - 0.5) * 4, dy: 0, pine: false };
   const s = 0.76 + hash(tx, ty, 1) * 0.5;
   const out = tx === 0 ? -1 : tx === W - 1 ? 1 : 0, up = ty === 0 ? -1 : ty === H - 1 ? 1 : 0;
   const dx = (hash(tx, ty, 2) - 0.5) * 14 + out * 6, dy = (hash(tx, ty, 6) - 0.5) * 6 + up * 4;
@@ -413,8 +428,8 @@ function treeShape(tx: number, ty: number) {
 }
 
 /** A tree's foot, crown and height, matching how `drawTree` places it. */
-function treeCaster(tx: number, ty: number): Caster {
-  const { s, dx, dy, pine } = treeShape(tx, ty);
+function treeCaster(tx: number, ty: number, orchard = false): Caster {
+  const { s, dx, dy, pine } = treeShape(tx, ty, orchard);
   return { kind: 'round', x: tx * TILE + TILE / 2 + dx, y: ty * TILE + TILE - 3 + dy, r: (pine ? 11 : 15) * s, h: (pine ? 48 : 40) * s };
 }
 
@@ -429,8 +444,8 @@ const FIXTURE_H: Partial<Record<FixtureId, number>> = {
  * shape come from the tile, so the woods are varied but the same every visit. Broadleaves go bare
  * in winter; pines stay green under snow.
  */
-function drawTree(ctx: CanvasRenderingContext2D, px: number, py: number, tx: number, ty: number, leaves: string[], season: number) {
-  const { s, dx, dy, pine } = treeShape(tx, ty);
+function drawTree(ctx: CanvasRenderingContext2D, px: number, py: number, tx: number, ty: number, leaves: string[], season: number, orchard = false) {
+  const { s, dx, dy, pine } = treeShape(tx, ty, orchard);
   const cx = px + TILE / 2 + dx, base = py + TILE - 3 + dy;
   ctx.fillStyle = 'rgba(52,40,28,0.2)';
   ctx.beginPath(); ctx.ellipse(cx + 4, base, 15 * s, 4.5 * s, 0, 0, Math.PI * 2); ctx.fill();
@@ -503,6 +518,7 @@ function drawTree(ctx: CanvasRenderingContext2D, px: number, py: number, tx: num
     ctx.beginPath(); ctx.arc(lx, ly, 2.5 * s, 0.2, Math.PI - 0.2); ctx.stroke();
   }
   ctx.restore();
+  if (orchard) drawOrchardFruit(ctx, ccx, ccy, 13 * s, season, tx * 31 + ty);
   if (season === 2 && hash(tx, ty, 50) < 0.5) {
     // a few fallen leaves at the foot
     for (let i = 0; i < 3; i++) {
@@ -513,7 +529,8 @@ function drawTree(ctx: CanvasRenderingContext2D, px: number, py: number, tx: num
 }
 
 /** The pond: a muddy bank, deeper water in the middle, reeds, stones and lily pads. */
-function drawPondBed(ctx: CanvasRenderingContext2D, season: number) {
+/** The pond's bed. `still` is a pond that is never animated, so its winter ice is painted in the bed itself. */
+function drawPondBed(ctx: CanvasRenderingContext2D, season: number, still = false) {
   ctx.save();
   pondPath(ctx, -5); ctx.fillStyle = C.ink; ctx.fill();
   pondPath(ctx, -3.5); ctx.fillStyle = '#a8946a'; ctx.fill();
@@ -521,6 +538,15 @@ function drawPondBed(ctx: CanvasRenderingContext2D, season: number) {
   pondPath(ctx, 1); ctx.fillStyle = '#6f86a3'; ctx.fill();
   pondPath(ctx, 12); ctx.fillStyle = C.pond; ctx.fill();
   pondPath(ctx, 24); ctx.fillStyle = '#4e6383'; ctx.fill();
+  if (still && season === 3) { // skinned over with ice, scored with a few cracks, as the home pond is
+    pondPath(ctx, 1); ctx.clip();
+    ctx.fillStyle = 'rgba(226,236,245,0.72)'; ctx.fillRect(POND.x, POND.y, POND.w, POND.h);
+    ctx.strokeStyle = 'rgba(52,70,107,0.5)'; ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(POND.x + 30, POND.y + 10); ctx.lineTo(POND.x + 52, POND.y + 34); ctx.lineTo(POND.x + 44, POND.y + 60);
+    ctx.moveTo(POND.x + 52, POND.y + 34); ctx.lineTo(POND.x + 90, POND.y + 42); ctx.lineTo(POND.x + 120, POND.y + 30);
+    ctx.stroke();
+  }
   ctx.restore();
   // stones on the bank
   for (const [x, y, r] of [[568, 96, 4], [575, 104, 3], [706, 54, 3.5], [690, 113, 3]]) {

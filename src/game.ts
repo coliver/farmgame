@@ -1,4 +1,5 @@
 // Run state and all rules that mutate it. No DOM here.
+import { decorSolid } from './works';
 import {
   CROPS, FEASTS, FEAST_ORDER, FIXTURES, FORECASTS, HEIRLOOMS, HOMESTEAD, LAND, LAND_ORDER, SEASON_NAMES, SHED_ORDER, STARTING_POUCH, TUNING, WEATHER, WEATHER_ODDS, WORKS,
   WORK_ORDER,
@@ -22,7 +23,7 @@ export const FARM_ROWS = 2 * H;
 export const plotIndex = (x: number, y: number) => y * FARM_COLS + x;
 /** `brush` is the bramble on land not yet cleared: field once it is. */
 export type Tile = 'grass' | 'field' | 'path' | 'tree' | 'house' | 'door' | 'bin' | 'compost' | 'well' | 'pond' | 'brush'
-  | 'store' | 'storeDoor' | 'sign' | 'fountain' | 'cottage';
+  | 'store' | 'storeDoor' | 'sign' | 'fountain' | 'cottage' | 'orchard' | 'ruin';
 export const FIELD = { x0: 4, x1: 15, y0: 6, y1: 11 };
 export const SPAWN = { x: 3, y: 4 };
 
@@ -49,7 +50,26 @@ function buildFarmOuter(walls: Walls, sx: number, sy: number): Tile[] {
     if (inWood && (x * 7 + y * 13 + sx * 31 + sy * 17) % 5 === 0) m[y * W + x] = 'tree';
   }
   paintLand(m, sx, sy);
+  paintLandmark(m, sx, sy);
   return m;
+}
+/** The pond on the east screen, in its own coordinates: four tiles by two, under the northern woods. */
+export const EAST_POND = { x0: 4, x1: 7, y0: 1, y1: 2 };
+/** The orchard on the south screen: eight trees in two staggered rows, east of the meadow. */
+const ORCHARD: [number, number][] = [[17, 1], [17, 3], [17, 5], [17, 7], [18, 2], [18, 4], [18, 6], [18, 8]];
+/** The fallen stone shed on the corner screen: its top-left tile, three wide and two deep. */
+export const RUIN = { x: 7, y: 10 };
+/** What gives each outer screen a place of its own. All of it is solid; none of it earns anything. */
+function paintLandmark(m: Tile[], sx: number, sy: number) {
+  const set = (x: number, y: number, t: Tile) => { m[y * W + x] = t; };
+  if (sx === 1 && sy === 0) {
+    for (let x = EAST_POND.x0 - 1; x <= EAST_POND.x1 + 1; x++) for (let y = 1; y <= EAST_POND.y1 + 1; y++) set(x, y, 'grass');
+    for (let x = EAST_POND.x0; x <= EAST_POND.x1; x++) for (let y = EAST_POND.y0; y <= EAST_POND.y1; y++) set(x, y, 'pond');
+  } else if (sx === 0 && sy === 1) {
+    for (const [x, y] of ORCHARD) set(x, y, 'orchard');
+  } else if (sx === 1 && sy === 1) {
+    for (let x = RUIN.x; x < RUIN.x + 3; x++) for (let y = RUIN.y; y < RUIN.y + 2; y++) set(x, y, 'ruin');
+  }
 }
 /** Lay bramble over the wild land that lies on the screen at (sx, sy), clearing any trees under it. */
 function paintLand(m: Tile[], sx: number, sy: number) {
@@ -394,16 +414,17 @@ export function facingTile(g: Game) {
 const DIRS: Record<Dir, { dx: number; dy: number }> = {
   up: { dx: 0, dy: -1 }, down: { dx: 0, dy: 1 }, left: { dx: -1, dy: 0 }, right: { dx: 1, dy: 0 },
 };
-const SOLID: Tile[] = ['tree', 'house', 'door', 'bin', 'compost', 'well', 'pond', 'brush', 'store', 'storeDoor', 'sign', 'fountain', 'cottage'];
+const SOLID: Tile[] = ['tree', 'house', 'door', 'bin', 'compost', 'well', 'pond', 'brush', 'store', 'storeDoor', 'sign', 'fountain', 'cottage', 'orchard', 'ruin'];
 export const walkable = (g: Game, x: number, y: number) => {
   const f = fixtureAt(g, x, y);
-  return !SOLID.includes(groundAt(g, x, y)) && !(f && FIXTURES[f.id].solid);
+  return !SOLID.includes(groundAt(g, x, y)) && !(f && FIXTURES[f.id].solid) && !decorSolid(g.works, x, y);
 };
 /** Grass or untilled field on the farm, with nothing on it: where a fixture can go. */
 export function buildable(g: Game, x: number, y: number) {
   if (!onFarm(x, y)) return false;
   const t = groundAt(g, x, y);
   if (t !== 'grass' && t !== 'field') return false;
+  if (decorSolid(g.works, x, y)) return false;
   if (t === 'field' && plotAt(g, x, y)!.tilled) return false;
   return !fixtureAt(g, x, y) && !underFeet(g.player.x, g.player.y, x, y);
 }
@@ -661,6 +682,12 @@ export function interact(g: Game) {
     spend(g, () => { g.can = canSize(g); cue(g, 'refill'); say(g, 'Watering can refilled.'); });
     return;
   }
+  if (t === 'orchard') {
+    cue(g, 'select');
+    say(g, ['Apple blossom.', 'Small green apples.', 'Ripe apples, only for looking at.', 'Bare boughs.'][seasonIdx(g)]);
+    return;
+  }
+  if (t === 'ruin') { cue(g, 'select'); say(g, 'A stone shed, long fallen in.'); return; }
   if (groundAt(g, x, y) === 'brush') {
     cue(g, 'select');
     say(g, `Bramble. The Traveling Cart can have the ${LAND[landAt(x, y)!].name.toLowerCase()} cleared.`);
