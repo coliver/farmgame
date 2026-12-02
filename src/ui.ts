@@ -13,7 +13,7 @@ import { PART_ORDER, PARTS, look, type Part } from './farmer';
 import { PORTRAIT_H, PORTRAIT_W, cropIcon, fixtureIcon, landIcon, workIcon } from './render';
 import { SORTS, sortMode, sortProduce, type SortMode } from './sort';
 import {
-  H, W, basketSize, canSize, clockText, dayLength, facingTile, fillable, fixtureAt, homestead, isDormant, priceOf,
+  H, SCREENS, W, basketSize, screenAt, canSize, clockText, dayLength, facingTile, fillable, fixtureAt, homestead, isDormant, priceOf,
   feastHosted, seasonIdx, sellBonus, workStage, shedKinds, plotAt, previewAction, selectedProduce, type Game, type Seed,
 } from './game';
 import { SISTERS, orderRule, orderTitle, salePrice, saleTotal, type Order, type Produce } from './orders';
@@ -298,11 +298,14 @@ function renderActionTag(g: Game) {
   const a = g.phase === 'farm' && !g.modal ? previewAction(g) : null;
   el.hidden = !a;
   if (!a) return;
-  const { x, y } = facingTile(g);
+  const f = facingTile(g);
+  // placed on the screen the farmer is on, so the tag stays in view at a screen's edge
+  const here = screenAt(g.player.x, g.player.y) ?? SCREENS[0];
+  const x = f.x - here.sx * W, y = f.y - here.sy * H;
   const below = g.player.facing === 'down' || y <= 0;
   el.className = `${a.kind} ${below ? 'below' : 'above'}`;
   el.style.left = `${Math.min(88, Math.max(12, ((x + 0.5) / W) * 100))}%`;
-  el.style.top = `${((below ? y + 1 : y) / H) * 100}%`;
+  el.style.top = `${(Math.min(H, Math.max(0, below ? y + 1 : y)) / H) * 100}%`;
   el.innerHTML = `<kbd>E</kbd> ${a.label}`;
 }
 

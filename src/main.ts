@@ -4,10 +4,10 @@ import { ambience, play, toggleMusic, toggleMuted } from './audio';
 import {
   buy, buyHomestead, buyWork, buySeeds, choosePack, choosePlacing, compostProduce, compostSeed, cyclePlacing, fertilise, fillOrder, fillable, hostFeast, interact,
   leaveFair, leaveShop, move, newRun, nextStage, onPath, placeFixture, saveSeed, say, selectSeed, sellAll, sellSelected, skipPack,
-  clockText, facingTile, feastHosted, stepMs, sunUp, tick, plotAt, seeAlmanac, sleep, toggleShip, untill, useForecast, walkable, type Dir, type Game,
+  clockText, facingTile, feastHosted, screenAt, stepMs, sunUp, tick, plotAt, seeAlmanac, sleep, toggleShip, untill, useForecast, walkable, type Dir, type Game,
 } from './game';
 import { PAGE_IDS, type PageId } from './almanac';
-import { CH, CW, actFor, draw, drawPortrait, type View } from './render';
+import { CH, CW, SLIDE_MS, actFor, draw, drawPortrait, type View } from './render';
 import { look, randomLook, replaceLook, setLook, type Part } from './farmer';
 import { loadGame, saveGame } from './save';
 import { devWanted } from './dev-flag';
@@ -158,6 +158,8 @@ function tryStep(dir: Dir, now: number) {
   else { view.fromX = g.player.x; view.fromY = g.player.y; }
   lastStep = now;
   stepGap = stepMs(g, g.player.x, g.player.y);
+  // crossing onto another screen: the view slides, and the farmer waits for it
+  if (moved && screenAt(fx, fy) !== screenAt(g.player.x, g.player.y)) stepGap = Math.max(stepGap, SLIDE_MS);
   refresh();
 }
 
