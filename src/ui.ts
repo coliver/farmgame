@@ -11,6 +11,7 @@ import {
 import { isMusicOn, isMuted } from './audio';
 import { PART_ORDER, PARTS, look, type Part } from './farmer';
 import { PORTRAIT_H, PORTRAIT_W, cropIcon, fixtureIcon, landIcon, workIcon } from './render';
+import { versionText } from './version';
 import { SORTS, sortMode, sortProduce, type SortMode } from './sort';
 import {
   H, SCREENS, W, basketSize, screenAt, canSize, clockText, dayLength, facingTile, fillable, fixtureAt, homestead, isDormant, priceOf,
@@ -550,6 +551,7 @@ function helpModal() {
       </table>
     </div>
     <div class="actions"><button class="primary" data-act="close">Understood <kbd>Esc</kbd></button><button data-act="restart">New farm</button></div>
+    <p class="version">Yield ${versionText()}</p>
   </div>`;
 }
 
@@ -755,6 +757,7 @@ function introScreen(g: Game) {
       </div>
     </div>
     <div class="actions"><button class="primary" data-act="begin">Begin the Spring <kbd>Enter</kbd></button><button data-act="farmer">Your farmer <kbd>C</kbd></button>${muteButton()}</div>
+    <p class="version">Yield ${versionText()}</p>
   </div>`;
 }
 

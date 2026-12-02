@@ -4,6 +4,7 @@ import { FIXTURES, FORECASTS, HEIRLOOMS, HOMESTEAD, TUNING, packetPrice, seasonC
 import { FIELD, newRun, plotAt, say, sleep, toggleShip, type Game, type Modal } from '../src/game';
 import type { Order } from '../src/orders';
 import { armFrost, initTips, renderAll, renderToasts } from '../src/ui';
+import { versionText } from '../src/version';
 import { mountPage } from './dom';
 
 const $ = (sel: string) => document.querySelector<HTMLElement>(sel);
@@ -465,6 +466,7 @@ describe('screens', () => {
     renderAll(g);
     expect($('[data-act=begin]')).not.toBeNull();
     expect($$('.modal.intro .order-list .order')).toHaveLength(g.orders.length);
+    expect(text('.modal.intro .version')).toBe('Yield ' + versionText()); // so a stale copy of the game shows
   });
 
   it('the farmer panel, over the intro or the farm, marks the chosen look', () => {

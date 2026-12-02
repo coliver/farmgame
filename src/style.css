@@ -481,6 +481,7 @@ table.keys td { padding: 4px 6px; border-bottom: 1px dotted var(--ink-soft); }
 .card.ware .name { font-size: 13px; line-height: 1.15; margin-top: 0; height: 2.3em; display: flex; align-items: center; justify-content: center; }
 .card.ware .price { margin-top: 3px; font-size: 14px; }
 .card.ware .per { position: absolute; top: 4px; right: 5px; font-size: 12px; font-weight: 600; color: var(--ink-2); }
+.version { margin: 14px 0 0; font-size: 12px; text-align: center; color: var(--ink-2); opacity: 0.7; letter-spacing: 0.04em; }
 .card.ware.poor { opacity: 0.6; }
 .card.ware.land { background: linear-gradient(180deg, #e3ead0, #c3cfa0); }
 .shop .tiles.heirlooms { grid-template-columns: repeat(auto-fill, 40px); justify-content: center; }
