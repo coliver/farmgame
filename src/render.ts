@@ -139,12 +139,22 @@ function buildBackground(scale: number, season: number, land: readonly LandId[],
     }
   }
 
-  // field border: double ink rule like an almanac plate, taking in any meadow cleared beside it
+  // the field's edge: a faint rule softened by grass leaning in over it, taking in any meadow cleared beside it
   const x0 = land.includes('west') ? LAND.west.x0 : FIELD.x0, x1 = land.includes('east') ? LAND.east.x1 : FIELD.x1;
   const fx = x0 * TILE, fy = FIELD.y0 * TILE;
   const fw = (x1 - x0 + 1) * TILE, fh = (FIELD.y1 - FIELD.y0 + 1) * TILE;
-  ctx.strokeStyle = C.ink; ctx.lineWidth = 2; ctx.strokeRect(fx - 3, fy - 3, fw + 6, fh + 6);
-  ctx.lineWidth = 1; ctx.strokeRect(fx - 7, fy - 7, fw + 14, fh + 14);
+  ctx.strokeStyle = 'rgba(43,33,24,0.3)'; ctx.lineWidth = 1.2;
+  ctx.beginPath(); ctx.roundRect(fx - 2, fy - 2, fw + 4, fh + 4, 10); ctx.stroke();
+  ctx.fillStyle = pal.grass; ctx.strokeStyle = pal.ink; ctx.lineWidth = 1;
+  for (const [edge, dir] of [[fy - 2, 1], [fy + fh + 2, -1]] as const) {
+    ctx.beginPath(); ctx.moveTo(fx + 8, edge);
+    for (let x = fx + 8; x <= fx + fw - 8; x += 7) ctx.lineTo(x, edge + dir * (1 + hash(x, edge, 73) * 4));
+    ctx.lineTo(fx + fw - 8, edge); ctx.closePath(); ctx.fill();
+    for (let x = fx + 10; x < fx + fw - 10; x += 9 + hash(x, edge, 74) * 16) {
+      const gy = edge + dir * 3;
+      line(ctx, x, gy, x - 2, gy - dir * 5); line(ctx, x, gy, x + 2, gy - dir * 6);
+    }
+  }
 
   drawPondBed(ctx, season);
   const props = document.createElement('canvas');
