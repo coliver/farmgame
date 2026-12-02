@@ -1,9 +1,10 @@
 // Canvas renderer: woodcut / almanac look, everything drawn procedurally.
 import { ACT_MS, CROPS, LAND, type ActKind, type CropId, type Family, type FixtureId, type LandId, type WorkId } from './data';
 import { drawFestival, drawPennants, drawWorkLights, drawWorkStill, drawWorks, gateAt, paintWork } from './works';
-import { CHIMNEY, WINDOWS, drawAir, pondPath, drawLights, drawWorld, wind, type Ambience, type Season } from './ambient';
+import { CHIMNEY, WINDOWS, drawAir, drawAirElsewhere, pondPath, drawLights, drawWorld, drawWorldElsewhere, wind, type Ambience, type Season } from './ambient';
+import { drawCottage, drawFountain, drawSign, drawStore, drawTownLights } from './town';
 import {
-  FIELD, H, MAP, W, facingTile, sunUp, feastShowing, fixtureAt, isDormant, landAt, plotAt,
+  FIELD, H, LANE_Y, SCREENS, W, facingTile, screenAt, sunUp, STORE, type Screen, feastShowing, fixtureAt, isDormant, landAt, plotAt,
   type Cue, type Dir, type Game, type Growing, type Tile,
 } from './game';
 import { DEFAULT_LOOK, colorOf, type Look } from './farmer';
@@ -47,7 +48,8 @@ const SEASON_PAL = [
 ];
 
 /** The background is static, so it is painted once per render scale, season and cleared land, and reused. */
-let bg: { ground: HTMLCanvasElement; props: HTMLCanvasElement; casters: Caster[]; scale: number; season: number; built: string } | null = null;
+interface Plate { ground: HTMLCanvasElement; props: HTMLCanvasElement; casters: Caster[]; scale: number; season: number; built: string }
+const plates = new Map<string, Plate>();
 const shadowLayer = typeof document === 'undefined' ? null : document.createElement('canvas');
 
 function line(ctx: CanvasRenderingContext2D, x1: number, y1: number, x2: number, y2: number) {
@@ -66,11 +68,12 @@ function hatch(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h
  * The static plate, in two sheets: the ground, and what stands on it (house, trees, well...).
  * The sun's shadows fall between the two, and `casters` says what throws them.
  */
-function buildBackground(scale: number, season: number, land: readonly LandId[], works: Game['works']) {
+function buildBackground(scale: number, season: number, land: readonly LandId[], works: Game['works'], screen: Screen) {
   const pal = SEASON_PAL[season];
+  const farm = screen.id === 'farm';
   const ground = (x: number, y: number): Tile => {
-    const t = MAP[y * W + x];
-    return t === 'brush' && land.includes(landAt(x, y)!) ? 'field' : t;
+    const t = screen.tiles[y * W + x];
+    return farm && t === 'brush' && land.includes(landAt(x, y)!) ? 'field' : t;
   };
   const c = document.createElement('canvas');
   c.width = CW * scale; c.height = CH * scale;
@@ -81,7 +84,8 @@ function buildBackground(scale: number, season: number, land: readonly LandId[],
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const t = ground(x, y);
     const px = x * TILE, py = y * TILE;
-    if (t === 'grass' || t === 'brush' || t === 'tree' || t === 'house' || t === 'door' || t === 'pond' || t === 'bin' || t === 'compost' || t === 'well') {
+    if (t === 'grass' || t === 'brush' || t === 'tree' || t === 'house' || t === 'door' || t === 'pond' || t === 'bin' || t === 'compost' || t === 'well'
+      || t === 'sign' || t === 'cottage' || t === 'fountain') {
       ctx.fillStyle = pal.grass; ctx.fillRect(px, py, TILE, TILE);
       ctx.strokeStyle = pal.ink; ctx.lineWidth = 1;
       for (let k = 0; k < 4; k++) {
@@ -98,6 +102,8 @@ function buildBackground(scale: number, season: number, land: readonly LandId[],
         }
         ctx.fillStyle = C.ochre; ctx.beginPath(); ctx.arc(fx, fy, 1.1, 0, Math.PI * 2); ctx.fill();
       }
+    } else if (t === 'store' || t === 'storeDoor') {
+      ctx.fillStyle = C.path; ctx.fillRect(px, py, TILE, TILE);
     } else if (t === 'path') {
       ctx.fillStyle = C.path; ctx.fillRect(px, py, TILE, TILE);
       ctx.fillStyle = C.inkSoft;
@@ -140,25 +146,28 @@ function buildBackground(scale: number, season: number, land: readonly LandId[],
   }
 
   // the lane: worn wheel ruts, and grass nibbling at its edges so it reads as trodden, not ruled
-  const ly0 = 4 * TILE, ly1 = 5 * TILE;
+  const laneTiles = Array.from({ length: W }, (_, x) => x).filter(x => screen.tiles[LANE_Y * W + x] === 'path');
+  const ly0 = LANE_Y * TILE, ly1 = (LANE_Y + 1) * TILE;
+  const lx0 = Math.min(...laneTiles) * TILE, lx1 = (Math.max(...laneTiles) + 1) * TILE;
   ctx.strokeStyle = 'rgba(140,110,70,0.3)'; ctx.lineWidth = 2;
   for (const ry of [ly0 + 14, ly0 + 27]) {
-    ctx.beginPath(); ctx.moveTo(TILE, ry);
-    for (let x = TILE; x <= (W - 1) * TILE; x += 20) ctx.lineTo(x, ry + (hash(x, ry, 70) - 0.5) * 2);
+    ctx.beginPath(); ctx.moveTo(lx0, ry);
+    for (let x = lx0; x <= lx1; x += 20) ctx.lineTo(x, ry + (hash(x, ry, 70) - 0.5) * 2);
     ctx.stroke();
   }
   ctx.fillStyle = pal.grass; ctx.strokeStyle = pal.ink; ctx.lineWidth = 1;
   for (const [edge, dir] of [[ly0, 1], [ly1, -1]] as const) {
-    ctx.beginPath(); ctx.moveTo(TILE, edge);
-    for (let x = TILE; x <= (W - 1) * TILE; x += 8) ctx.lineTo(x, edge + dir * (1 + hash(x, edge, 71) * 4));
-    ctx.lineTo((W - 1) * TILE, edge); ctx.closePath(); ctx.fill();
-    for (let x = TILE + 6; x < (W - 1) * TILE; x += 11 + hash(x, edge, 72) * 14) {
+    ctx.beginPath(); ctx.moveTo(lx0, edge);
+    for (let x = lx0; x <= lx1; x += 8) ctx.lineTo(x, edge + dir * (1 + hash(x, edge, 71) * 4));
+    ctx.lineTo(lx1, edge); ctx.closePath(); ctx.fill();
+    for (let x = lx0 + 6; x < lx1; x += 11 + hash(x, edge, 72) * 14) {
       const gy = edge + dir * 3;
       line(ctx, x, gy, x - 2, gy - dir * 4); line(ctx, x, gy, x + 2, gy - dir * 5);
     }
   }
 
   // the field's edge: a faint rule softened by grass leaning in over it, taking in any meadow cleared beside it
+  if (farm) {
   const x0 = land.includes('west') ? LAND.west.x0 : FIELD.x0, x1 = land.includes('east') ? LAND.east.x1 : FIELD.x1;
   const fx = x0 * TILE, fy = FIELD.y0 * TILE;
   const fw = (x1 - x0 + 1) * TILE, fh = (FIELD.y1 - FIELD.y0 + 1) * TILE;
@@ -174,20 +183,37 @@ function buildBackground(scale: number, season: number, land: readonly LandId[],
       line(ctx, x, gy, x - 2, gy - dir * 5); line(ctx, x, gy, x + 2, gy - dir * 6);
     }
   }
+  }
 
-  drawPondBed(ctx, season);
+  if (farm) drawPondBed(ctx, season);
   const props = document.createElement('canvas');
   props.width = c.width; props.height = c.height;
   ctx = props.getContext('2d')!;
   ctx.scale(scale, scale);
-  const casters: Caster[] = [{ kind: 'box', x0: 44, x1: 196, y: 160, depth: 50, h: 70 }];
-  drawHouse(ctx, season);
-  for (const l of Object.values(LAND)) if (!land.includes(l.id)) drawThicket(ctx, l.id, season);
+  const casters: Caster[] = [];
+  if (farm) {
+    casters.push({ kind: 'box', x0: 44, x1: 196, y: 160, depth: 50, h: 70 });
+    drawHouse(ctx, season);
+    for (const l of Object.values(LAND)) if (!land.includes(l.id)) drawThicket(ctx, l.id, season);
+  } else if (screen.id === 'town') {
+    drawStore(ctx);
+    casters.push({ kind: 'box', x0: STORE.x0 * TILE, x1: (STORE.x1 + 1) * TILE, y: (STORE.y1 + 1) * TILE - 4, depth: 90, h: 80 });
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      if (screen.tiles[y * W + x] !== 'cottage' || screen.tiles[y * W + x - 1] === 'cottage' || screen.tiles[(y - 1) * W + x] === 'cottage') continue;
+      drawCottage(ctx, x * TILE, y * TILE, x + y);
+      casters.push({ kind: 'box', x0: x * TILE + 4, x1: (x + 3) * TILE - 4, y: (y + 2) * TILE - 4, depth: 46, h: 46 });
+    }
+  }
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const t = ground(x, y);
     if (t === 'tree' && !gateAt(works, x, y)) {
       drawTree(ctx, x * TILE, y * TILE, x, y, pal.leaves, season);
       casters.push(treeCaster(x, y));
+    }
+    if (t === 'sign') {
+      if (screen.id === 'road') drawSign(ctx, x * TILE, y * TILE, 'Farm', 'Town');
+      else drawSign(ctx, x * TILE, y * TILE, 'Farm', 'Store');
+      casters.push({ kind: 'round', x: x * TILE + TILE / 2, y: y * TILE + TILE - 4, r: 6, h: 30 });
     }
     if (t === 'bin') drawBin(ctx, x * TILE, y * TILE);
     if (t === 'compost') drawCompost(ctx, x * TILE, y * TILE);
@@ -196,7 +222,7 @@ function buildBackground(scale: number, season: number, land: readonly LandId[],
       casters.push({ kind: 'round', x: x * TILE + TILE / 2, y: y * TILE + TILE - 4, r: 13, h: t === 'well' ? 34 : 18 });
     }
   }
-  drawWorkStill(ctx, works, season);
+  if (farm) drawWorkStill(ctx, works, season);
   return { ground: c, props, casters };
 }
 
@@ -1927,6 +1953,29 @@ export interface View {
   dawnAt?: number;
   crowsAt?: number;
   weather?: { id: string; at: number };
+  /** The camera: it holds one screen and slides to the next when the farmer crosses an edge. */
+  cam?: { fx: number; fy: number; tx: number; ty: number; at: number; day: number };
+}
+
+/** How long the view takes to slide from one screen to the next. */
+export const SLIDE_MS = 260;
+
+function camPos(c: NonNullable<View['cam']>, t: number) {
+  const k = ease(Math.min(1, Math.max(0, (t - c.at) / SLIDE_MS)));
+  return { x: c.fx + (c.tx - c.fx) * k, y: c.fy + (c.ty - c.fy) * k };
+}
+
+/** Where the view is, in world pixels. A new day starts on the farm at once, with no slide. */
+export function camera(g: Game, view: View, t: number) {
+  const s = screenAt(g.player.x, g.player.y) ?? SCREENS[0];
+  const tx = s.sx * CW, ty = s.sy * CH;
+  let c = view.cam;
+  if (!c || c.day !== g.dayCount) { c = view.cam = { fx: tx, fy: ty, tx, ty, at: -1e9, day: g.dayCount }; }
+  else if (c.tx !== tx || c.ty !== ty) {
+    const now = camPos(c, t);
+    c.fx = now.x; c.fy = now.y; c.tx = tx; c.ty = ty; c.at = view.calm ? -1e9 : t;
+  }
+  return camPos(c, t);
 }
 
 /**
@@ -1935,12 +1984,31 @@ export interface View {
  * high-density screen.
  */
 export function draw(ctx: CanvasRenderingContext2D, g: Game, view: View, t: number, scale = 1) {
-  const season = (g.season - 1) % 4;
-  const built = `${[...g.land].sort().join()}|${JSON.stringify(g.works)}`;
-  if (!bg || bg.scale !== scale || bg.season !== season || bg.built !== built) {
-    bg = { ...buildBackground(scale, season, g.land, g.works), scale, season, built };
-  }
+  const cam = camera(g, view, t);
   ctx.setTransform(scale, 0, 0, scale, 0, 0);
+  ctx.fillStyle = C.parchment; ctx.fillRect(0, 0, CW, CH);
+  for (const s of SCREENS) {
+    const ox = s.sx * CW - cam.x, oy = s.sy * CH - cam.y;
+    if (ox >= CW || ox <= -CW || oy >= CH || oy <= -CH) continue;
+    ctx.save();
+    ctx.translate(ox, oy);
+    ctx.beginPath(); ctx.rect(0, 0, CW, CH); ctx.clip();
+    drawScreen(ctx, g, view, t, scale, s);
+    ctx.restore();
+  }
+}
+
+/** One screen, in its own coordinates (its top-left is 0, 0). The farmer is drawn where they stand. */
+function drawScreen(ctx: CanvasRenderingContext2D, g: Game, view: View, t: number, scale: number, screen: Screen) {
+  const season = (g.season - 1) % 4;
+  const farm = screen.id === 'farm';
+  const built = `${[...g.land].sort().join()}|${JSON.stringify(g.works)}`;
+  let bg = plates.get(screen.id);
+  if (!bg || bg.scale !== scale || bg.season !== season || bg.built !== built) {
+    bg = { ...buildBackground(scale, season, g.land, g.works, screen), scale, season, built };
+    plates.set(screen.id, bg);
+  }
+  const wx = screen.sx * W, wy = screen.sy * H; // this screen's top-left tile, in the world
   ctx.drawImage(bg.ground, 0, 0, CW, CH);
   const ap = actProgress(view, t);
   const act = ap === null ? null : view.act!;
@@ -1949,7 +2017,8 @@ export function draw(ctx: CanvasRenderingContext2D, g: Game, view: View, t: numb
   const tilled = (x: number, y: number) => !!plotAt(g, x, y)?.tilled && !acting('till', x, y);
   const joins = (x: number, y: number): Joins =>
     ({ l: tilled(x - 1, y), r: tilled(x + 1, y), u: tilled(x, y - 1), d: tilled(x, y + 1) });
-  for (let y = FIELD.y0; y <= FIELD.y1; y++) for (let x = 0; x < W; x++) {
+  const rows = farm ? FIELD.y1 + 1 : 0; // only the farm has a field
+  for (let y = FIELD.y0; y < rows; y++) for (let x = 0; x < W; x++) {
     const p = plotAt(g, x, y);
     if (!p) continue;
     const px = x * TILE, py = y * TILE;
@@ -1962,7 +2031,7 @@ export function draw(ctx: CanvasRenderingContext2D, g: Game, view: View, t: numb
       ctx.restore();
     }
   }
-  for (let y = FIELD.y0; y <= FIELD.y1; y++) for (let x = 0; x < W; x++) {
+  for (let y = FIELD.y0; y < rows; y++) for (let x = 0; x < W; x++) {
     if (!plotAt(g, x, y)?.tilled) continue;
     ctx.save();
     if (acting('till', x, y)) ctx.globalAlpha = clamp01((ap! - 0.55) / 0.15);
@@ -1974,14 +2043,14 @@ export function draw(ctx: CanvasRenderingContext2D, g: Game, view: View, t: numb
   // the sun's shadows: the plate's own casters, what has been placed, and the farmer
   if (shadowLayer) {
     const k0 = Math.min(1, (t - view.movedAt) / 110);
-    const fx = (view.fromX + (g.player.x - view.fromX) * ease(k0)) * TILE, fy = (view.fromY + (g.player.y - view.fromY) * ease(k0)) * TILE;
+    const fx = (view.fromX + (g.player.x - view.fromX) * ease(k0) - wx) * TILE, fy = (view.fromY + (g.player.y - view.fromY) * ease(k0) - wy) * TILE;
     const casters: Caster[] = bg.casters.concat(
-      g.fixtures.filter(f => (FIXTURE_H[f.id] ?? 18) > 0)
+      (farm ? g.fixtures : []).filter(f => (FIXTURE_H[f.id] ?? 18) > 0)
         .map(f => ({ kind: 'round' as const, x: f.x * TILE + TILE / 2, y: f.y * TILE + TILE - 5, r: 10, h: FIXTURE_H[f.id] ?? 18 })),
       [{ kind: 'round', x: fx + TILE / 2, y: fy + TILE - 4, r: 7, h: 30 }],
     );
     // growing crops, taller as they come on
-    for (let y = FIELD.y0; y <= FIELD.y1; y++) for (let x = 0; x < W; x++) {
+    for (let y = FIELD.y0; y < rows; y++) for (let x = 0; x < W; x++) {
       const c = plotAt(g, x, y)?.crop;
       if (!c) continue;
       const grown = Math.min(1, c.age / Math.max(1, c.target));
@@ -1995,19 +2064,29 @@ export function draw(ctx: CanvasRenderingContext2D, g: Game, view: View, t: numb
     t, season: season as Season, day, calm: !!view.calm,
     w: CW, h: CH, rainAt: view.rainAt, dawnAt: view.dawnAt, crowsAt: view.crowsAt, weather: view.weather, sky,
   };
-  drawWorld(ctx, amb);
-  drawWorks(ctx, g.works, { season, t, calm: !!view.calm });
-  drawPennants(ctx, g.feasts, t, !!view.calm);
-  const decked = feastShowing(g);
-  if (decked) drawFestival(ctx, decked, { season, t, calm: !!view.calm });
+  const decked = farm ? feastShowing(g) : null;
+  if (farm) {
+    drawWorld(ctx, amb);
+    drawWorks(ctx, g.works, { season, t, calm: !!view.calm });
+    drawPennants(ctx, g.feasts, t, !!view.calm);
+    if (decked) drawFestival(ctx, decked, { season, t, calm: !!view.calm });
+  } else {
+    drawWorldElsewhere(ctx, amb);
+    if (screen.id === 'town') {
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        if (screen.tiles[y * W + x] === 'fountain') drawFountain(ctx, x * TILE, y * TILE, t, !!view.calm);
+      }
+    }
+  }
 
 
   // stepping stones lie flat, under everything else
   const scene: FixtureScene = { season, t, calm: !!view.calm, day: sunUp(g) };
-  for (const f of g.fixtures) if (f.id === 'stones') drawFixture(ctx, f.id, f.x * TILE, f.y * TILE, scene);
+  const here = farm ? g.fixtures : [];
+  for (const f of here) if (f.id === 'stones') drawFixture(ctx, f.id, f.x * TILE, f.y * TILE, scene);
 
   // crops, over the soil and its shadows
-  for (let y = FIELD.y0; y <= FIELD.y1; y++) for (let x = 0; x < W; x++) {
+  for (let y = FIELD.y0; y < rows; y++) for (let x = 0; x < W; x++) {
     const p = plotAt(g, x, y);
     if (!p) continue;
     const px = x * TILE, py = y * TILE;
@@ -2016,7 +2095,7 @@ export function draw(ctx: CanvasRenderingContext2D, g: Game, view: View, t: numb
   }
   // the rest, nearer ones over farther ones
   const fenceAt = (x: number, y: number) => fixtureAt(g, x, y)?.id === 'fence';
-  const standing = g.fixtures.filter(f => f.id !== 'stones').sort((a, b) => a.y - b.y || a.x - b.x);
+  const standing = here.filter(f => f.id !== 'stones').sort((a, b) => a.y - b.y || a.x - b.x);
   for (const f of standing) {
     const link = f.id === 'fence'
       ? { l: fenceAt(f.x - 1, f.y), r: fenceAt(f.x + 1, f.y), u: fenceAt(f.x, f.y - 1), d: fenceAt(f.x, f.y + 1) } : undefined;
@@ -2027,38 +2106,40 @@ export function draw(ctx: CanvasRenderingContext2D, g: Game, view: View, t: numb
   }
 
   // facing marker
-  if (g.phase === 'farm' && !g.modal) {
-    const ft = facingTile(g);
+  const ft = facingTile(g);
+  if (g.phase === 'farm' && !g.modal && screenAt(ft.x, ft.y) === screen) {
     const fp = plotAt(g, ft.x, ft.y);
     if (fp) drawPlotDetail(ctx, ft.x * TILE, ft.y * TILE, fp.tilled ? fp.richness : 0, fp.crop, !!fp.crop && isDormant(g, fp.crop));
     ctx.save();
     ctx.strokeStyle = C.madder; ctx.lineWidth = 2; ctx.setLineDash([5, 4]);
     ctx.lineDashOffset = -t / 60;
-    ctx.strokeRect(ft.x * TILE + 1, ft.y * TILE + 1, TILE - 2, TILE - 2);
+    ctx.strokeRect((ft.x - wx) * TILE + 1, (ft.y - wy) * TILE + 1, TILE - 2, TILE - 2);
     ctx.restore();
   }
 
   // player: an eased slide between tiles, a puff of dust left behind, then any action pose
   const k = Math.min(1, (t - view.movedAt) / 110);
-  const px = (view.fromX + (g.player.x - view.fromX) * ease(k)) * TILE;
-  const py = (view.fromY + (g.player.y - view.fromY) * ease(k)) * TILE;
+  const px = (view.fromX + (g.player.x - view.fromX) * ease(k) - wx) * TILE;
+  const py = (view.fromY + (g.player.y - view.fromY) * ease(k) - wy) * TILE;
   const since = t - view.movedAt;
   if (!view.calm && since >= 0 && since < DUST_MS) {
-    dust(ctx, view.fromX * TILE + TILE / 2, view.fromY * TILE + TILE - 4, since / DUST_MS);
+    dust(ctx, (view.fromX - wx) * TILE + TILE / 2, (view.fromY - wy) * TILE + TILE - 4, since / DUST_MS);
   }
   const lead = (view.strides ?? 0) % 2 ? -1 : 1;
   const pose = act ? { kind: act.kind, p: ap! } : null;
   const reach = drawPlayer(ctx, px, py, g.player.facing, k < 1 ? k : 0, lead, pose, t, !!view.calm, view.look);
-  if (act && !view.calm) drawEffects(ctx, act, ap!, reach);
-  drawAir(ctx, amb);
+  if (act && !view.calm && farm) drawEffects(ctx, act, ap!, reach);
+  if (farm) drawAir(ctx, amb); else drawAirElsewhere(ctx, amb);
 
   // the colour of the hour: dawn haze, plain day, golden hour, rose, then blue dusk
   const f = day;
   drawGrade(ctx, f, CW, CH, sky);
 
-  drawLanternGlow(ctx, g, f, t, !!view.calm);
-  drawWorkLights(ctx, g.works, f, t, !!view.calm, decked);
-  drawLights(ctx, amb);
+  if (farm) {
+    drawLanternGlow(ctx, g, f, t, !!view.calm);
+    drawWorkLights(ctx, g.works, f, t, !!view.calm, decked);
+    drawLights(ctx, amb);
+  } else if (screen.id === 'town') drawTownLights(ctx, lampsAt(f), t, !!view.calm);
 
   // vignette
   const grd = ctx.createRadialGradient(CW / 2, CH / 2, CH * 0.45, CW / 2, CH / 2, CW * 0.65);

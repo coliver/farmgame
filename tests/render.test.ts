@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { CROPS, FIXTURES, type CropId, type Edition, type FixtureId } from '../src/data';
-import { FIELD, dayLength, newRun, plotAt, type Dir } from '../src/game';
+import { FIELD, W, dayLength, newRun, plotAt, type Dir } from '../src/game';
 import { DEFAULT_LOOK, PARTS, PART_ORDER, type Look } from '../src/farmer';
-import { ACT_MS, CH, CW, PORTRAIT_H, PORTRAIT_W, TILE, actFor, draw, drawPortrait, fixtureIcon, landIcon, type ActKind, type View } from '../src/render';
+import { ACT_MS, CH, CW, SLIDE_MS, PORTRAIT_H, PORTRAIT_W, TILE, actFor, draw, drawPortrait, fixtureIcon, landIcon, type ActKind, type View } from '../src/render';
 import { stubCanvas } from './dom';
 
 let calls: string[];
@@ -39,6 +39,29 @@ describe('draw', () => {
     const before = calls.length;
     draw(ctx(), g, view(), 1000);
     expect(calls.length - before).toBeGreaterThan(500);
+  });
+
+  it('paints the road and the town in every season, by day, at dusk and mid-slide', () => {
+    const g = newRun(5);
+    g.phase = 'farm';
+    for (const [x, y] of [[-3, 4], [-W - 4, 4], [-2 * W + 9, 4], [0, 4]] as const) {
+      g.player = { x, y, facing: 'left' };
+      for (let season = 1; season <= 4; season++) {
+        g.season = season;
+        for (const f of [0.1, 0.97]) {
+          g.minutes = dayLength(g) * f;
+          const v = { ...view(), fromX: x + 1, fromY: y, calm: season === 3 };
+          const before = calls.length;
+          draw(ctx(), g, v, 5000);
+          draw(ctx(), g, v, 5000 + SLIDE_MS / 2); // mid-slide when the screen changed
+          expect(calls.length - before).toBeGreaterThan(150);
+        }
+      }
+    }
+    g.weather = 'showers';
+    draw(ctx(), g, view(), 9000);
+    g.weather = 'snow';
+    draw(ctx(), g, view(), 9000);
   });
 
   it('paints the meadows wild and cleared, and every thing for the farm, in every season and at dusk', () => {

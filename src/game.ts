@@ -16,18 +16,27 @@ import { fills, makeOrders, orderTitle, salePrice, saleTotal, type Order, type P
 export const W = 20;
 export const H = 13;
 /** `brush` is the bramble on land not yet cleared: field once it is. */
-export type Tile = 'grass' | 'field' | 'path' | 'tree' | 'house' | 'door' | 'bin' | 'compost' | 'well' | 'pond' | 'brush';
+export type Tile = 'grass' | 'field' | 'path' | 'tree' | 'house' | 'door' | 'bin' | 'compost' | 'well' | 'pond' | 'brush'
+  | 'store' | 'storeDoor' | 'sign' | 'fountain' | 'cottage';
 export const FIELD = { x0: 4, x1: 15, y0: 6, y1: 11 };
 export const SPAWN = { x: 3, y: 4 };
 
-function buildMap(): Tile[] {
+/** A blank screen: grass ringed by trees. */
+function blank(): Tile[] {
   const m: Tile[] = new Array(W * H).fill('grass');
+  for (let x = 0; x < W; x++) { m[x] = 'tree'; m[(H - 1) * W + x] = 'tree'; }
+  for (let y = 0; y < H; y++) { m[y * W] = 'tree'; m[y * W + W - 1] = 'tree'; }
+  return m;
+}
+/** The lane's row, which runs on through every screen. */
+export const LANE_Y = 4;
+
+function buildFarm(): Tile[] {
+  const m = blank();
   const set = (x: number, y: number, t: Tile) => { m[y * W + x] = t; };
-  for (let x = 0; x < W; x++) { set(x, 0, 'tree'); set(x, H - 1, 'tree'); }
-  for (let y = 0; y < H; y++) { set(0, y, 'tree'); set(W - 1, y, 'tree'); }
   for (let x = 1; x <= 4; x++) for (let y = 1; y <= 3; y++) set(x, y, 'house');
   set(3, 3, 'door');
-  for (let x = 1; x < W - 1; x++) set(x, 4, 'path');
+  for (let x = 0; x < W - 1; x++) set(x, LANE_Y, 'path'); // out to the west, towards town
   for (let x = 14; x <= 17; x++) for (let y = 1; y <= 2; y++) set(x, y, 'pond');
   set(6, 3, 'bin');
   set(8, 3, 'compost');
@@ -37,10 +46,60 @@ function buildMap(): Tile[] {
   set(11, 2, 'tree');
   return m;
 }
-export const MAP = buildMap();
-/** The map as it was first laid out, before any land was cleared. */
-export const tileAt = (x: number, y: number): Tile =>
-  x < 0 || y < 0 || x >= W || y >= H ? 'tree' : MAP[y * W + x];
+
+/** The farm's map, in its own coordinates, which are also the world's. */
+export const MAP = buildFarm();
+
+/** The road to town: the lane runs on across it, with a signpost and a few trees. */
+function buildRoad(): Tile[] {
+  const m = blank();
+  const set = (x: number, y: number, t: Tile) => { m[y * W + x] = t; };
+  for (let x = 0; x < W; x++) set(x, LANE_Y, 'path');
+  set(12, LANE_Y - 1, 'sign');
+  for (const [x, y] of [[3, 2], [4, 1], [14, 2], [16, 1], [7, 8], [8, 9], [15, 8], [17, 10], [3, 10], [11, 7]] as const) set(x, y, 'tree');
+  return m;
+}
+
+/** The town: the store on the lane, a fountain, a few cottages, and the road out east. */
+function buildTown(): Tile[] {
+  const m = blank();
+  const set = (x: number, y: number, t: Tile) => { m[y * W + x] = t; };
+  for (let x = 1; x < W; x++) set(x, LANE_Y, 'path');
+  for (let x = STORE.x0; x <= STORE.x1; x++) for (let y = STORE.y0; y <= STORE.y1; y++) set(x, y, 'store');
+  set(STORE.door.x, STORE.door.y, 'storeDoor');
+  set(15, 2, 'fountain');
+  for (const [x0, y0] of COTTAGES) for (let x = x0; x < x0 + 3; x++) for (let y = y0; y < y0 + 2; y++) set(x, y, 'cottage');
+  for (const [x, y] of [[2, 8], [4, 10], [8, 8], [12, 9], [17, 8], [6, 7], [14, 7], [16, 10]] as const) set(x, y, 'tree');
+  set(17, LANE_Y - 1, 'sign');
+  return m;
+}
+/** The store's footprint on the town screen, and the door you face to go in. */
+export const STORE = { x0: 7, x1: 12, y0: 1, y1: 3, door: { x: 9, y: 3 } };
+/** Cottages along the town's south side, as top-left tiles. */
+const COTTAGES: [number, number][] = [[2, 6], [15, 5]];
+
+export type ScreenId = 'farm' | 'road' | 'town';
+/** One screen of the world: W × H tiles, at screen position (sx, sy). The farm is (0, 0). */
+export interface Screen { id: ScreenId; name: string; sx: number; sy: number; tiles: Tile[] }
+export const SCREENS: Screen[] = [
+  { id: 'farm', name: 'The farm', sx: 0, sy: 0, tiles: MAP },
+  { id: 'road', name: 'The road to town', sx: -1, sy: 0, tiles: buildRoad() },
+  { id: 'town', name: 'Town', sx: -2, sy: 0, tiles: buildTown() },
+];
+/** The screen a world tile is on, if any. */
+export function screenAt(x: number, y: number): Screen | null {
+  const sx = Math.floor(x / W), sy = Math.floor(y / H);
+  return SCREENS.find(s => s.sx === sx && s.sy === sy) ?? null;
+}
+export const screenById = (id: ScreenId) => SCREENS.find(s => s.id === id)!;
+/** On the farm, where things can be grown and placed. */
+export const onFarm = (x: number, y: number) => x >= 0 && y >= 0 && x < W && y < H;
+
+/** The world as it was first laid out, before any land was cleared. Off every screen is woods. */
+export function tileAt(x: number, y: number): Tile {
+  const s = screenAt(x, y);
+  return s ? s.tiles[(y - s.sy * H) * W + (x - s.sx * W)] : 'tree';
+}
 /** The meadow a tile belongs to, if any. */
 export function landAt(x: number, y: number): LandId | null {
   for (const l of Object.values(LAND)) if (x >= l.x0 && x <= l.x1 && y >= l.y0 && y <= l.y1) return l.id;
@@ -60,13 +119,13 @@ export interface Plot { tilled: boolean; richness: 0 | 1 | 2; watered: boolean; 
 export interface PlacedFixture { id: FixtureId; x: number; y: number }
 
 export type Phase = 'intro' | 'farm' | 'fair' | 'shop';
-export type Modal = null | 'ship' | 'compost' | 'sleep' | 'help' | 'pouch' | 'restart' | 'farmer' | 'almanac';
+export type Modal = null | 'ship' | 'compost' | 'store' | 'sleep' | 'help' | 'pouch' | 'restart' | 'farmer' | 'almanac';
 export type Dir = 'up' | 'down' | 'left' | 'right';
 
 /** The Cart's changing shelf. Its homestead stock is always there, and is listed by `homestead`. */
 export interface ShopItem { kind: 'heirloom' | 'pack'; id: string; cost: number; sold: boolean }
 /** Something for the farm itself: land to clear, or a bundle of things to place. */
-export interface HomesteadItem { kind: 'land' | 'fixture'; id: string; cost: number }
+export interface HomesteadItem { kind: 'land'; id: string; cost: number }
 export type PackKind = 'seed' | 'forecast';
 export interface PackChoice { kind: PackKind; seeds?: Seed[]; forecasts?: ForecastId[] }
 
@@ -238,13 +297,14 @@ export function facingTile(g: Game) {
 const DIRS: Record<Dir, { dx: number; dy: number }> = {
   up: { dx: 0, dy: -1 }, down: { dx: 0, dy: 1 }, left: { dx: -1, dy: 0 }, right: { dx: 1, dy: 0 },
 };
-const SOLID: Tile[] = ['tree', 'house', 'door', 'bin', 'compost', 'well', 'pond', 'brush'];
+const SOLID: Tile[] = ['tree', 'house', 'door', 'bin', 'compost', 'well', 'pond', 'brush', 'store', 'storeDoor', 'sign', 'fountain', 'cottage'];
 export const walkable = (g: Game, x: number, y: number) => {
   const f = fixtureAt(g, x, y);
   return !SOLID.includes(groundAt(g, x, y)) && !(f && FIXTURES[f.id].solid);
 };
-/** Grass or untilled field with nothing on it: where a fixture can go. */
+/** Grass or untilled field on the farm, with nothing on it: where a fixture can go. */
 export function buildable(g: Game, x: number, y: number) {
+  if (!onFarm(x, y)) return false;
   const t = groundAt(g, x, y);
   if (t !== 'grass' && t !== 'field') return false;
   if (t === 'field' && plotAt(g, x, y)!.tilled) return false;
@@ -409,6 +469,7 @@ export function interact(g: Game) {
   const t = tileAt(x, y);
   if (t === 'door') { g.modal = 'sleep'; cue(g, 'open'); return; }
   if (t === 'bin') { g.modal = 'ship'; g.shipSel = []; cue(g, 'open'); return; }
+  if (t === 'storeDoor') { g.modal = 'store'; cue(g, 'open'); return; }
   if (t === 'compost') { g.modal = 'compost'; cue(g, 'open'); return; }
   if (t === 'well' || t === 'pond') {
     if (g.can >= canSize(g)) { deny(g, 'The watering can is already full.', 'info'); return; }
@@ -442,7 +503,7 @@ export function interact(g: Game) {
   }
   if (!plot.crop) {
     const seed = g.hand[g.selected];
-    if (!seed) { deny(g, 'No seed to plant. Buy a packet at the bin, or save a seed from produce at the compost heap.'); return; }
+    if (!seed) { deny(g, 'No seed to plant. Buy a packet at the store in town, or save a seed from produce at the compost heap.'); return; }
     spend(g, () => {
       plot.crop = { seed, age: 0, target: CROPS[seed.crop].days, ripe: false };
       g.pouch = g.pouch.filter(x => x !== seed);
@@ -487,6 +548,7 @@ export function previewAction(g: Game): ActionPreview | null {
 
   if (t === 'door') return say('Sleep');
   if (t === 'bin') return say('Sell produce');
+  if (t === 'storeDoor') return say('Go into the store');
   if (t === 'compost') return say('Compost');
   if (t === 'well' || t === 'pond') return g.can >= canSize(g) ? say('The can is full') : go('Refill the can');
   if (groundAt(g, x, y) === 'brush') return say('Bramble');
@@ -639,7 +701,7 @@ export const shedKinds = (g: Game) => SHED_ORDER.filter(id => (g.shed[id] ?? 0) 
 
 export function placeFixture(g: Game) {
   const id = g.placing;
-  if (!id || !g.shed[id]) { deny(g, 'Nothing to place. The Traveling Cart sells things for the farm.', 'info'); return; }
+  if (!id || !g.shed[id]) { deny(g, 'Nothing to place. The store in town sells things for the farm.', 'info'); return; }
   const { x, y } = facingTile(g);
   if (!buildable(g, x, y)) { deny(g, 'Things go on grass or untilled field, with nothing on it.', 'info'); return; }
   g.fixtures.push({ id, x, y });
@@ -782,7 +844,7 @@ export function compostProduce(g: Game, uid: number) {
   say(g, `Composted ${CROPS[p.crop].name}. +1 fertiliser.`, 'good');
 }
 
-/** Buy a packet from the bin's shelf: only seeds that grow this season, and no daylight spent. */
+/** Buy a packet from the store's shelf: only seeds that grow this season. */
 export function buySeeds(g: Game, crop: CropId): boolean {
   if (!CROPS[crop] || !inSeason(crop, seasonIdx(g))) { deny(g, 'That does not grow this season.', 'info'); return false; }
   const cost = packetPrice(crop);
@@ -922,30 +984,35 @@ export function buy(g: Game, i: number): string | null {
   return null;
 }
 
-/** The Cart's stock for the farm, always on offer: the next meadow to clear, then things to place. */
+/** The Cart's land for the farm, always on offer: the next meadow to clear, if any is left. */
 export function homestead(g: Game): HomesteadItem[] {
   const land = nextLand(g);
-  return [
-    ...(land ? [{ kind: 'land' as const, id: land, cost: LAND[land].cost }] : []),
-    ...HOMESTEAD.map(id => ({ kind: 'fixture' as const, id, cost: FIXTURES[id].cost })),
-  ];
+  return land ? [{ kind: 'land' as const, id: land, cost: LAND[land].cost }] : [];
 }
 
-/** Buy homestead item `i`. Land is cleared at once; things go to the shed, ready to place. */
+/** Buy homestead item `i` from the Cart: the meadow is cleared at once. */
 export function buyHomestead(g: Game, i: number): string | null {
   const item = homestead(g)[i];
   if (!item) return null;
   if (g.money < item.cost) { cue(g, 'deny'); return 'Not enough money.'; }
   g.money -= item.cost;
-  if (item.kind === 'land') {
-    g.land.push(item.id as LandId);
-    cue(g, 'clear');
-  } else {
-    const id = item.id as FixtureId;
-    g.shed[id] = (g.shed[id] ?? 0) + FIXTURES[id].per;
-    g.placing ??= id;
-    cue(g, 'coin');
-  }
+  g.land.push(item.id as LandId);
+  cue(g, 'clear');
+  return null;
+}
+
+/** What the store keeps in stock for the farm, always: things to place, in the order they are shown. */
+export const storeStock = (): { id: FixtureId; cost: number }[] => HOMESTEAD.map(id => ({ id, cost: FIXTURES[id].cost }));
+
+/** Buy a thing for the farm at the store. It goes to the shed, ready to place. */
+export function buyFixture(g: Game, id: FixtureId): string | null {
+  if (!HOMESTEAD.includes(id)) return null;
+  const cost = FIXTURES[id].cost;
+  if (g.money < cost) { cue(g, 'deny'); return 'Not enough money.'; }
+  g.money -= cost;
+  g.shed[id] = (g.shed[id] ?? 0) + FIXTURES[id].per;
+  g.placing ??= id;
+  cue(g, 'coin');
   return null;
 }
 

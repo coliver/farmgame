@@ -446,6 +446,17 @@ export function drawAir(ctx: CanvasRenderingContext2D, a: Ambience) {
   drawCrows(ctx, a);
 }
 
+/** The world beyond the farm has no pond or chimney: only the clouds and the weather. */
+export function drawWorldElsewhere(ctx: CanvasRenderingContext2D, a: Ambience) {
+  drawClouds(ctx, a);
+}
+export function drawAirElsewhere(ctx: CanvasRenderingContext2D, a: Ambience) {
+  drawMotes(ctx, a);
+  drawSky(ctx, a);
+  drawRain(ctx, a);
+  drawWeather(ctx, a);
+}
+
 /** After the dusk tint: lights that should glow through it, and the dawn fade after sleep. */
 export function drawLights(ctx: CanvasRenderingContext2D, a: Ambience) {
   const dusk = lampsAt(a.day);

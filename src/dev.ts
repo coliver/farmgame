@@ -6,7 +6,7 @@ import {
   CROPS, EDITION_TEXT, FEASTS, FEAST_ORDER, FIXTURES, FORECASTS, HEIRLOOMS, WEATHER, LAND_ORDER, SEASON_NAMES, SHED_ORDER, TUNING, WORKS, WORK_ORDER, inSeason, seasonList,
   type CropId, type Edition, type FixtureId, type ForecastId, type FeastId, type HeirloomId, type WeatherId, type WorkId,
 } from './data';
-import { canSize, cheats, clockText, dayLength, facingTile, wakeAt, plotAt, refreshHand, seasonIdx, setCalendar, yearOf, say, type Game, type Plot } from './game';
+import { LANE_Y, SCREENS, STORE, W, canSize, cheats, clockText, dayLength, facingTile, wakeAt, plotAt, refreshHand, seasonIdx, setCalendar, yearOf, say, type Game, type Plot } from './game';
 
 const HEIRLOOM_IDS = Object.keys(HEIRLOOMS) as HeirloomId[];
 const FORECAST_IDS = Object.keys(FORECASTS) as ForecastId[];
@@ -122,6 +122,14 @@ export function setHour(g: Game, hour: number) {
   return Math.floor((wakeAt(g) + g.minutes) / 60);
 }
 
+/** Stand on the lane in the middle of a screen (or in front of the store's door), facing west. */
+export function warpTo(g: Game, id: 'farm' | 'road' | 'town' | 'store') {
+  const s = SCREENS.find(sc => sc.id === (id === 'store' ? 'town' : id))!;
+  const x = s.sx * W + (id === 'store' ? STORE.door.x : id === 'farm' ? 3 : 10);
+  g.player = { x, y: LANE_Y, facing: id === 'store' ? 'up' : 'left' };
+  g.modal = null;
+}
+
 /** Record a feast as hosted at the fair that closed `year`, in place of any held that year. */
 export function setFeast(g: Game, year: number, size: FeastId) {
   const y = Math.max(1, Math.floor(year));
@@ -209,6 +217,9 @@ function panelHtml(g: Game) {
       <div class="row"><select name="hour" aria-label="Hour">${options(HOURS)}</select>
         <button data-dev="hour">Set the clock</button></div>
       <label class="check"><input name="freeTime" type="checkbox"${cheats.freeTime ? ' checked' : ''}> Stop the clock</label></section>
+    <section><h3>Go to</h3>
+      <div class="row"><button data-dev="warp-farm">Farm</button><button data-dev="warp-road">Road</button>
+        <button data-dev="warp-town">Town</button><button data-dev="warp-store">Store door</button></div></section>
     <section><h3>Crops</h3>
       <div class="row"><button data-dev="ripenAll">Ripen all</button><button data-dev="ripenOne">Ripen faced</button></div>
       <div class="row"><button data-dev="removeAll">Remove all</button><button data-dev="removeOne">Remove faced</button></div></section>
@@ -291,6 +302,10 @@ export function mountDevMenu(host: DevHost) {
       setHour(g, num(panel, 'hour'));
       done(`It is ${clockText(g)}.`);
     },
+    'warp-farm': g => { warpTo(g, 'farm'); done('On the farm.'); },
+    'warp-road': g => { warpTo(g, 'road'); done('On the road.'); },
+    'warp-town': g => { warpTo(g, 'town'); done('In town.'); },
+    'warp-store': g => { warpTo(g, 'store'); done('At the store door.'); },
     ripenAll: g => done(`${ripenCrops(g)} crops ripe.`),
     ripenOne: g => { const n = ripenCrops(g, true); done(n ? 'Ripe.' : 'No crop on the tile you face.'); },
     removeAll: g => done(`${removeCrops(g)} crops pulled up.`),

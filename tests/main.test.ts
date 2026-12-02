@@ -463,11 +463,6 @@ describe('main', () => {
     expect(document.querySelector('[data-act=sell]')).toBeNull(); // heirlooms are kept
     click('buyHome', { i: '0' }); expect(g.land).toEqual(['west']);
     click('buyHome', { i: '0' }); expect(g.land).toEqual(['west', 'east']);
-    click('buyHome', { i: '1' }); expect(g.shed).toEqual({ stones: 5 });
-    g.money = 0;
-    click('buyHome', { i: '0' });
-    expect(document.querySelector('.flash')!.textContent).toBe('Not enough money.');
-    vi.advanceTimersByTime(2000);
 
     g.pack = { kind: 'forecast', forecasts: ['rain'] };
     g.forecasts = ['rain', 'rain'];
@@ -502,8 +497,8 @@ describe('main', () => {
     expect(g.heirlooms).toEqual(['luckyClover', 'copperCan']);
     tap('Digit9'); // nothing there
     g.money = 1000;
-    key('Digit2', { shiftKey: true }); // the first thing after the west meadow: a Sprinkler
-    expect(g.shed).toEqual({ sprinkler: 1 });
+    key('Digit2', { shiftKey: true }); // nothing but land is sold here
+    expect(g.shed).toEqual({});
     key('Digit1', { shiftKey: true });
     expect(g.land).toEqual(['west']);
     g.money = 100;

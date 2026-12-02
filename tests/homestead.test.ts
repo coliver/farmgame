@@ -1,9 +1,9 @@
 // Heirlooms and the homestead: land to clear, things to place and lift, and what they change.
 import { describe, expect, it } from 'vitest';
-import { FIXTURES, HOMESTEAD, LAND, TUNING } from '../src/data';
+import { FIXTURES, HOMESTEAD, LAND, TUNING, type FixtureId } from '../src/data';
 import {
-  SPAWN, buyHomestead, buy, canSize, cyclePlacing, choosePlacing, groundAt, homestead, interact, landAt,
-  move, newRun, placeFixture, plotAt, previewAction, sleep, stepMs, untill, walkable, type Game,
+  STORE, SPAWN, W, buyFixture, buyHomestead, buySeeds, buy, canSize, cyclePlacing, choosePlacing, groundAt, homestead, interact, landAt,
+  move, newRun, placeFixture, plotAt, previewAction, sleep, stepMs, storeStock, untill, walkable, type Game,
 } from '../src/game';
 
 function farm(seed = 3): Game {
@@ -49,24 +49,43 @@ describe('the meadows', () => {
     expect(homestead(g)[0]).toEqual({ kind: 'land', id: 'east', cost: LAND.east.cost });
     buyHomestead(g, 0);
     expect(g.land).toEqual(['west', 'east']);
-    expect(homestead(g).every(it => it.kind === 'fixture')).toBe(true);
-    expect(homestead(g)).toHaveLength(HOMESTEAD.length);
+    expect(homestead(g)).toEqual([]); // nothing left to clear: the Cart's land is done
   });
 });
 
 describe('things for the farm', () => {
-  it('come from the Cart in bundles, and wait in the shed', () => {
+  it('come from the store in bundles, and wait in the shed', () => {
     const g = farm();
     g.money = 100;
-    const at = (id: string) => homestead(g).findIndex(it => it.id === id);
-    expect(buyHomestead(g, 99)).toBeNull();
-    buyHomestead(g, at('stones'));
+    expect(storeStock().map(it => it.id)).toEqual(HOMESTEAD);
+    expect(buyFixture(g, 'tree' as FixtureId)).toBeNull(); // not on the shelf
+    expect(g.money).toBe(100);
+    buyFixture(g, 'stones');
     expect(g.shed).toEqual({ stones: FIXTURES.stones.per });
     expect(g.placing).toBe('stones');
-    buyHomestead(g, at('bench'));
+    buyFixture(g, 'bench');
     expect(g.shed).toEqual({ stones: 5, bench: 1 });
     expect(g.placing).toBe('stones'); // what was chosen stays chosen
     expect(g.money).toBe(100 - FIXTURES.stones.cost - FIXTURES.bench.cost);
+  });
+
+  it('are not bought on credit', () => {
+    const g = farm();
+    g.money = FIXTURES.bench.cost - 1;
+    expect(buyFixture(g, 'bench')).toBe('Not enough money.');
+    expect(g.shed).toEqual({});
+    expect(g.cues).toContain('deny');
+  });
+
+  it('are on sale at the store door, which opens the store, and nowhere else', () => {
+    const g = farm();
+    g.player = { x: -2 * W + STORE.door.x, y: STORE.door.y + 1, facing: 'up' };
+    expect(previewAction(g)).toEqual({ label: 'Go into the store', kind: 'info' });
+    interact(g);
+    expect(g.modal).toBe('store');
+    expect(g.cues).toContain('open');
+    expect(buySeeds(g, 'radish')).toBe(true);
+    expect(g.money).toBe(10 - 3);
   });
 
   it('are chosen by name or in turn', () => {
