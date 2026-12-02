@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sprinkler Planner</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e9f1dc,#13200f);--ink:light-dark(#2b2418,#efe9da);--mute:light-dark(#6b6150,#b5ab97);
+  --leaf:light-dark(#5c8f3a,#4d7f31);--soil:light-dark(#9a6b43,#6e4a2d);--soil2:light-dark(#8a5d38,#5f3f26);--line:light-dark(#7d5432,#4b3220);
+  --water:#3fa3e0;--water2:#1f6fb8;--hot:#ffcf4a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:1000px;margin:auto;padding:clamp(18px,3vw,36px) max(4vw,14px)}
+h1{font:600 clamp(28px,4vw,40px)/1.05 system-ui,sans-serif;margin:0 0 4px}
+p{margin:0 0 14px;color:var(--mute)}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;margin-bottom:12px}
+.bar b{font:600 22px system-ui,sans-serif;color:var(--ink)}
+button{margin-left:auto;font:700 16px system-ui,sans-serif;min-height:44px;padding:0 16px;border-radius:12px;border:2px solid color-mix(in srgb,var(--ink) 20%,transparent);background:transparent;color:var(--ink);cursor:pointer}
+button:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+.box{background:var(--leaf);padding:clamp(8px,1.4vw,14px);border-radius:16px;box-shadow:0 8px 24px #0003}
+#field{display:grid;grid-template-columns:repeat(20,minmax(0,1fr));gap:1px;background:var(--line);border-radius:8px;overflow:hidden;user-select:none;cursor:crosshair}
+.c{aspect-ratio:1;background:var(--soil);position:relative}
+.c:nth-child(odd){background:var(--soil2)}
+.c.w{background:color-mix(in srgb,var(--water) 70%,var(--soil))}
+.c.o{background:color-mix(in srgb,var(--water2) 85%,var(--soil))}
+.c.g{box-shadow:inset 0 0 0 2px var(--hot)}
+.c.s::after{content:"";position:absolute;inset:14%;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff 0 12%,#cfd8de 13% 45%,#7b8a94 46%);box-shadow:0 2px 3px #0006}
+</style>
+</head>
+<body>
+<main>
+  <h1>Sprinkler planner</h1>
+  <p>Click a plot to place a sprinkler, right-click to remove it. Each one waters the 4 plots beside it.</p>
+  <div class="bar">
+    <span><b id="n">0</b> sprinklers</span>
+    <span><b id="cov">0</b> plots watered</span>
+    <span><b id="ov">0</b> overlapping</span>
+    <button id="clear">Clear</button>
+  </div>
+  <div class="box"><div id="field"></div></div>
+</main>
+<script>
+{
+const W = 20, H = 13, DIRS = [[0,-1],[1,0],[0,1],[-1,0]];
+const field = document.getElementById('field');
+field.innerHTML = '<div class="c"></div>'.repeat(W * H);
+const cells = [...field.children];
+let spr = new Set(), hover = -1;
+try { spr = new Set((JSON.parse(localStorage.getItem('sprinkler-plan')) || []).filter(i => i >= 0 && i < W * H)); } catch {}
+
+const reach = i => DIRS.map(([dx, dy]) => [i % W + dx, ((i / W) | 0) + dy])
+  .filter(([x, y]) => x >= 0 && y >= 0 && x < W && y < H).map(([x, y]) => y * W + x);
+
+function render() {
+  const hits = new Array(W * H).fill(0);
+  for (const s of spr) for (const j of reach(s)) hits[j]++;
+  const ghost = hover >= 0 && !spr.has(hover) ? [hover, ...reach(hover)] : [];
+  let cov = 0, ov = 0;
+  cells.forEach((c, i) => {
+    const h = spr.has(i) ? 0 : hits[i];
+    if (h) cov++; if (h > 1) ov++;
+    c.className = 'c' + (spr.has(i) ? ' s' : '') + (h === 1 ? ' w' : h > 1 ? ' o' : '') + (ghost.includes(i) ? ' g' : '');
+  });
+  document.getElementById('n').textContent = spr.size;
+  document.getElementById('cov').textContent = cov;
+  document.getElementById('ov').textContent = ov;
+  try { localStorage.setItem('sprinkler-plan', JSON.stringify([...spr])); } catch {}
+}
+
+field.addEventListener('contextmenu', e => e.preventDefault());
+field.addEventListener('mousedown', e => {
+  const i = cells.indexOf(e.target); if (i < 0) return;
+  if (e.button === 2) spr.delete(i); else if (e.button === 0) spr.add(i);
+  render();
+});
+field.addEventListener('mousemove', e => { const i = cells.indexOf(e.target); if (i !== hover) { hover = i; render(); } });
+field.addEventListener('mouseleave', () => { hover = -1; render(); });
+document.getElementById('clear').onclick = () => { spr.clear(); render(); };
+render();
+}
+</script>
+</body>
+</html>
