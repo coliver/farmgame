@@ -61,6 +61,10 @@ Every push to `main` runs the tests, builds the game and publishes it to GitHub 
 
 **The harvest fair** closes each year after Winter: the year's coins, harvests, orders, kinds of crop and new Almanac entries as rosettes, best in show, and a prize seed with an edition. Then the farm goes on, for as long as you like.
 
+### Versions
+
+The game uses [semantic versioning](https://semver.org): `MAJOR.MINOR.PATCH`, in `package.json`. Before 1.0 a **minor** bump (0.10.0 to 0.11.0) is a new feature or a change to how the game plays, and a **patch** bump (0.10.0 to 0.10.1) is a fix or a tuning change such as a price or a speed. The number and the commit it was built from show on the title page and in Help (`v0.10.1 · 1a2b3c4`; a `*` means uncommitted changes). The GDD's header carries the same number, and a test keeps the two in step. Bump it in the pull request that changes the game, with `npm version <number> --no-git-tag-version`. The save format has its own number inside the save, and is not this version.
+
 ### Saving
 
 The farm saves automatically after every action, so you can close or reload the page and pick up where you left off. One farm is kept, in the browser's local storage. It belongs to that browser and address: another browser, or the dev server on a different port, starts its own. **New farm** (in Help, or the touch menu) starts over, with a blank Almanac. Farms saved before seasons carry on, with crops already in the ground sleeping if they're out of season. Farms saved with Charms keep them as Heirlooms (Seed Maker becomes the Horn of Plenty), and unplaced fixtures wait in the shed. A farm saved before the Almanac gets one begun from its heirlooms, Basket, this year's crops and this week's filled orders. Saves from the earlier quota version can't be read and start a new farm.
