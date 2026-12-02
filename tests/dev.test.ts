@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from 'vitest';
-import { FIELD, cheats, feastShowing, newRun, plotAt, screenAt, seasonIdx, setCalendar, tick, clockText, type Game } from '../src/game';
+import { FIELD, walkable, cheats, feastShowing, newRun, plotAt, screenAt, seasonIdx, setCalendar, tick, clockText, type Game } from '../src/game';
 import { devWanted } from '../src/dev-flag';
-import { setHour, setWeather, clearFeasts, setFeast, removeAllWorks, setWork, buildAllWorks, clearAllLand, giveFixture, giveForecast, giveHeirloom, giveMoney, giveSeeds, mountDevMenu, removeCrops, ripenCrops, setMoney } from '../src/dev';
+import { warpTo, setHour, setWeather, clearFeasts, setFeast, removeAllWorks, setWork, buildAllWorks, clearAllLand, giveFixture, giveForecast, giveHeirloom, giveMoney, giveSeeds, mountDevMenu, removeCrops, ripenCrops, setMoney } from '../src/dev';
 import { HEIRLOOMS, LAND_ORDER, SHED_ORDER, TUNING, WORKS, WORK_ORDER } from '../src/data';
 
 function farm() {
@@ -18,6 +18,14 @@ function plant(g: Game, x: number, y: number) {
 }
 
 describe('dev cheats', () => {
+  it('every warp lands on open ground, not in the woods', () => {
+    for (const id of ['farm', 'road', 'town', 'store'] as const) {
+      const g = farm();
+      warpTo(g, id);
+      expect(walkable(g, g.player.x, g.player.y), id).toBe(true);
+    }
+  });
+
   it('give and set money, never below nothing', () => {
     const g = farm();
     giveMoney(g, 90);
