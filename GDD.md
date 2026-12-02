@@ -2,7 +2,7 @@
 
 *A cozy, walkable farming game where your seeds are a deck of cards.*
 
-Version 0.12.4 · 2026-12-02
+Version 0.13.0 · 2026-12-02
 
 A section marked **Built** describes how the game plays now. A new design is marked **Planned** until it is built, or **Proposed** while it waits for approval; there are none at present. Numbers in Built sections match [src/data.ts](src/data.ts), [src/orders.ts](src/orders.ts) and [src/almanac.ts](src/almanac.ts); if they disagree, the code wins and this document should be corrected.
 
@@ -225,7 +225,19 @@ Every feast leaves a pennant under the farmhouse eave, coloured by its size; the
 The store's **For the farm** shelf is always stocked and can be bought from as often as you like. It is where coins go once the seeds and heirlooms are settled. The Cart clears the meadows.
 
 ### 8.1 The meadows
-Bramble grows at both ends of the field: three columns by six rows each, with a tree or two in it. It is solid, and drawn in the season's colours: blossom in Spring, berries in Summer and Fall, bare canes over snow in Winter. The Cart clears it, **west first ($800), then east ($1,500)**. Cleared, a meadow is field like the rest, 18 more plots each, and the field's double rule widens to take it in.
+Bramble grows in five places. The two **small meadows** are at either end of the home field, three columns by six rows each, with a tree or two in each. The three **large meadows** are out on the farm's other screens, ten columns by seven rows each (70 plots): the **far east meadow** on the east screen, the **south meadow** and the **corner meadow**. The bramble is solid, and drawn in the season's colours: blossom in Spring, berries in Summer and Fall, bare canes over snow in Winter.
+
+The Cart clears them in a fixed order, one on offer at a time:
+
+| Meadow | Cost | Plots | Soil when cleared |
+|---|---|---|---|
+| West | $800 | 18 | plain |
+| East | $1,500 | 18 | plain |
+| Far east | $3,000 | 70 | Silver |
+| South | $4,500 | 70 | Silver |
+| Corner | $6,500 | 70 | Silver |
+
+Cleared, a meadow is field like the rest, and the field's double rule widens to take in the small ones; each large meadow gets a rule of its own. The large meadows start as Silver-grade soil, a reason to walk out to them (a plot can still be enriched to Gold). The large prices are first guesses, to be set with the simulator.
 
 ### 8.2 Things to place
 Bought things wait in **the shed**, shown as small pictures in the side panel with how many are left. `R` places the chosen kind on the grass or untilled field you face, if nothing stands there and it is not the lane; `T` (or a click) chooses another kind. `U` lifts a placed thing back into the shed. Placing and lifting hold nothing up, so a layout can be changed freely.
@@ -332,7 +344,7 @@ A new farm starts a new book. A farm saved before the Almanac gets one begun fro
 - **Tuning target:** Spring should afford one or two purchases a week, with orders about 40% of income.
 - **Measured** (Step 2): a simulated player over 40 farms earned a median of about $70, $170 and $210 in the three weeks of Spring, $205–250 a week in Summer, $240–280 in Fall and $200–230 in Winter. Orders made up 60% of the first week's income, then 17–40%. The first year closed with about $1,300 in the purse.
 - The player pulled up sleeping crops whenever it ran out of empty plots. A version that never did had nearly the whole field asleep by the second Winter, and earned under $75 a week. This is why pulling up is free.
-- **Money sinks** (Step 3): the heirlooms ($2,490 in all), the two meadows ($2,300), Sprinklers, and decoration without limit. Before Step 3 the first year closed with about $1,300 unspent, because the Cart ran out of things worth buying from Summer on.
+- **Money sinks** (Step 3): the heirlooms ($2,490 in all), the two small meadows ($2,300), Sprinklers, and decoration without limit. Before Step 3 the first year closed with about $1,300 unspent, because the Cart ran out of things worth buying from Summer on.
 - **Measured** (Step 3): a simulated player ([sim/](sim/), `npm run sim -- --no-works`, which leaves out Step 6) on 200 farms buys heirlooms as soon as it can, then the meadows, then up to 12 Sprinklers, and never buys decoration. Medians:
 
 | | Result |
@@ -380,6 +392,8 @@ Built as proposed: see §10. Left out: pages for weather, seed editions and deco
 Built as planned: see §8.3 and §6.3. One change: the keys ask for a second press. It answers what coins buy once everything lasting is owned. An orchard was set aside, because fruit would earn and make coins gather faster. The Almanac then had 90 entries; the Seed Tin's removal made it 89.
 
 ### 12.5 Open questions
+- Are the large meadows' prices ($3,000, $4,500, $6,500) right? The simulator stays on the home screen, so it cannot yet measure what a meadow on the other screens adds; they are set by guess.
+- Are the large meadows' starting Silver soil and their distance enough of a reason to clear them, or should each screen have more to it?
 - Walking is quick, so the three screens cost about 20 seconds a day in town trips; the day does not run short. Should the farmer walk slower, the field grow, or the world grow past the town?
 - What else is in town (a place to sell, a noticeboard for orders, a tool shop), and what lies past the road in other directions?
 - Should the store close at night, or keep its hours with the day?

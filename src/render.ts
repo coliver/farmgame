@@ -83,9 +83,13 @@ function hatch(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h
 function buildBackground(scale: number, season: number, land: readonly LandId[], works: Game['works'], screen: Screen) {
   const pal = SEASON_PAL[season];
   const farm = screen.id === 'farm';
+  const farmish = screen.region === 'farm';
+  const wx = screen.sx * W, wy = screen.sy * H;
+  /** The wild meadows that lie on this screen. */
+  const here = Object.values(LAND).filter(l => Math.floor(l.x0 / W) === screen.sx && Math.floor(l.y0 / H) === screen.sy);
   const ground = (x: number, y: number): Tile => {
     const t = screen.tiles[y * W + x];
-    return farm && t === 'brush' && land.includes(landAt(x, y)!) ? 'field' : t;
+    return farmish && t === 'brush' && land.includes(landAt(x + wx, y + wy)!) ? 'field' : t;
   };
   const c = document.createElement('canvas');
   c.width = CW * scale; c.height = CH * scale;
@@ -189,21 +193,12 @@ function buildBackground(scale: number, season: number, land: readonly LandId[],
 
   // the field's edge: a faint rule softened by grass leaning in over it, taking in any meadow cleared beside it
   if (farm) {
-  const x0 = land.includes('west') ? LAND.west.x0 : FIELD.x0, x1 = land.includes('east') ? LAND.east.x1 : FIELD.x1;
-  const fx = x0 * TILE, fy = FIELD.y0 * TILE;
-  const fw = (x1 - x0 + 1) * TILE, fh = (FIELD.y1 - FIELD.y0 + 1) * TILE;
-  ctx.strokeStyle = 'rgba(43,33,24,0.3)'; ctx.lineWidth = 1.2;
-  ctx.beginPath(); ctx.roundRect(fx - 2, fy - 2, fw + 4, fh + 4, 10); ctx.stroke();
-  ctx.fillStyle = pal.grass; ctx.strokeStyle = pal.ink; ctx.lineWidth = 1;
-  for (const [edge, dir] of [[fy - 2, 1], [fy + fh + 2, -1]] as const) {
-    ctx.beginPath(); ctx.moveTo(fx + 8, edge);
-    for (let x = fx + 8; x <= fx + fw - 8; x += 7) ctx.lineTo(x, edge + dir * (1 + hash(x, edge, 73) * 4));
-    ctx.lineTo(fx + fw - 8, edge); ctx.closePath(); ctx.fill();
-    for (let x = fx + 10; x < fx + fw - 10; x += 9 + hash(x, edge, 74) * 16) {
-      const gy = edge + dir * 3;
-      line(ctx, x, gy, x - 2, gy - dir * 5); line(ctx, x, gy, x + 2, gy - dir * 6);
-    }
+    const x0 = land.includes('west') ? LAND.west.x0 : FIELD.x0, x1 = land.includes('east') ? LAND.east.x1 : FIELD.x1;
+    drawFieldRule(ctx, pal, x0 * TILE, FIELD.y0 * TILE, (x1 - x0 + 1) * TILE, (FIELD.y1 - FIELD.y0 + 1) * TILE);
   }
+  // and round each large meadow once it is cleared
+  for (const l of here) if (l.richness && land.includes(l.id)) {
+    drawFieldRule(ctx, pal, (l.x0 - wx) * TILE, (l.y0 - wy) * TILE, (l.x1 - l.x0 + 1) * TILE, (l.y1 - l.y0 + 1) * TILE);
   }
 
   if (farm) drawPondBed(ctx, season);
@@ -215,7 +210,6 @@ function buildBackground(scale: number, season: number, land: readonly LandId[],
   if (farm) {
     casters.push({ kind: 'box', x0: 44, x1: 196, y: 160, depth: 50, h: 70 });
     drawHouse(ctx, season);
-    for (const l of Object.values(LAND)) if (!land.includes(l.id)) drawThicket(ctx, l.id, season);
   } else if (screen.id === 'town') {
     drawStore(ctx);
     casters.push({ kind: 'box', x0: STORE.x0 * TILE, x1: (STORE.x1 + 1) * TILE, y: (STORE.y1 + 1) * TILE - 4, depth: 90, h: 80 });
@@ -224,6 +218,11 @@ function buildBackground(scale: number, season: number, land: readonly LandId[],
       drawCottage(ctx, x * TILE, y * TILE, x + y);
       casters.push({ kind: 'box', x0: x * TILE + 4, x1: (x + 3) * TILE - 4, y: (y + 2) * TILE - 4, depth: 46, h: 46 });
     }
+  }
+  for (const l of here) if (!land.includes(l.id)) {
+    ctx.save(); ctx.translate(-wx * TILE, -wy * TILE);
+    drawThicket(ctx, l.id, season);
+    ctx.restore();
   }
   // A ring of the neighbours' trees too, drawn as they draw them, so canopies run on over the
   // edge between two screens instead of being cut off on both sides of it.
@@ -276,8 +275,27 @@ function blobPath(ctx: CanvasRenderingContext2D, blobs: number[][], grow = 0) {
   for (const [x, y, r] of blobs) { ctx.moveTo(x + r + grow, y); ctx.arc(x, y, r + grow, 0, Math.PI * 2); }
 }
 
+/** The faint rule round a field, softened by grass leaning in over its top and bottom edges. */
+function drawFieldRule(ctx: CanvasRenderingContext2D, pal: typeof SEASON_PAL[number], fx: number, fy: number, fw: number, fh: number) {
+  ctx.strokeStyle = 'rgba(43,33,24,0.3)'; ctx.lineWidth = 1.2;
+  ctx.beginPath(); ctx.roundRect(fx - 2, fy - 2, fw + 4, fh + 4, 10); ctx.stroke();
+  ctx.fillStyle = pal.grass; ctx.strokeStyle = pal.ink; ctx.lineWidth = 1;
+  for (const [edge, dir] of [[fy - 2, 1], [fy + fh + 2, -1]] as const) {
+    ctx.beginPath(); ctx.moveTo(fx + 8, edge);
+    for (let x = fx + 8; x <= fx + fw - 8; x += 7) ctx.lineTo(x, edge + dir * (1 + hash(x, edge, 73) * 4));
+    ctx.lineTo(fx + fw - 8, edge); ctx.closePath(); ctx.fill();
+    for (let x = fx + 10; x < fx + fw - 10; x += 9 + hash(x, edge, 74) * 16) {
+      const gy = edge + dir * 3;
+      line(ctx, x, gy, x - 2, gy - dir * 5); line(ctx, x, gy, x + 2, gy - dir * 6);
+    }
+  }
+}
+
 /** Where the wild meadows' own trees stand, among the bramble. They go when the land is cleared. */
-const THICKET_TREES: Record<LandId, [number, number][]> = { west: [[1, 8], [2, 10]], east: [[17, 7], [18, 10]] };
+const THICKET_TREES: Record<LandId, [number, number][]> = {
+  west: [[1, 8], [2, 10]], east: [[17, 7], [18, 10]],
+  farEast: [[26, 7], [30, 6], [31, 10], [27, 11]], south: [[8, 17], [13, 16], [10, 20], [14, 21]], corner: [[26, 17], [31, 16], [28, 20], [32, 19]],
+};
 const BRAMBLE = [
   { leaf: ['#5f7446', '#6f8350'], fruit: ['#fbf6ea', '#f0b8c0'], blossom: true },
   { leaf: ['#4f6a36', '#5d7a3e'], fruit: ['#9c3b2a', '#3a2238'], blossom: false },
@@ -295,7 +313,7 @@ function drawThicket(ctx: CanvasRenderingContext2D, id: LandId, season: number) 
   const x0 = l.x0 * TILE, x1 = (l.x1 + 1) * TILE, y0 = l.y0 * TILE, y1 = (l.y1 + 1) * TILE;
   // tall grass and dry stalks underneath
   ctx.lineCap = 'round';
-  for (let i = 0; i < 70; i++) {
+  for (let i = 0, n = Math.round(70 * (l.x1 - l.x0 + 1) * (l.y1 - l.y0 + 1) / 18); i < n; i++) {
     const gx = x0 + hash(i, l.x0, 80) * (x1 - x0), gy = y0 + 6 + hash(i, l.x0, 81) * (y1 - y0 - 6);
     const h = 8 + hash(i, l.x0, 82) * 9, lean = (hash(i, l.x0, 83) - 0.5) * 8;
     ctx.strokeStyle = season === 3 ? '#b8a77a' : season === 2 ? '#a89150' : SEASON_PAL[season].ink; ctx.lineWidth = 1.1;

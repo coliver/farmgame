@@ -8,7 +8,7 @@ import {
   sellSelected, skipPack, sleep, untill, useForecast, walkable,
   type Dir, type Game, type Phase, type Seed,
 } from '../src/game';
-import { ACT_MS, CROPS, FEASTS, HOLDS, packetPrice, seasonCrops, FEAST_ORDER, WORK_ORDER, FIXTURES, HEIRLOOMS, LAND, TUNING, type CropId, type Family, type HeirloomId, type KeepsakeId, type LandId } from '../src/data';
+import { ACT_MS, CROPS, FEASTS, HOLDS, packetPrice, seasonCrops, FEAST_ORDER, WORK_ORDER, FIXTURES, HEIRLOOMS, HOME_LAND, LAND, TUNING, type CropId, type Family, type HeirloomId, type KeepsakeId, type LandId } from '../src/data';
 import { SISTERS, fills } from '../src/orders';
 
 export interface Options {
@@ -213,7 +213,7 @@ function wantsTown(g: Game, opts: Options, empties: number): boolean {
 
 /** Another Sprinkler is part of the plan: the plan buys land first unless it says Sprinklers come first. */
 function sprinklerWanted(g: Game, opts: Options) {
-  if (!opts.buying || (opts.order === 'land' && g.land.length < Object.keys(LAND).length)) return false;
+  if (!opts.buying || (opts.order === 'land' && g.land.length < HOME_LAND.length)) return false;
   return g.fixtures.filter(f => f.id === 'sprinkler').length + (g.shed.sprinkler ?? 0) < opts.sprinklers;
 }
 
@@ -344,7 +344,7 @@ function atCart(g: Game, opts: Options, s: Spend) {
   const pay = (key: Exclude<keyof Spend, 'items'>, purchase: () => void) => { const before = g.money; purchase(); s[key] += before - g.money; s.items++; };
   g.shop.forEach((it, i) => { if (it.kind === 'heirloom' && !it.sold && g.money >= it.cost) pay('heirloom', () => buy(g, i)); });
   // Sprinklers are bought at the store in town, on a trip (see `townTrip`); the Cart sells land
-  const next = homestead(g)[0];
+  const next = homestead(g).find(h => h.kind === 'land' && HOME_LAND.includes(h.id as LandId)); // the player never leaves the home screen
   if (next && g.money >= next.cost) pay('land', () => buyHomestead(g, 0));
   g.shop.forEach((it, i) => {
     if (it.kind !== 'pack' || it.sold || g.money < it.cost) return;
@@ -367,7 +367,7 @@ function atCart(g: Game, opts: Options, s: Spend) {
 }
 
 const allLasting = (g: Game, opts: Options) => g.heirlooms.length === Object.keys(HEIRLOOMS).length
-  && g.land.length === Object.keys(LAND).length && g.fixtures.filter(f => f.id === 'sprinkler').length + (g.shed.sprinkler ?? 0) >= opts.sprinklers;
+  && g.land.length === HOME_LAND.length && g.fixtures.filter(f => f.id === 'sprinkler').length + (g.shed.sprinkler ?? 0) >= opts.sprinklers;
 
 /** The largest feast the purse covers, once there is nothing left to build. Returns what it cost. */
 function atFair(g: Game, opts: Options) {
@@ -407,7 +407,7 @@ export function play(seed: number, weeks: number, opts: Options = DEFAULTS, kit?
     if ((g.phase as Phase) === 'fair') { choosePack(g, 0); feast = atFair(g, opts); leaveFair(g); }
     const earned = g.summary!.earned;
     const purseBefore = g.money;
-    const affordable = [...g.shop.filter(it => it.kind === 'heirloom'), ...homestead(g).filter(h => h.kind === 'land')]
+    const affordable = [...g.shop.filter(it => it.kind === 'heirloom'), ...homestead(g).filter(h => h.kind === 'land' && HOME_LAND.includes(h.id as LandId))]
       .filter(it => it.cost <= g.money).length;
     spend.feast = feast; if (feast) spend.items++;
     if (opts.buying) atCart(g, opts, spend);

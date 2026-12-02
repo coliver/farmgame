@@ -40,7 +40,7 @@ function blank(walls: Walls = ALL_WALLS): Tile[] {
 }
 /**
  * One of the farm's outer screens: open grass where it joins the farm, a ring of woods where it
- * does not, with trees scattered thinly in from the walls. It has no field or buildings yet.
+ * does not, with trees scattered thinly in from the walls. Its wild meadow is bramble until cleared.
  */
 function buildFarmOuter(walls: Walls, sx: number, sy: number): Tile[] {
   const m = blank(walls);
@@ -48,7 +48,16 @@ function buildFarmOuter(walls: Walls, sx: number, sy: number): Tile[] {
     const inWood = (walls.n && y <= 3) || (walls.s && y >= H - 4) || (walls.w && x <= 3) || (walls.e && x >= W - 4);
     if (inWood && (x * 7 + y * 13 + sx * 31 + sy * 17) % 5 === 0) m[y * W + x] = 'tree';
   }
+  paintLand(m, sx, sy);
   return m;
+}
+/** Lay bramble over the wild land that lies on the screen at (sx, sy), clearing any trees under it. */
+function paintLand(m: Tile[], sx: number, sy: number) {
+  for (const l of Object.values(LAND)) {
+    for (let x = l.x0; x <= l.x1; x++) for (let y = l.y0; y <= l.y1; y++) {
+      if (Math.floor(x / W) === sx && Math.floor(y / H) === sy) m[(y - sy * H) * W + (x - sx * W)] = 'brush';
+    }
+  }
 }
 /** The lane's row, which runs on through every screen. */
 export const LANE_Y = 4;
@@ -64,7 +73,7 @@ function buildFarm(): Tile[] {
   set(8, 3, 'compost');
   set(16, 3, 'well');
   for (let x = FIELD.x0; x <= FIELD.x1; x++) for (let y = FIELD.y0; y <= FIELD.y1; y++) set(x, y, 'field');
-  for (const l of Object.values(LAND)) for (let x = l.x0; x <= l.x1; x++) for (let y = l.y0; y <= l.y1; y++) set(x, y, 'brush');
+  paintLand(m, 0, 0);
   set(11, 2, 'tree');
   return m;
 }
@@ -1166,13 +1175,20 @@ export function homestead(g: Game): HomesteadItem[] {
   return land ? [{ kind: 'land' as const, id: land, cost: LAND[land].cost }] : [];
 }
 
+/** Clear a meadow of bramble: it is field now, and the soil is as rich as the meadow's own. */
+export function clearLand(g: Game, id: LandId) {
+  g.land.push(id);
+  const l = LAND[id];
+  if (l.richness) for (let y = l.y0; y <= l.y1; y++) for (let x = l.x0; x <= l.x1; x++) g.plots[plotIndex(x, y)].richness = l.richness;
+}
+
 /** Buy homestead item `i` from the Cart: the meadow is cleared at once. */
 export function buyHomestead(g: Game, i: number): string | null {
   const item = homestead(g)[i];
   if (!item) return null;
   if (g.money < item.cost) { cue(g, 'deny'); return 'Not enough money.'; }
   g.money -= item.cost;
-  g.land.push(item.id as LandId);
+  clearLand(g, item.id as LandId);
   cue(g, 'clear');
   return null;
 }

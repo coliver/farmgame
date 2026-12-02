@@ -40,7 +40,7 @@ Every push to `main` runs the tests, builds the game and publishes it to GitHub 
 4. **Fill orders.** Each week posts three orders, such as "3 Carrots", "4 Roots, Silver or better", "Three Sisters" or "4 different crops". Pick exactly what one asks for and fill it at the bin for about four times what the produce would sell for, and sometimes a new seed. Unfilled orders lapse quietly at the end of the week.
 5. **Visit the Traveling Cart.** Every week runs 5 days; then the Cart calls with two Heirlooms, two packs (Seed Packets or Forecast Packs), land to clear, and Works.
 6. **The world is made of screens.** The farm is four screens (40 × 26 tiles) and the view follows you across it. Its lane leaves by the west edge, and walking off it slides to the next screen: a road, then the town, with its store. Only the farm can be grown on or built on.
-7. **Make the farm your own.** The Cart can clear the bramble meadows at either end of the field for more ground, and the store in town sells Sprinklers, stepping stones, fences, flower beds, a bee skep, lanterns, benches and a scarecrow. Place them with `R` on grass or untilled field; `U` lifts one back into your shed whenever you like, for nothing. You walk faster on stepping stones, as on the lane.
+7. **Make the farm your own.** The Cart can clear the bramble meadows for more ground, two beside the field and three large ones out on the east, south and far-corner screens, whose soil starts as Silver, and the store in town sells Sprinklers, stepping stones, fences, flower beds, a bee skep, lanterns, benches and a scarecrow. Place them with `R` on grass or untilled field; `U` lifts one back into your shed whenever you like, for nothing. You walk faster on stepping stones, as on the lane.
 
 **Works** are for the coins left over. The Cart builds improvements a stage at a time, $1,000, then $2,500, then $5,000: ducks, a jetty and a willow for the pond; roses, thatch and a dovecote for the farmhouse; cobbles, gates and lamps for the lane; blossom, an owl with nesting birds and an old oak with a swing around the edge. They earn nothing.
 
@@ -116,7 +116,7 @@ On any panel, `Tab` moves between its buttons and cards, and `Enter` or `Space` 
 
 ## Prototype contents
 
-18 crops across four seasons · 6 kinds of weather · the harvest fair · 4 kinds of order · 10 Heirlooms · 6 Forecasts · 4 seed editions · 2 meadows to clear · 8 things to place · 4 works of 3 stages each · the harvest feast in 3 sizes · the 90-entry Almanac and its 6 keepsakes · the Cart · synthesised sound and music · autosave.
+18 crops across four seasons · 6 kinds of weather · the harvest fair · 4 kinds of order · 10 Heirlooms · 6 Forecasts · 4 seed editions · 5 meadows to clear · 8 things to place · 4 works of 3 stages each · the harvest feast in 3 sizes · the 90-entry Almanac and its 6 keepsakes · the Cart · synthesised sound and music · autosave.
 
 Open questions are in [GDD.md](GDD.md) §12.5. Prices were set with a simulated player; works and feasts take the coins left after the second year, until income outgrows them around year 6.
 

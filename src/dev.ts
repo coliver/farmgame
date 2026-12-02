@@ -5,7 +5,7 @@ import {
   CROPS, EDITION_TEXT, FEASTS, FEAST_ORDER, FIXTURES, FORECASTS, HEIRLOOMS, WEATHER, LAND_ORDER, SEASON_NAMES, SHED_ORDER, TUNING, WORKS, WORK_ORDER, inSeason, seasonList,
   type CropId, type Edition, type FixtureId, type ForecastId, type FeastId, type HeirloomId, type WeatherId, type WorkId,
 } from './data';
-import { LANE_Y, SCREENS, STORE, W, canSize, cheats, clockText, dayLength, facingTile, wakeAt, plotAt, refreshHand, seasonIdx, setCalendar, yearOf, say, type Game, type Plot } from './game';
+import { LANE_Y, SCREENS, STORE, W, canSize, clearLand, cheats, clockText, dayLength, facingTile, wakeAt, plotAt, refreshHand, seasonIdx, setCalendar, yearOf, say, type Game, type Plot } from './game';
 
 const HEIRLOOM_IDS = Object.keys(HEIRLOOMS) as HeirloomId[];
 const FORECAST_IDS = Object.keys(FORECASTS) as ForecastId[];
@@ -82,7 +82,7 @@ export function giveFixture(g: Game, id: FixtureId, count = FIXTURES[id].per) {
 /** Every meadow cleared of bramble. Returns how many were still wild. */
 export function clearAllLand(g: Game): number {
   const wild = LAND_ORDER.filter(l => !g.land.includes(l));
-  g.land.push(...wild);
+  for (const l of wild) clearLand(g, l);
   return wild.length;
 }
 
