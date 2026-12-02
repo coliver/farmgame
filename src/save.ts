@@ -1,10 +1,10 @@
 // Autosave to this browser: one run at a time, under a single key.
-import { SPAWN, beginAlmanac, groundAt, newRun, playerTile, type Game, type Seed } from './game';
+import { FARM_COLS, FARM_ROWS, H, SPAWN, W, beginAlmanac, groundAt, newRun, playerTile, type Game, type Seed } from './game';
 import { newAlmanac } from './almanac';
 import type { FixtureId, HeirloomId } from './data';
 
 const KEY = 'yield.save';
-const VERSION = 7; // bump when saved runs can no longer be read correctly (2: orders replaced quotas; 3: seasons; 4: heirlooms and the homestead; 5: the Almanac; 6: works; 7: feasts)
+const VERSION = 8; // bump when saved runs can no longer be read correctly (2: orders replaced quotas; 3: seasons; 4: heirlooms and the homestead; 5: the Almanac; 6: works; 7: feasts; 8: plots across a 2 × 2 farm)
 
 export function saveGame(g: Game) {
   try { localStorage.setItem(KEY, JSON.stringify({ version: VERSION, game: g })); }
@@ -15,7 +15,7 @@ export function saveGame(g: Game) {
 export function loadGame(): Game | null {
   try {
     const data = JSON.parse(localStorage.getItem(KEY) ?? 'null');
-    if (![2, 3, 4, 5, 6, VERSION].includes(data?.version)) return null;
+    if (![2, 3, 4, 5, 6, 7, VERSION].includes(data?.version)) return null;
     const g = data.game as Game;
     if (data.version === 2) fromVersion2(g);
     if (data.version <= 3) fromVersion3(g);
@@ -23,6 +23,7 @@ export function loadGame(): Game | null {
     if (bookless) g.almanac = newAlmanac();
     if (data.version <= 5) g.works = {};
     if (data.version <= 6) g.feasts = [];
+    if (data.version <= 7) widenPlots(g);
     if (!Object.keys(newRun(0)).every(key => key in g)) return null; // saved before a field existed
     renameSeedMaker(g);
     dropSeedTin(g);
@@ -69,6 +70,14 @@ function fromVersion3(g: Game) {
   delete old.charms; delete old.fixtureInv;
   // Bramble now grows where a few trees stood: a farmer standing there goes home.
   if (groundAt(g, playerTile(g).x, playerTile(g).y) === 'brush') g.player = { ...SPAWN, facing: 'down' };
+}
+
+/** The farm was one screen of plots, indexed 20 across: lay them into the 2 × 2 farm's 40 across. */
+function widenPlots(g: Game) {
+  const old = g.plots;
+  g.plots = newRun(0).plots;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (old[y * W + x]) g.plots[y * FARM_COLS + x] = old[y * W + x];
+  if (g.plots.length !== FARM_COLS * FARM_ROWS) throw new Error('plots misplaced');
 }
 
 /** Seed Maker became the Horn of Plenty: a farm that had it, or was offered it, gets the Horn. */

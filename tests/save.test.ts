@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { FIELD, interact, newRun, plotAt, say, sleep, useForecast, type Game } from '../src/game';
+import { FARM_COLS, FARM_ROWS, FIELD, interact, newRun, plotAt, say, sleep, useForecast, type Game } from '../src/game';
 import { loadGame, saveGame } from '../src/save';
 
 /** A run in progress, with one seed in the ground. */
@@ -105,6 +105,19 @@ describe('saving', () => {
     old.game.player = { x: 10, y: 5, facing: 'up' };
     localStorage.setItem('yield.save', JSON.stringify({ ...old, version: 3 }));
     expect(loadGame()!.player).toEqual({ x: 10, y: 5, facing: 'up' });
+  });
+
+  it('lays a one-screen farm\'s plots into the 2 × 2 farm', () => {
+    const g = farm();
+    saveGame(g);
+    const old = stored();
+    old.version = 7;
+    old.game.plots = Array.from({ length: 20 * 13 }, (_, i) => g.plots[Math.floor(i / 20) * FARM_COLS + (i % 20)]); // as saved: 20 across, 13 down
+    localStorage.setItem('yield.save', JSON.stringify(old));
+    const back = loadGame()!;
+    expect(back.plots).toHaveLength(FARM_COLS * FARM_ROWS);
+    expect(back.plots).toEqual(g.plots);
+    expect(plotAt(back, FIELD.x0, FIELD.y0)!.tilled).toBe(true);
   });
 
   it('gives the Horn of Plenty to a farm that had Seed Maker', () => {
