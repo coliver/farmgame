@@ -29,7 +29,7 @@ const SECONDS = Number(arg('seconds', 3));
 const OUT = arg('out', null);
 const PROFILE = arg('profile', null);
 const GPU_ARGS = ['--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--enable-gpu-rasterization', '--ignore-gpu-blocklist'];
-const VIEWS = [[1280, 720, 1], [1920, 1080, 2]];
+const VIEWS = [[1280, 720, 1], [1920, 1080, 2], [2560, 1440, 1]];
 
 // Each scene is set up in the page through the debug hook (window.__yield) and the dev cheats.
 const SCENES = {
@@ -41,6 +41,15 @@ const SCENES = {
   },
   'farm, showers': (g, dev) => { g.season = 1; dev.setWeather(g, 'showers'); dev.setHour(g, 12); dev.warpTo(g, 'farm'); },
   'farm, winter snow': (g, dev) => { g.season = 4; dev.setWeather(g, 'snow'); dev.setHour(g, 12); dev.warpTo(g, 'farm'); },
+  'farm, snow, all tilled': (g, dev) => {
+    g.season = 4; dev.setWeather(g, 'snow'); dev.clearAllLand(g); dev.buildAllWorks(g);
+    for (const p of g.plots) { p.tilled = true; p.crop = null; }
+    dev.setHour(g, 12); dev.warpTo(g, 'farm');
+  },
+  'farm, snow, land and works': (g, dev) => {
+    g.season = 4; dev.setWeather(g, 'snow'); dev.clearAllLand(g); dev.buildAllWorks(g);
+    dev.setHour(g, 12); dev.warpTo(g, 'farm');
+  },
   'farm, night': (g, dev) => { g.season = 3; dev.setWeather(g, 'fair'); dev.setHour(g, 23); dev.warpTo(g, 'farm'); },
   'road, farm all grown': (g, dev) => {
     g.season = 2; dev.setWeather(g, 'fair'); dev.clearAllLand(g); dev.buildAllWorks(g);
@@ -100,6 +109,7 @@ function chromePath() {
 /** One fresh page per view; every scene in turn. Returns { "<view> <scene>": metrics }. */
 async function runOnce(browser) {
   const out = {};
+  const only = arg('scene', null);
   for (const [vw, vh, dpr] of VIEWS) {
     const ctx = await browser.newContext({ viewport: { width: vw, height: vh }, deviceScaleFactor: dpr });
     const page = await ctx.newPage();
@@ -114,6 +124,7 @@ async function runOnce(browser) {
     const cdp = await ctx.newCDPSession(page);
     if (THROTTLE > 1) await cdp.send('Emulation.setCPUThrottlingRate', { rate: THROTTLE });
     for (const [name, setup] of Object.entries(SCENES)) {
+      if (only && !name.includes(only)) continue;
       // every scene starts from a new farm, so one scene's planting doesn't weigh on the next
       await page.goto(URL_);
       await page.evaluate(() => localStorage.clear());
