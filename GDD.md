@@ -39,7 +39,7 @@ The cozy direction keeps the walkable farm, the seed cards and the folk-almanac 
 
 ### 3.2 A day · Built
 - **The tray:** one card for each crop and edition in the Pouch that grows this season, with how many of it the Pouch holds. Planting uses one seed, and a kind drops out with its last. How much is sown in a day is limited by seeds, coins, the clock and the water to hand. In a week of Showers or Snow, every tilled plot starts the morning watered. A seed that arrives mid-day shows at once; one bought at the Cart shows the next morning.
-- **The seed shelf** is on the Shipping Bin's panel, always open, and the clock stops while it is. It sells packets of 5 for the crops in season, at about half what 5 of that crop sell for at Normal quality, and 2 more for a crop that regrows: Radish $3, Parsnip, Potato, Kale $5, Carrot $8, Strawberry $10, Cabbage $13, Melon and Pumpkin $20. Silver and Gold produce sell for more, so the margin grows with the soil.
+- **The seed shelf** is at the store in town (§3.4), always stocked, and the clock stops while you shop. It sells packets of 5 for the crops in season, at about half what 5 of that crop sell for at Normal quality, and 2 more for a crop that regrows: Radish $3, Parsnip, Potato, Kale $5, Carrot $8, Strawberry $10, Cabbage $13, Melon and Pumpkin $20. Silver and Gold produce sell for more, so the margin grows with the soil.
 - **Saving seed:** at the compost heap, one produce becomes one seed, with no charge. It is a poor price for the crop, so the shelf still matters.
 - **A neighbour's packet:** with no seeds to plant, no crop growing, an empty basket and too little for the cheapest packet, the next morning brings a free packet of the cheapest seed in season, so a farm can never run dry for good.
 - **History:** the morning draw of 7 seeds with a free redraw (`Q`) and the Seed Tin heirloom were replaced on 2026-12-01, first by picking from every seed in season, then by seed stock. A farm that owned the Seed Tin gets its $150 back.
@@ -48,7 +48,24 @@ The cozy direction keeps the walkable farm, the seed cards and the folk-almanac 
 - **History:** until 2026-12-02 the clock only moved when you acted: 14 hours of daylight, spent at 5 minutes a step and 10–20 an action. The simulated player ran out of daylight on 25–67% of days. In real time, even a 3-minute day never runs out for it, and its income rose about a fifth (§11).
 - **Night:** watered crops grow one day (two in a Warm spell), every plot dries out, then each Sprinkler waters the plots beside it ready for the morning. Sleeping crops do not grow.
 
-### 3.3 Farming verbs · Built
+### 3.3 The world · Built
+The world is a row of single screens, each as large as the farm (20 × 13 tiles), as in the early Zelda games: no scrolling. Walking off an edge where the lane leaves slides the view to the next screen (a cut with reduced motion), and the farmer waits for it. From the east:
+
+- **The farm.** Home, with the field, the bin, the compost heap, the well and the pond. Its lane runs out of the west edge.
+- **The road.** A screen of lane and woods, with a signpost. Nothing is done here; it is the walk, and a place for later things.
+- **Town.** The lane runs on past the **store**, three cottages' worth of town and a fountain. The lane ends in woods at the west edge.
+
+The farm is the only screen where things can be grown or placed. A new day always starts on the farm. A step takes the same time on every screen. Each screen is lit by the same hour and weather as the rest.
+
+### 3.4 The store · Built
+The door of the store faces the lane in town; `E` opens it and the clock stops. It is open all day and sells:
+
+- **Seeds** by the packet, as in §3.2: packets of 5 for the crops in season, at about half what 5 of that crop sell for at Normal quality.
+- **Things for the farm** (§8.2), always stocked: Sprinkler, stepping stones, fences, flower beds, bee skep, lantern, bench and scarecrow.
+
+The Shipping Bin only sells produce and fills orders. The Traveling Cart brings Heirlooms, packs, land and works.
+
+### 3.5 Farming verbs · Built
 The context action (`E` / `Space`) acts on the tile you face:
 - Untilled field → **till**.
 - Tilled and empty → **plant** the selected seed.
@@ -195,7 +212,7 @@ Every feast leaves a pennant under the farmhouse eave, coloured by its size; the
 
 ## 8. The homestead · Built
 
-The Cart's lower shelf, **For the farm**, is always stocked and can be bought from as often as you like. It is where coins go once the seeds and heirlooms are settled.
+The store's **For the farm** shelf is always stocked and can be bought from as often as you like. It is where coins go once the seeds and heirlooms are settled. The Cart clears the meadows.
 
 ### 8.1 The meadows
 Bramble grows at both ends of the field: three columns by six rows each, with a tree or two in it. It is solid, and drawn in the season's colours: blossom in Spring, berries in Summer and Fall, bare canes over snow in Winter. The Cart clears it, **west first ($800), then east ($1,500)**. Cleared, a meadow is field like the rest, 18 more plots each, and the field's double rule widens to take it in.
@@ -301,7 +318,7 @@ A new farm starts a new book. A farm saved before the Almanac gets one begun fro
 ## 11. Economy · Built
 
 - **Income:** selling produce, filling orders, and Gold-edition harvests. You start with $10 and a Rain Forecast.
-- **Traveling Cart**, every weekend: 2 Heirlooms you don't own and 2 packs, each a Seed Packet ($20: choose 1 of 3 seeds of the season the next week falls in, which carry an edition 35% of the time) or a Forecast Pack ($15: choose 1 of 2). Below them, the homestead stock (§8), always the same. After the Cart, the next week begins.
+- **Traveling Cart**, every weekend: 2 Heirlooms you don't own and 2 packs, each a Seed Packet ($20: choose 1 of 3 seeds of the season the next week falls in, which carry an edition 35% of the time) or a Forecast Pack ($15: choose 1 of 2). Below them, the next meadow to clear (§8.1) and the works (§8.3). The store in town (§3.4) sells the rest of the homestead stock. After the Cart, the next week begins.
 - **Tuning target:** Spring should afford one or two purchases a week, with orders about 40% of income.
 - **Measured** (Step 2): a simulated player over 40 farms earned a median of about $70, $170 and $210 in the three weeks of Spring, $205–250 a week in Summer, $240–280 in Fall and $200–230 in Winter. Orders made up 60% of the first week's income, then 17–40%. The first year closed with about $1,300 in the purse.
 - The player pulled up sleeping crops whenever it ran out of empty plots. A version that never did had nearly the whole field asleep by the second Winter, and earned under $75 a week. This is why pulling up is free.
@@ -353,6 +370,9 @@ Built as proposed: see §10. Left out: pages for weather, seed editions and deco
 Built as planned: see §8.3 and §6.3. One change: the keys ask for a second press. It answers what coins buy once everything lasting is owned. An orchard was set aside, because fruit would earn and make coins gather faster. The Almanac then had 90 entries; the Seed Tin's removal made it 89.
 
 ### 12.5 Open questions
+- Walking is quick, so the three screens cost about 20 seconds a day in town trips; the day does not run short. Should the farmer walk slower, the field grow, or the world grow past the town?
+- What else is in town (a place to sell, a noticeboard for orders, a tool shop), and what lies past the road in other directions?
+- Should the store close at night, or keep its hours with the day?
 - How often should orders ask for Silver or Gold once soil improves across the farm?
 - Should leftover produce carry across seasons, or be sold off at the fair? (It carries over at present.)
 - Should the fair judge anything else, such as a Gold produce of every family, now that it only reports?
