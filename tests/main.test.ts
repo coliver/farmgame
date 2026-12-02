@@ -84,35 +84,63 @@ describe('main', () => {
     expect(g.week).toBe(2);
   });
 
-  it('a new direction turns in place; the next press walks; holding repeats', () => {
+  it('holding a direction walks at the walking speed, facing that way; letting go stops', () => {
     const g = game();
-    const { x } = g.player;
-    tap('ArrowRight');
-    expect(g.player).toMatchObject({ x, facing: 'right' });
+    g.player = { x: 5, y: 5, facing: 'down' }; // on the grass, not the quicker lane
+    frame(16);
     key('ArrowRight');
-    expect(g.player.x).toBe(x + 1);
     key('ArrowRight', { repeat: true });
     key('ArrowRight'); // already held
-    expect(g.player.x).toBe(x + 1);
-    frame(200);
-    expect(g.player.x).toBe(x + 2);
-    frame(1); // too soon for another step
-    expect(g.player.x).toBe(x + 2);
+    for (let i = 0; i < 5; i++) frame(100);
+    expect(g.player.facing).toBe('right');
+    expect(g.player.x).toBeCloseTo(5 + TUNING.walkSpeed * 0.5, 1);
+    expect(view().walking).toBe(true);
     keyUp('ArrowRight');
     keyUp('ArrowRight'); // releasing twice is harmless
+    frame(100);
+    const x = g.player.x;
     frame(500);
-    expect(g.player.x).toBe(x + 2);
+    expect(g.player.x).toBe(x);
+    expect(view().walking).toBe(false);
+  });
+
+  it('two keys walk on the diagonal, no faster than one', () => {
+    const g = game();
+    g.player = { x: 5, y: 5, facing: 'down' };
+    frame(16);
+    key('ArrowRight'); key('ArrowDown');
+    for (let i = 0; i < 4; i++) frame(50);
+    const d = TUNING.walkSpeed * 0.2;
+    expect(g.player.x).toBeCloseTo(5 + d / Math.SQRT2, 1);
+    expect(g.player.y).toBeCloseTo(5 + d / Math.SQRT2, 1);
+    keyUp('ArrowRight'); keyUp('ArrowDown');
+  });
+
+  it('a stride is a footfall: the dust puff, and the leading leg changing', () => {
+    const g = game();
+    g.player = { x: 5, y: 5, facing: 'down' };
+    frame(16);
+    const strides = view().strides ?? 0;
+    key('ArrowLeft');
+    for (let i = 0; i < 6; i++) frame(100);
+    keyUp('ArrowLeft');
+    // 0.6 s at 4.7 tiles a second is 2.8 tiles, 3.5 strides of 0.8
+    expect((view().strides ?? 0) - strides).toBe(3);
+    expect(view().movedAt).toBeGreaterThan(0);
   });
 
   it('bumping a wall or passing out snaps the view home', () => {
     const g = game();
     g.player = { x: 3, y: 4, facing: 'up' };
-    tap('KeyW'); // the door
-    expect(g.player.y).toBe(4);
+    frame(16);
+    key('KeyW'); // the door
+    for (let i = 0; i < 8; i++) frame(100);
+    keyUp('KeyW');
+    expect(g.player.y).toBeCloseTo(3.4, 1); // stopped with their feet against the door's tile
+    expect(g.player.x).toBe(3);
     frame();
     g.minutes = 20 * 60 - 1; // 1:59 am
     g.player = { x: 8, y: 5, facing: 'right' };
-    tap('KeyD');
     frame(250); frame(250); frame(250);
     expect(g.dayInWeek).toBe(2);
     expect(view()).toMatchObject({ fromX: g.player.x, fromY: g.player.y, act: null });
@@ -136,14 +164,16 @@ describe('main', () => {
     tap('KeyE');
     expect(view().act).toMatchObject({ kind: 'harvest', crop }); // noted before the crop was lifted
     frame(100);
-    const strides = view().strides!;
-    g.player.facing = 'right';
-    tap('KeyD'); // mid-pose: the step waits
-    expect(view().strides).toBe(strides);
-    frame(400);
-    tap('KeyD');
-    expect(view().act).toBeNull();
-    expect(view().strides).toBe(strides + 1);
+    const at = g.player.x;
+    key('KeyD'); // mid-pose: the walk waits
+    frame(100);
+    expect(g.player.x).toBe(at);
+    expect(view().act?.kind).toBe('harvest');
+    frame(400); // the pose is over
+    frame(100);
+    expect(g.player.x).toBeGreaterThan(at);
+    expect(view().act).toBeNull(); // walking off ends any pose at once
+    keyUp('KeyD');
     tap('KeyP'); // a panel opens without a pose
     expect(view().act).toBeNull();
   });
@@ -151,24 +181,29 @@ describe('main', () => {
   it('the joystick turns on a small push, walks on a full one, and stops on release', () => {
     const g = game();
     g.player = { x: 5, y: 5, facing: 'down' };
-    steer({ dir: 'right', walk: false });
+    frame(16);
+    steer({ dir: 'right', walk: false, vx: 1, vy: 0 });
     expect(g.player).toMatchObject({ x: 5, facing: 'right' });
-    steer({ dir: 'right', walk: false }); // already facing: nothing changes
-    steer({ dir: 'right', walk: true });
-    expect(g.player.x).toBe(6); // already facing right, so the first step is at once
-    frame(140); frame(140);
-    expect(g.player.x).toBe(8); // held: the frame loop keeps walking
-    steer({ dir: 'up', walk: true }); // a new direction turns first
-    expect(g.player).toMatchObject({ x: 8, facing: 'up' });
-    steer({ dir: 'up', walk: false }); // eased off: stops walking, keeps facing
-    const y = g.player.y;
     frame(300);
-    expect(g.player.y).toBe(y);
+    expect(g.player.x).toBe(5); // a small push only turns
+    steer({ dir: 'right', walk: true, vx: 1, vy: 0 });
+    for (let i = 0; i < 3; i++) frame(100);
+    expect(g.player.x).toBeCloseTo(5 + TUNING.walkSpeed * 0.3, 1); // held: the frame loop keeps walking
+    steer({ dir: 'up', walk: true, vx: 0.707, vy: -0.707 }); // a diagonal push walks on the diagonal
+    const x = g.player.x, y = g.player.y;
+    frame(100);
+    expect(g.player.x).toBeGreaterThan(x);
+    expect(g.player.y).toBeLessThan(y);
+    steer({ dir: 'up', walk: false, vx: 0, vy: -1 }); // eased off: stops walking, keeps facing
+    const y2 = g.player.y;
+    frame(300);
+    expect(g.player.y).toBe(y2);
+    expect(g.player.facing).toBe('up');
     steer(null);
     frame(300);
-    expect(g.player.x).toBe(8);
+    expect(g.player.y).toBe(y2);
     g.modal = 'help';
-    steer({ dir: 'left', walk: true }); // ignored behind a panel
+    steer({ dir: 'left', walk: true, vx: -1, vy: 0 }); // ignored behind a panel
     expect(g.player.facing).toBe('up');
     steer(null);
     g.modal = null;

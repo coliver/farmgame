@@ -1,5 +1,5 @@
 // Autosave to this browser: one run at a time, under a single key.
-import { SPAWN, beginAlmanac, groundAt, newRun, type Game, type Seed } from './game';
+import { SPAWN, beginAlmanac, groundAt, newRun, playerTile, type Game, type Seed } from './game';
 import { newAlmanac } from './almanac';
 import type { FixtureId, HeirloomId } from './data';
 
@@ -68,7 +68,7 @@ function fromVersion3(g: Game) {
     .map(it => (it.kind === 'charm' ? { ...it, kind: 'heirloom' } : it)) as Game['shop'];
   delete old.charms; delete old.fixtureInv;
   // Bramble now grows where a few trees stood: a farmer standing there goes home.
-  if (groundAt(g, g.player.x, g.player.y) === 'brush') g.player = { ...SPAWN, facing: 'down' };
+  if (groundAt(g, playerTile(g).x, playerTile(g).y) === 'brush') g.player = { ...SPAWN, facing: 'down' };
 }
 
 /** Seed Maker became the Horn of Plenty: a farm that had it, or was offered it, gets the Horn. */

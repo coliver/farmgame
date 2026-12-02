@@ -43,7 +43,7 @@ The cozy direction keeps the walkable farm, the seed cards and the folk-almanac 
 - **Saving seed:** at the compost heap, one produce becomes one seed, with no charge. It is a poor price for the crop, so the shelf still matters.
 - **A neighbour's packet:** with no seeds to plant, no crop growing, an empty basket and too little for the cheapest packet, the next morning brings a free packet of the cheapest seed in season, so a farm can never run dry for good.
 - **History:** the morning draw of 7 seeds with a free redraw (`Q`) and the Seed Tin heirloom were replaced on 2026-12-01, first by picking from every seed in season, then by seed stock. A farm that owned the Seed Tin gets its $150 back.
-- **The clock** runs in real time while you farm, shown in ten-minute steps. It stops while any panel is open (the bin, compost heap, Almanac, help, the Cart) and when the tab is hidden. Actions cost no clock time, but each farming action holds the farmer for its moment (about a third to half a second) before the next. A step takes 0.135 s, and 0.085 s onto the lane or a stepping stone.
+- **The clock** runs in real time while you farm, shown in ten-minute steps. It stops while any panel is open (the bin, compost heap, Almanac, help, the Cart) and when the tab is hidden. Actions cost no clock time, but each farming action holds the farmer for its moment (about a third to half a second) before the next. Walking is in §3.5.
 - **Midnight** brings a reminder. **At 2 am** you head home to bed and the day ends. You can also sleep early at the farmhouse door.
 - **History:** until 2026-12-02 the clock only moved when you acted: 14 hours of daylight, spent at 5 minutes a step and 10–20 an action. The simulated player ran out of daylight on 25–67% of days. In real time, even a 3-minute day never runs out for it, and its income rose about a fifth (§11).
 - **Night:** watered crops grow one day (two in a Warm spell), every plot dries out, then each Sprinkler waters the plots beside it ready for the morning. Sleeping crops do not grow.
@@ -52,10 +52,10 @@ The cozy direction keeps the walkable farm, the seed cards and the folk-almanac 
 The world is a row of single screens, each as large as the farm (20 × 13 tiles), as in the early Zelda games: no scrolling. Walking off an edge where the lane leaves slides the view to the next screen (a cut with reduced motion), and the farmer waits for it. From the east:
 
 - **The farm.** Home, with the field, the bin, the compost heap, the well and the pond. Its lane runs out of the west edge.
-- **The road.** A screen of lane and woods, with a signpost. Nothing is done here; it is the walk, and a place for later things.
+- **The road.** A trail winding through thick woods, with a signpost. The trees are solid and close, so the only way across is the long way round: four long legs up and down the screen, about 45 tiles to cross a screen 20 wide, 9 seconds' walk. Nothing is done here; it is the walk, and a place for later things.
 - **Town.** The lane runs on past the **store**, three cottages' worth of town and a fountain. The lane ends in woods at the west edge.
 
-The farm is the only screen where things can be grown or placed. A new day always starts on the farm. A step takes the same time on every screen. Each screen is lit by the same hour and weather as the rest.
+The farm is the only screen where things can be grown or placed. A new day always starts on the farm. Each screen is lit by the same hour and weather as the rest.
 
 ### 3.4 The store · Built
 The door of the store faces the lane in town; `E` opens it and the clock stops. It is open all day and sells:
@@ -65,7 +65,17 @@ The door of the store faces the lane in town; `E` opens it and the clock stops. 
 
 The Shipping Bin only sells produce and fills orders. The Traveling Cart brings Heirlooms, packs, land and works.
 
-### 3.5 Farming verbs · Built
+### 3.5 Walking · Built
+The farmer walks freely, not tile by tile, as in Stardew Valley. They can stand anywhere; what bumps into things is their feet, a small box low in the figure (0.6 of a tile wide), so they slide along walls and fences, and are nudged into a gap their feet just clip, as at the lane out of the farm.
+
+- **Speed.** 4.7 tiles a second, which is Stardew Valley's 5 pixels a frame on 64-pixel tiles at 60 frames (the wiki's figure; the conversion is ours). The lane and stepping stones are 15% quicker. A diagonal is no quicker than a straight line. It is one constant, `TUNING.walkSpeed`.
+- **Facing.** The farmer faces the way they walk, and acts on the tile their feet are on, one step that way. Plots, crops and placed things stay on the grid.
+- **Between screens.** When the farmer's feet cross an edge the view slides, and they walk on by themselves for the quarter of a second it takes, so they are fully on the new screen; keys are not heard until it stops.
+- **While working.** Each farming action holds the farmer for its moment; walking waits for it, and walking off ends any pose.
+- **Placing.** Nothing can be placed where the farmer's feet are, even partly.
+- **The simulated player** still plans its walks tile by tile and spends the time they would take.
+
+### 3.6 Farming verbs · Built
 The context action (`E` / `Space`) acts on the tile you face:
 - Untilled field → **till**.
 - Tilled and empty → **plant** the selected seed.
@@ -387,6 +397,7 @@ Built as planned: see §8.3 and §6.3. One change: the keys ask for a second pre
 - Should the Almanac have more pages once these are full?
 - Income outgrows the Grand feast from about year 6. Is a larger feast, or more works, worth having?
 - Should works and feasts be recorded in the Almanac?
+- With free walking at Stardew's speed, is 4.7 tiles a second right for screens this size? It is one constant to change.
 - With a real-time day, time rarely runs short, so Early Riser, Long days, the Long Day forecast, stepping stones and the Golden Hoe's tilling save something that is seldom scarce. Should they do something else?
 - Is 14 minutes right for a farm this size, or should the clock run faster? A person is slower than the simulated player, so playtesting should decide.
 
@@ -394,7 +405,7 @@ Built as planned: see §8.3 and §6.3. One change: the keys ask for a second pre
 
 | Key | Action |
 |---|---|
-| WASD / arrows | Tap a new direction to turn in place; press again or hold to walk |
+| WASD / arrows | Walk, in any of eight directions; the farmer faces the way they go |
 | E / Space | Context action on the facing tile |
 | F | Fertilise the facing plot |
 | R | Place the chosen thing from the shed |

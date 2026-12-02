@@ -13,9 +13,18 @@ describe('readStick', () => {
   });
 
   it('turns on a small push and walks on a full one', () => {
-    expect(readStick(0, DEAD)).toEqual({ dir: 'right', walk: false });
-    expect(readStick(0, WALK)).toEqual({ dir: 'right', walk: true });
-    expect(readStick(0, 1.4)).toEqual({ dir: 'right', walk: true }); // thumb past the rim
+    expect(readStick(0, DEAD)).toMatchObject({ dir: 'right', walk: false });
+    expect(readStick(0, WALK)).toMatchObject({ dir: 'right', walk: true });
+    expect(readStick(0, 1.4)).toMatchObject({ dir: 'right', walk: true }); // thumb past the rim
+  });
+
+  it('also gives the stick\'s own direction, so the farmer can walk on a diagonal', () => {
+    expect(readStick(0, 1)).toEqual({ dir: 'right', walk: true, vx: 1, vy: 0 });
+    expect(readStick(90, 1)).toEqual({ dir: 'up', walk: true, vx: 0, vy: -1 }); // screen y points down
+    expect(readStick(180, 1)).toEqual({ dir: 'left', walk: true, vx: -1, vy: 0 });
+    expect(readStick(270, 1)).toEqual({ dir: 'down', walk: true, vx: 0, vy: 1 });
+    const d = readStick(45, 1)!;
+    expect([d.vx, d.vy]).toEqual([0.707, -0.707]);
   });
 
   it('splits the circle into four quarters, 90 degrees pointing up', () => {
@@ -35,6 +44,6 @@ describe('attachStick', () => {
     handlers.move({ data: { angle: { degree: 90 }, force: 0.5 } });
     handlers.move({ data: { angle: { degree: 90 }, force: 0.9 } });
     handlers.end({ data: null });
-    expect(seen).toEqual([{ dir: 'up', walk: false }, { dir: 'up', walk: true }, null]);
+    expect(seen).toEqual([{ dir: 'up', walk: false, vx: 0, vy: -1 }, { dir: 'up', walk: true, vx: 0, vy: -1 }, null]);
   });
 });

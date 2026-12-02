@@ -3,8 +3,8 @@ import './style.css';
 import { ambience, play, toggleMusic, toggleMuted } from './audio';
 import {
   buy, buyFixture, buyHomestead, buyWork, buySeeds, choosePack, choosePlacing, compostProduce, compostSeed, cyclePlacing, fertilise, fillOrder, fillable, hostFeast, interact,
-  leaveFair, leaveShop, move, newRun, nextStage, onPath, placeFixture, saveSeed, say, selectSeed, sellAll, sellSelected, skipPack,
-  clockText, facingTile, feastHosted, screenAt, stepMs, sunUp, tick, plotAt, seeAlmanac, sleep, toggleShip, untill, useForecast, walkable, type Dir, type Game,
+  leaveFair, leaveShop, newRun, nextStage, onPath, placeFixture, saveSeed, say, selectSeed, sellAll, sellSelected, skipPack,
+  clockText, facingTile, feastHosted, playerTile, screenAt, sunUp, tick, walkBy, plotAt, seeAlmanac, sleep, toggleShip, untill, useForecast, walkable, type Dir, type Game,
 } from './game';
 import { PAGE_IDS, type PageId } from './almanac';
 import { CH, CW, SLIDE_MS, actFor, draw, drawPortrait, type View } from './render';
@@ -28,7 +28,7 @@ const saved = loadGame();
 let g: Game = saved ?? newRun();
 if (saved?.phase === 'farm') say(g, 'Welcome back. Your farm is as you left it.');
 const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
-const view: View = { px: 0, py: 0, fromX: g.player.x, fromY: g.player.y, movedAt: 0, strides: 0, act: null, calm };
+const view: View = { fromX: g.player.x, fromY: g.player.y, movedAt: -1e9, strides: 0, act: null, calm };
 // Debug hook for automated playtests.
 (window as unknown as Record<string, unknown>).__yield = {
   game: () => g, view: () => view, steer: (s: Steer | null) => steer(s), walkable: (x: number, y: number) => walkable(g, x, y),
@@ -48,8 +48,9 @@ function refresh() {
 
 /** Footsteps crunch higher on the gravel path and the stones, and fall dull on turned soil. */
 function footing() {
-  if (onPath(g, g.player.x, g.player.y)) return 1.35;
-  const plot = plotAt(g, g.player.x, g.player.y);
+  const at = playerTile(g);
+  if (onPath(g, at.x, at.y)) return 1.35;
+  const plot = plotAt(g, at.x, at.y);
   if (plot) return plot.tilled ? 0.75 : 0.9;
   return 1;
 }
@@ -128,39 +129,57 @@ const KEY_DIR: Record<string, Dir> = {
   ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down',
   ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
 };
+/** The direction keys held now, in the order they were pressed. */
 const held: Dir[] = [];
-let lastStep = 0;
-/** How long the step just taken lasts: quicker on the lane and the stepping stones. */
-let stepGap = 0;
 
-/** A direction pressed. A new direction only turns, so you can face a plot without stepping onto
- *  it; while the direction stays held, the frame loop walks. */
 function pressDir(dir: Dir) {
-  if (held.includes(dir)) return;
-  held.unshift(dir);
-  const now = performance.now();
-  if (g.player.facing !== dir) { g.player.facing = dir; lastStep = now + 60; stepGap = 0; refresh(); }
-  else if (!busy(now)) tryStep(dir, now);
+  if (!held.includes(dir)) held.unshift(dir);
 }
 function releaseDir(dir: Dir) {
   const i = held.indexOf(dir);
   if (i >= 0) held.splice(i, 1);
 }
 
-function tryStep(dir: Dir, now: number) {
-  const fx = g.player.x, fy = g.player.y, day = g.dayCount;
-  const moved = move(g, dir);
-  if (moved && g.dayCount === day) {
-    view.fromX = fx; view.fromY = fy; view.movedAt = now;
-    view.strides = (view.strides ?? 0) + 1;
-    view.act = null; // walking off ends any pose at once
+/** Where the keys or the stick push the farmer: a vector, or null when nothing is held. */
+function pushed(): { x: number; y: number } | null {
+  if (stick) return { x: stick.vx, y: stick.vy };
+  const x = (held.includes('right') ? 1 : 0) - (held.includes('left') ? 1 : 0);
+  const y = (held.includes('down') ? 1 : 0) - (held.includes('up') ? 1 : 0);
+  return x || y ? { x, y } : null;
+}
+
+/** Walked distance since the last footfall, and the stride the legs are in. A stride is 0.8 of a tile. */
+const STRIDE = 0.8;
+let strideAt = 0;
+/** After crossing onto another screen the farmer walks on a little by themselves while the view
+ *  slides, so they are fully in it when it stops; the keys are not heard until then. */
+let sliding: { until: number; x: number; y: number } | null = null;
+
+/** Walk for `dt` ms: by the keys or stick, or on through a screen change. Moves the walk cycle too. */
+function walkFrame(now: number, dt: number) {
+  let push = farming() ? pushed() : null;
+  if (sliding && now < sliding.until) push = sliding;
+  else sliding = null;
+  if (!push || busy(now)) { view.walking = false; return; }
+  const before = playerTile(g), screen = screenAt(before.x, before.y);
+  const walked = walkBy(g, push.x, push.y, dt);
+  view.walking = walked > 1e-6;
+  if (!view.walking) return;
+  view.act = null; // walking off ends any pose at once
+  strideAt += walked / STRIDE;
+  view.walkPhase = strideAt % 1;
+  const strides = Math.floor(strideAt);
+  if (strides !== (view.strides ?? 0)) {
+    view.strides = strides;
+    view.fromX = g.player.x; view.fromY = g.player.y; view.movedAt = now;
+    play('step', footing());
   }
-  else { view.fromX = g.player.x; view.fromY = g.player.y; }
-  lastStep = now;
-  stepGap = stepMs(g, g.player.x, g.player.y);
-  // crossing onto another screen: the view slides, and the farmer waits for it
-  if (moved && screenAt(fx, fy) !== screenAt(g.player.x, g.player.y)) stepGap = Math.max(stepGap, SLIDE_MS);
-  refresh();
+  const after = playerTile(g);
+  if (screenAt(after.x, after.y) !== screen && !sliding) {
+    // the dominant way they were going
+    const horizontal = Math.abs(push.x) >= Math.abs(push.y);
+    sliding = { until: now + (view.calm ? 120 : SLIDE_MS), x: horizontal ? Math.sign(push.x) : 0, y: horizontal ? 0 : Math.sign(push.y) };
+  }
 }
 
 const farming = () => g.phase === 'farm' && !g.modal;
@@ -295,7 +314,7 @@ window.addEventListener('keydown', e => {
   if (e.code !== 'KeyZ' && e.code !== 'KeyX' && !/^(Shift|Control|Alt|Meta)/.test(e.code)) armFrost(null);
 
   if (dir) {
-    if (!e.repeat) pressDir(dir);
+    pressDir(dir);
     return;
   }
   if (e.repeat) return;
@@ -319,23 +338,18 @@ window.addEventListener('keyup', e => {
   const dir = KEY_DIR[e.code];
   if (dir) releaseDir(dir);
 });
-window.addEventListener('blur', () => { held.length = 0; stickDir = null; });
+window.addEventListener('blur', () => { held.length = 0; stick = null; });
 
 // ---------------------------------------------------------------- touch
 
-/** The direction the joystick is walking in, if it is pushed far enough to walk. */
-let stickDir: Dir | null = null;
+/** The joystick's push, if it is far enough to walk. */
+let stick: Steer | null = null;
 
-/** The joystick moved. A small push turns the farmer; a full push walks, as a held key does. */
+/** The joystick moved. A small push turns the farmer; a full push walks, as held keys do. */
 function steer(s: Steer | null) {
   if (s && !farming()) return;
   if (s) armFrost(null);
-  const walk = s?.walk ? s.dir : null;
-  if (walk !== stickDir) {
-    if (stickDir) releaseDir(stickDir);
-    stickDir = walk;
-    if (walk) { pressDir(walk); return; }
-  }
+  stick = s?.walk ? s : null;
   if (s && !s.walk && g.player.facing !== s.dir) { g.player.facing = s.dir; refresh(); }
 }
 
@@ -472,7 +486,7 @@ function frame(now: number) {
   tick(g, dt);
   if (g.dayCount !== day) { view.fromX = g.player.x; view.fromY = g.player.y; view.act = null; }
   if (g.dayCount !== day || clockText(g) !== shown) refresh();
-  if (farming() && held.length && !busy(now) && now - lastStep >= stepGap) tryStep(held[0], now);
+  walkFrame(now, dt);
   view.look = look();
   draw(ctx, g, view, now, SCALE);
   const portrait = g.modal === 'farmer' ? document.getElementById('farmer-preview') as HTMLCanvasElement | null : null;

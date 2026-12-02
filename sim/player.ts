@@ -3,7 +3,7 @@
 // it can, never decorates, and buys the seed that pays most a day and plants it. Read its results as
 // comparisons between settings more than as predictions of what a person will do.
 import {
-  H, W, STORE, SCREENS, basketSize, buy, buyFixture, buyHomestead, canSize, choosePack, compostSeed, dayLength, fertilise, fillOrder, fixtureAt, msPerMinute, stepMs, tick,
+  H, W, STORE, SCREENS, basketSize, buy, buyFixture, buyHomestead, canSize, choosePack, compostSeed, dayLength, fertilise, fillOrder, fixtureAt, msPerMinute, tick, walkSpeed,
   buySeeds, buyWork, homestead, hostFeast, interact, nextStage, isDormant, leaveFair, leaveShop, move, newRun, placeFixture, plotAt,
   sellSelected, skipPack, sleep, untill, useForecast, walkable,
   type Dir, type Game, type Phase, type Seed,
@@ -78,7 +78,7 @@ const REACT_MS = 250;
 /** One step, taking the real time a step takes. */
 function walk(g: Game, d: Dir) {
   const ok = move(g, d);
-  tick(g, ok ? stepMs(g, g.player.x, g.player.y) : 0);
+  tick(g, ok ? 1000 / walkSpeed(g) : 0);
   return ok;
 }
 /** Do something at the facing tile, then let the clock run for its pose and the player's pause. */
@@ -315,7 +315,7 @@ function farmDay(g: Game, opts: Options, t: Tally, spend: Spend) {
     if (ripeWaiting) add('bin', BIN, -4);
     if (!tasks.length) { idle = true; break; }
     // leave time to reach the bin before the week's orders lapse
-    const margin = lastDay ? ((distTo(g, ...BIN) + 2) * TUNING.stepMs + 4 * REACT_MS) / msPerMinute(g) : 5;
+    const margin = lastDay ? ((distTo(g, ...BIN) + 2) * (1000 / TUNING.walkSpeed) + 4 * REACT_MS) / msPerMinute(g) : 5;
     if (g.minutes > dayLength(g) - margin) break;
     tasks.sort((a, b) => distTo(g, a.x, a.y) + a.weight - distTo(g, b.x, b.y) - b.weight);
     const task = tasks[0];

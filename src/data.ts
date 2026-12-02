@@ -248,9 +248,10 @@ export const TUNING = {
   sunsetMinutes: 14 * 60,
   /** Real milliseconds a game minute takes: 0.7 s, so the day lasts 14 real minutes. */
   msPerMinute: 700,
-  /** Real milliseconds for one step, and for a step onto the lane or a stepping stone. */
-  stepMs: 135,
-  pathStepMs: 85,
+  /** Walking speed, in tiles a second: Stardew Valley's 5 pixels a frame on 64-pixel tiles at 60 frames. */
+  walkSpeed: 4.7,
+  /** The lane and the stepping stones are a little quicker underfoot. */
+  pathBoost: 1.15,
   canMax: 10,
   copperCanMax: 20,
   /** Horn of Plenty: the chance a harvest gives one more produce. Its card text says the same. */

@@ -11,10 +11,11 @@ import {
 import { isMusicOn, isMuted } from './audio';
 import { PART_ORDER, PARTS, look, type Part } from './farmer';
 import { PORTRAIT_H, PORTRAIT_W, cropIcon, fixtureIcon, landIcon, workIcon } from './render';
+import { versionText } from './version';
 import { SORTS, sortMode, sortProduce, type SortMode } from './sort';
 import {
   H, SCREENS, W, basketSize, screenAt, canSize, clockText, dayLength, facingTile, fillable, fixtureAt, homestead, isDormant, priceOf,
-  feastHosted, seasonIdx, sellBonus, storeStock, workStage, shedKinds, plotAt, previewAction, selectedProduce, type Game, type Seed,
+  feastHosted, playerTile, seasonIdx, sellBonus, storeStock, workStage, shedKinds, plotAt, previewAction, selectedProduce, type Game, type Seed,
 } from './game';
 import { SISTERS, orderRule, orderTitle, salePrice, saleTotal, type Order, type Produce } from './orders';
 
@@ -300,7 +301,8 @@ function renderActionTag(g: Game) {
   if (!a) return;
   const f = facingTile(g);
   // placed on the screen the farmer is on, so the tag stays in view at a screen's edge
-  const here = screenAt(g.player.x, g.player.y) ?? SCREENS[0];
+  const at = playerTile(g);
+  const here = screenAt(at.x, at.y) ?? SCREENS[0];
   const x = f.x - here.sx * W, y = f.y - here.sy * H;
   const below = g.player.facing === 'down' || y <= 0;
   el.className = `${a.kind} ${below ? 'below' : 'above'}`;
@@ -549,6 +551,7 @@ function helpModal() {
       </table>
     </div>
     <div class="actions"><button class="primary" data-act="close">Understood <kbd>Esc</kbd></button><button data-act="restart">New farm</button></div>
+    <p class="version">Yield ${versionText()}</p>
   </div>`;
 }
 
@@ -754,6 +757,7 @@ function introScreen(g: Game) {
       </div>
     </div>
     <div class="actions"><button class="primary" data-act="begin">Begin the Spring <kbd>Enter</kbd></button><button data-act="farmer">Your farmer <kbd>C</kbd></button>${muteButton()}</div>
+    <p class="version">Yield ${versionText()}</p>
   </div>`;
 }
 
