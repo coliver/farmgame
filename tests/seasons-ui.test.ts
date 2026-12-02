@@ -23,7 +23,7 @@ describe('seasons, weather and the fair on screen', () => {
     const g = farm();
     g.weather = 'showers';
     renderAll(g);
-    const wx = $('#hud .board .wx')!;
+    const wx = $('#right .board .wx')!;
     expect(wx.textContent).toContain('☂');
     expect(wx.dataset.tipTitle).toBe('Showers');
   });

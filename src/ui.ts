@@ -153,24 +153,32 @@ function orderSwatch(o: Order) {
 const orderTip = (o: Order) => tip(orderTitle(o),
   `${orderRule(o)} Pays $${o.reward}${o.seed ? ` and a ${CROPS[o.seed].name} seed` : ''}.${o.filled ? ' Filled.' : ' Fill it at the Shipping Bin.'}`);
 
+/** The touch layout keeps the week's orders in its slim HUD line; a desktop puts them atop the right column. */
+const touchLayout = () => document.documentElement.classList.contains('touch');
+
+/** The week's heading, its weather and its orders: in the HUD on touch, atop the right column on a desktop. */
+function board(g: Game) {
+  const wx = WEATHER[g.weather];
+  const orders = g.orders.map(o => `<li class="order ${o.filled ? 'filled' : ''}" ${orderTip(o)}>${orderSwatch(o)}
+    <span class="nm">${orderTitle(o)}</span> ${o.seed ? '<span class="gift" aria-label="and a seed">✿</span> ' : ''}<b>${o.filled ? '✓' : `$${o.reward}`}</b></li>`).join('');
+  return `
+    <div class="board">
+      <div class="q-head"><span><span class="wx wx-${wx.id}" ${tip(wx.name, `${wx.text}. The weather changes with the week.`)}>${wx.glyph}<span class="sr-only"> ${wx.name}.</span></span> Week ${roman(g.week)} · ${SEASON_NAMES[seasonIdx(g)]}</span>
+        <span class="earned" ${tip('This week', `$${g.weekEarned} earned from sales and orders.`)}>+$${g.weekEarned}</span></div>
+      <ul class="order-list" aria-label="This week's orders">${orders}</ul>
+    </div>`;
+}
+
 function renderHud(g: Game) {
   const frac = Math.min(1, g.minutes / dayLength(g));
-  const weekName = `Week ${roman(g.week)}`;
   const days = Array.from({ length: TUNING.weekDays }, (_, i) =>
     `<i class="${i + 1 < g.dayInWeek ? 'past' : i + 1 === g.dayInWeek ? 'now' : ''}"></i>`).join('');
   const hoursLeft = Math.max(0, Math.floor((dayLength(g) - g.minutes) / 60));
   const left = hoursLeft ? `${hoursLeft}h until bed at 2 am.` : 'Bed at 2 am, very soon.';
   const drawer = !!document.getElementById('app')?.classList.contains('drawer-open');
-  const wx = WEATHER[g.weather];
-  const orders = g.orders.map(o => `<li class="order ${o.filled ? 'filled' : ''}" ${orderTip(o)}>${orderSwatch(o)}
-    <span class="nm">${orderTitle(o)}</span> ${o.seed ? '<span class="gift" aria-label="and a seed">✿</span> ' : ''}<b>${o.filled ? '✓' : `$${o.reward}`}</b></li>`).join('');
   $('hud').innerHTML = `
     <div class="brand">Yield</div>
-    <div class="board">
-      <div class="q-head"><span><span class="wx wx-${wx.id}" ${tip(wx.name, `${wx.text}. The weather changes with the week.`)}>${wx.glyph}<span class="sr-only"> ${wx.name}.</span></span> ${weekName} · ${SEASON_NAMES[seasonIdx(g)]}</span>
-        <span class="earned" ${tip('This week', `$${g.weekEarned} earned from sales and orders.`)}>+$${g.weekEarned}</span></div>
-      <ul class="order-list" aria-label="This week's orders">${orders}</ul>
-    </div>
+    ${touchLayout() ? board(g) : ''}
     <div class="clock" ${tip(`Day ${g.dayInWeek} of ${TUNING.weekDays}`, `${left} The clock pauses while a panel is open.`)}>
       <div class="time">${clockText(g)}</div>
       <div class="daybar"><i style="width:${(1 - frac) * 100}%"></i></div>
@@ -271,6 +279,7 @@ function renderRight(g: Game) {
   ].join('');
   $('right').innerHTML = `
     <button class="book-open touch-only" data-act="almanac">Almanac ${countFound(g.almanac, ALL_ENTRIES)}/${ENTRY_COUNT}${newDot(g.almanac.fresh.length > 0)}</button>
+    ${touchLayout() ? '' : board(g)}
     <section class="plate kit">
       ${heirlooms.length ? `<div class="label">Heirlooms</div><div class="tiles heirlooms">${heirlooms.join('')}</div>` : ''}
       <div class="label">Forecasts</div>
@@ -295,6 +304,8 @@ function renderRight(g: Game) {
  * player faces down and stands above it.
  */
 export function renderActionTag(g: Game) {
+  // The seed hand floats over the foot of the field, and fades while the farmer walks behind it.
+  $('tray').classList.toggle('behind', g.player.y - viewAt.y / TILE > H - 3.2);
   const el = $('action-tag');
   const a = g.phase === 'farm' && !g.modal ? previewAction(g) : null;
   el.hidden = !a;
