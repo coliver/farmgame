@@ -26,6 +26,7 @@ npm run dev        # play at http://localhost:5173
 | `npm run coverage` | Run tests with coverage; fails below 90% for branches, statements, functions or lines. HTML report in `coverage/` |
 | `npm run sim` | Play 200 simulated farms for two years and report income, coins, when things are bought and how the Almanac fills |
 | `npm run sim -- value` | Measure what each heirloom, meadow and the Sprinklers add to a week's income (about 9 minutes on 12 cores) |
+| `npm run perf` | Time frames in headless Chromium across scenes and window sizes, with the dev server up (`-- --throttle 4`, `--out`, `--compare a.json b.json`, `--profile "farm, showers"`) |
 
 The fonts ship with the game (from the `@fontsource` packages), so it needs no network: EB Garamond for all text and numbers, and IM Fell English SC for titles.
 
