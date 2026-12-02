@@ -3,7 +3,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as audio from '../src/audio';
 import { TUNING, packetPrice } from '../src/data';
-import type { Game } from '../src/game';
+import { refreshHand, type Game } from '../src/game';
 import type { View } from '../src/render';
 import type { Steer } from '../src/touch';
 import { mountPage, stubCanvas } from './dom';
@@ -47,6 +47,12 @@ const frame = (advance = 16) => {
   const due = frames; frames = [];
   due.forEach(f => f(performance.now()));
 };
+
+/** A farm starts with three kinds of seed; some tests want more cards in the tray. */
+function moreSeeds(g: Game) {
+  for (const [i, crop] of (['carrot', 'potato', 'cabbage', 'strawberry'] as const).entries()) g.pouch.push({ uid: 9000 + i, crop, edition: 'none' });
+  refreshHand(g);
+}
 
 /** Return to a clean farm morning. */
 function reset() {
@@ -252,6 +258,7 @@ describe('main', () => {
 
   it('farm keys: select, till, plant, fertilise, place, forecast', () => {
     const g = game();
+    moreSeeds(g);
     g.player = { x: 5, y: 5, facing: 'down' };
     tap('Digit3'); expect(g.selected).toBe(2);
     tap('Tab'); expect(g.selected).toBe(3);
@@ -327,6 +334,7 @@ describe('main', () => {
 
   it('clicking seeds, forecasts and empty space', () => {
     const g = game();
+    moreSeeds(g);
     click('seed', { i: '4' }); expect(g.selected).toBe(4);
     g.forecasts = ['longDay'];
     click('forecast', { i: '0' }); expect(g.forecasts).toHaveLength(0);

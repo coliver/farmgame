@@ -65,8 +65,8 @@ describe('map and derived values', () => {
 
   it('newRun works without an explicit seed', () => {
     const g = newRun();
-    expect(g.pouch.length).toBeGreaterThan(10);
-    expect(g.hand.length).toBeGreaterThan(3);
+    expect(g.pouch).toHaveLength(10); // a few seeds to start, and the rest bought
+    expect(g.hand).toHaveLength(3); // one card for each kind: Radish, Parsnip and Kale
   });
 });
 
