@@ -121,10 +121,13 @@ export function setHour(g: Game, hour: number) {
   return Math.floor((wakeAt(g) + g.minutes) / 60);
 }
 
-/** Stand on the lane in the middle of a screen (or in front of the store's door), facing west. */
+/**
+ * Stand on the lane facing west: by the house on the farm, at the farm end of the road (the woods
+ * crowd the lane everywhere else there), mid-town, or in front of the store's door.
+ */
 export function warpTo(g: Game, id: 'farm' | 'road' | 'town' | 'store') {
   const s = SCREENS.find(sc => sc.id === (id === 'store' ? 'town' : id))!;
-  const x = s.sx * W + (id === 'store' ? STORE.door.x : id === 'farm' ? 3 : 10);
+  const x = s.sx * W + (id === 'store' ? STORE.door.x : id === 'farm' ? 3 : id === 'road' ? W - 2 : 10);
   g.player = { x, y: LANE_Y, facing: id === 'store' ? 'up' : 'left' };
   g.modal = null;
 }
