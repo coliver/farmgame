@@ -6,24 +6,26 @@
 <title>Sprinkler Planner</title>
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#e9f1dc,#13200f);--ink:light-dark(#2b2418,#efe9da);--mute:light-dark(#6b6150,#b5ab97);
-  --leaf:light-dark(#5c8f3a,#4d7f31);--soil:light-dark(#9a6b43,#6e4a2d);--soil2:light-dark(#8a5d38,#5f3f26);--line:light-dark(#7d5432,#4b3220);
+  --grass:#6fa046;--grass2:#679a40;--brush:#3f6b2a;--tree:#24401a;--soil:#9a6b43;--soil2:#8a5d38;--line:#00000030;
   --water:#3fa3e0;--water2:#1f6fb8;--hot:#ffcf4a}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
-*{box-sizing:border-box;min-width:0}
+*{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
-main{max-width:1000px;margin:auto;padding:clamp(18px,3vw,36px) max(4vw,14px)}
-h1{font:600 clamp(28px,4vw,40px)/1.05 system-ui,sans-serif;margin:0 0 4px}
+main{max-width:1000px;margin:auto;padding:24px 16px}
+h1{font-size:32px;margin:0 0 4px}
 p{margin:0 0 14px;color:var(--mute)}
 .bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;margin-bottom:12px}
-.bar b{font:600 22px system-ui,sans-serif;color:var(--ink)}
-button{margin-left:auto;font:700 16px system-ui,sans-serif;min-height:44px;padding:0 16px;border-radius:12px;border:2px solid color-mix(in srgb,var(--ink) 20%,transparent);background:transparent;color:var(--ink);cursor:pointer}
-button:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
-.box{background:var(--leaf);padding:clamp(8px,1.4vw,14px);border-radius:16px;box-shadow:0 8px 24px #0003}
-#field{display:grid;grid-template-columns:repeat(20,minmax(0,1fr));gap:1px;background:var(--line);border-radius:8px;overflow:hidden;user-select:none;cursor:crosshair}
-.c{aspect-ratio:1;background:var(--soil);position:relative}
-.c:nth-child(odd){background:var(--soil2)}
-.c.w{background:color-mix(in srgb,var(--water) 70%,var(--soil))}
-.c.o{background:color-mix(in srgb,var(--water2) 85%,var(--soil))}
+.bar b{font-size:22px;color:var(--ink)}
+.tools{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin-bottom:12px}
+button{font:700 16px system-ui,sans-serif;min-height:40px;padding:0 16px;border-radius:10px;border:2px solid color-mix(in srgb,var(--ink) 20%,transparent);background:transparent;color:var(--ink);cursor:pointer}
+button.pri{background:var(--water2);border-color:var(--water2);color:#fff}
+#field{display:grid;grid-template-columns:repeat(20,1fr);gap:1px;background:var(--line);border-radius:10px;overflow:hidden;user-select:none;cursor:crosshair}
+.c{aspect-ratio:1;position:relative;background:var(--grass)}
+.c:nth-child(odd){background:var(--grass2)}
+.c.tree{background:var(--tree);cursor:not-allowed}
+.c.brush{background:repeating-linear-gradient(45deg,var(--brush) 0 4px,#4a7a32 4px 8px);cursor:not-allowed}
+.c.plot{background:var(--soil)}.c.plot:nth-child(odd){background:var(--soil2)}
+.c.plot.w{background:color-mix(in srgb,var(--water) 70%,var(--soil))}
+.c.plot.o{background:color-mix(in srgb,var(--water2) 85%,var(--soil))}
 .c.g{box-shadow:inset 0 0 0 2px var(--hot)}
 .c.s::after{content:"";position:absolute;inset:14%;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff 0 12%,#cfd8de 13% 45%,#7b8a94 46%);box-shadow:0 2px 3px #0006}
 </style>
@@ -31,52 +33,87 @@ button:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
 <body>
 <main>
   <h1>Sprinkler planner</h1>
-  <p>Click a plot to place a sprinkler, right-click to remove it. Each one waters the 4 plots beside it.</p>
+  <p>The field and the grass around it. Click to place a sprinkler, right-click to remove it. Each one waters the 4 plots beside it, and can sit on grass or an untilled plot.</p>
+  <div class="tools">
+    <button class="pri" id="best">Best layout</button>
+    <button id="clear">Clear</button>
+    <label><input type="checkbox" id="west"> West meadow cleared</label>
+    <label><input type="checkbox" id="east"> East meadow cleared</label>
+  </div>
   <div class="bar">
     <span><b id="n">0</b> sprinklers</span>
-    <span><b id="cov">0</b> plots watered</span>
+    <span><b id="cov">0</b> of <b id="tot">0</b> plots watered</span>
+    <span><b id="dry">0</b> dry</span>
     <span><b id="ov">0</b> overlapping</span>
-    <button id="clear">Clear</button>
   </div>
-  <div class="box"><div id="field"></div></div>
+  <div id="field"></div>
 </main>
 <script>
 {
-const W = 20, H = 13, DIRS = [[0,-1],[1,0],[0,1],[-1,0]];
-const field = document.getElementById('field');
+// Rows 5-12 and columns 0-19 of the farm screen. Field x4-15 y6-11; meadows x1-3 and x16-18.
+const W = 20, H = 8, Y0 = 5, DIRS = [[0,-1],[1,0],[0,1],[-1,0]];
+// Fewest sprinklers that water every plot (then the fewest standing on plots), solved exactly.
+const BEST = {
+  '00': [[4,8],[4,10],[5,6],[6,9],[6,11],[7,7],[8,10],[9,6],[9,8],[10,11],[11,7],[11,9],[12,10],[13,6],[13,8],[14,11],[15,7],[15,9]],
+  '10': [[1,7],[1,9],[2,11],[3,6],[3,8],[4,10],[5,7],[6,9],[6,11],[7,6],[8,8],[8,10],[9,6],[10,9],[10,11],[11,7],[12,10],[13,6],[13,8],[14,11],[15,7],[15,9]],
+  '01': [[4,7],[4,9],[5,11],[6,6],[6,8],[7,10],[8,7],[9,9],[9,11],[10,6],[11,8],[11,10],[12,6],[13,9],[13,11],[14,7],[15,10],[16,6],[16,8],[17,11],[18,7],[18,9]],
+  '11': [[1,7],[1,9],[2,11],[3,6],[3,8],[4,10],[5,7],[6,9],[6,11],[7,6],[8,8],[8,10],[9,6],[10,9],[10,11],[11,7],[12,5],[12,10],[13,8],[14,6],[14,11],[15,9],[16,7],[17,6],[17,10],[17,11],[18,8]],
+};
+const $ = id => document.getElementById(id);
+const field = $('field');
 field.innerHTML = '<div class="c"></div>'.repeat(W * H);
 const cells = [...field.children];
-let spr = new Set(), hover = -1;
-try { spr = new Set((JSON.parse(localStorage.getItem('sprinkler-plan')) || []).filter(i => i >= 0 && i < W * H)); } catch {}
+let spr = new Set(), hover = -1, kind = [];
+try {
+  const s = JSON.parse(localStorage.getItem('sprinkler-plan2'));
+  if (s) { $('west').checked = s.west; $('east').checked = s.east; spr = new Set(s.spr); }
+} catch {}
 
+function tileAt(x, y) {
+  if (x === 0) return 'tree';
+  if (y >= 6 && y <= 11) {
+    if (x >= 4 && x <= 15) return 'plot';
+    if (x >= 1 && x <= 3) return $('west').checked ? 'plot' : 'brush';
+    if (x >= 16 && x <= 18) return $('east').checked ? 'plot' : 'brush';
+  }
+  return 'grass';
+}
+const canHold = i => kind[i] === 'plot' || kind[i] === 'grass';
 const reach = i => DIRS.map(([dx, dy]) => [i % W + dx, ((i / W) | 0) + dy])
   .filter(([x, y]) => x >= 0 && y >= 0 && x < W && y < H).map(([x, y]) => y * W + x);
 
 function render() {
+  kind = cells.map((_, i) => tileAt(i % W, ((i / W) | 0) + Y0));
+  for (const s of spr) if (!canHold(s)) spr.delete(s);
   const hits = new Array(W * H).fill(0);
   for (const s of spr) for (const j of reach(s)) hits[j]++;
-  const ghost = hover >= 0 && !spr.has(hover) ? [hover, ...reach(hover)] : [];
-  let cov = 0, ov = 0;
+  const ghost = hover >= 0 && !spr.has(hover) && canHold(hover) ? [hover, ...reach(hover)] : [];
+  let tot = 0, cov = 0, ov = 0, dry = 0;
   cells.forEach((c, i) => {
-    const h = spr.has(i) ? 0 : hits[i];
-    if (h) cov++; if (h > 1) ov++;
-    c.className = 'c' + (spr.has(i) ? ' s' : '') + (h === 1 ? ' w' : h > 1 ? ' o' : '') + (ghost.includes(i) ? ' g' : '');
+    const isS = spr.has(i), plot = kind[i] === 'plot', h = plot && !isS ? hits[i] : 0;
+    if (plot) { tot++; if (h) cov++; else if (!isS) dry++; if (h > 1) ov++; }
+    c.className = 'c ' + kind[i] + (isS ? ' s' : '') + (h === 1 ? ' w' : h > 1 ? ' o' : '') + (ghost.includes(i) ? ' g' : '');
   });
-  document.getElementById('n').textContent = spr.size;
-  document.getElementById('cov').textContent = cov;
-  document.getElementById('ov').textContent = ov;
-  try { localStorage.setItem('sprinkler-plan', JSON.stringify([...spr])); } catch {}
+  $('n').textContent = spr.size; $('cov').textContent = cov; $('tot').textContent = tot;
+  $('dry').textContent = dry; $('ov').textContent = ov;
+  try { localStorage.setItem('sprinkler-plan2', JSON.stringify({ west: $('west').checked, east: $('east').checked, spr: [...spr] })); } catch {}
 }
 
 field.addEventListener('contextmenu', e => e.preventDefault());
 field.addEventListener('mousedown', e => {
   const i = cells.indexOf(e.target); if (i < 0) return;
-  if (e.button === 2) spr.delete(i); else if (e.button === 0) spr.add(i);
+  if (e.button === 2) spr.delete(i); else if (e.button === 0 && canHold(i)) spr.add(i);
   render();
 });
 field.addEventListener('mousemove', e => { const i = cells.indexOf(e.target); if (i !== hover) { hover = i; render(); } });
 field.addEventListener('mouseleave', () => { hover = -1; render(); });
-document.getElementById('clear').onclick = () => { spr.clear(); render(); };
+$('clear').onclick = () => { spr.clear(); render(); };
+$('best').onclick = () => {
+  const key = (+$('west').checked) + '' + (+$('east').checked);
+  spr = new Set(BEST[key].map(([x, y]) => (y - Y0) * W + x));
+  render();
+};
+$('west').onchange = $('east').onchange = render;
 render();
 }
 </script>
