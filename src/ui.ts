@@ -10,12 +10,12 @@ import {
 } from './almanac';
 import { isMusicOn, isMuted } from './audio';
 import { PART_ORDER, PARTS, look, type Part } from './farmer';
-import { PORTRAIT_H, PORTRAIT_W, cropIcon, fixtureIcon, landIcon, workIcon } from './render';
+import { PORTRAIT_H, PORTRAIT_W, TILE, cropIcon, fixtureIcon, landIcon, viewAt, workIcon } from './render';
 import { versionText } from './version';
 import { SORTS, sortMode, sortProduce, type SortMode } from './sort';
 import {
-  H, SCREENS, W, basketSize, screenAt, canSize, clockText, dayLength, facingTile, fillable, fixtureAt, homestead, isDormant, priceOf,
-  feastHosted, playerTile, seasonIdx, sellBonus, storeStock, workStage, shedKinds, plotAt, previewAction, selectedProduce, type Game, type Seed,
+  H, W, basketSize, canSize, clockText, dayLength, facingTile, fillable, fixtureAt, homestead, isDormant, priceOf,
+  feastHosted, seasonIdx, sellBonus, storeStock, workStage, shedKinds, plotAt, previewAction, selectedProduce, type Game, type Seed,
 } from './game';
 import { SISTERS, orderRule, orderTitle, salePrice, saleTotal, type Order, type Produce } from './orders';
 
@@ -300,10 +300,8 @@ function renderActionTag(g: Game) {
   el.hidden = !a;
   if (!a) return;
   const f = facingTile(g);
-  // placed on the screen the farmer is on, so the tag stays in view at a screen's edge
-  const at = playerTile(g);
-  const here = screenAt(at.x, at.y) ?? SCREENS[0];
-  const x = f.x - here.sx * W, y = f.y - here.sy * H;
+  // placed in the view, so the tag stays in sight at the edge of it
+  const x = f.x - viewAt.x / TILE, y = f.y - viewAt.y / TILE;
   const below = g.player.facing === 'down' || y <= 0;
   el.className = `${a.kind} ${below ? 'below' : 'above'}`;
   el.style.left = `${Math.min(88, Math.max(12, ((x + 0.5) / W) * 100))}%`;

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import { H, LANE_Y, SCREENS, SPAWN, STORE, W, buildable, facingTile, move, newRun, onFarm, screenAt, tileAt, walkBy, walkable, type Game } from '../src/game';
+import { H, LANE_Y, SCREENS, SPAWN, STORE, W, buildable, facingTile, move, newRun, onFarm, sameRegion, screenAt, tileAt, walkBy, walkable, type Game } from '../src/game';
 import { SLIDE_MS, camera, type View } from '../src/render';
 
 function farm(): Game {
@@ -12,7 +12,9 @@ const view = (): View => ({ px: 0, py: 0, fromX: 0, fromY: 0, movedAt: 0 });
 
 describe('the world is a row of screens', () => {
   it('lays the farm, the road and the town side by side, each W × H', () => {
-    expect(SCREENS.map(s => [s.id, s.sx, s.sy])).toEqual([['farm', 0, 0], ['road', -1, 0], ['town', -2, 0]]);
+    expect(SCREENS.map(s => [s.id, s.sx, s.sy])).toEqual([
+      ['farm', 0, 0], ['farmE', 1, 0], ['farmS', 0, 1], ['farmSE', 1, 1], ['road', -1, 0], ['town', -2, 0],
+    ]);
     for (const s of SCREENS) expect(s.tiles).toHaveLength(W * H);
   });
 
@@ -22,7 +24,9 @@ describe('the world is a row of screens', () => {
     expect(screenAt(-W, 4)!.id).toBe('road');
     expect(screenAt(-W - 1, 4)!.id).toBe('town');
     expect(screenAt(-2 * W - 1, 4)).toBeNull();
-    expect(screenAt(0, H)).toBeNull();
+    expect(screenAt(0, H)!.id).toBe('farmS');
+    expect(screenAt(W, H)!.id).toBe('farmSE');
+    expect(screenAt(0, 2 * H)).toBeNull();
     expect(tileAt(-2 * W - 1, 4)).toBe('tree');
     expect(tileAt(5, -1)).toBe('tree');
   });
@@ -81,9 +85,9 @@ describe('the world is a row of screens', () => {
     expect(screenAt(g.player.x, g.player.y)!.id).toBe('town');
   });
 
-  it('the world has an end: the farm\'s east edge and town\'s west end are woods', () => {
+  it('the world has an end: the farm\'s far edges and town\'s west end are woods', () => {
     const g = farm();
-    g.player = { x: W - 2, y: LANE_Y, facing: 'right' };
+    g.player = { x: 2 * W - 2, y: LANE_Y, facing: 'right' };
     expect(move(g, 'right')).toBe(false);
     g.player = { x: -2 * W + 1, y: LANE_Y, facing: 'left' };
     expect(move(g, 'left')).toBe(false);
@@ -111,7 +115,41 @@ describe('the world is a row of screens', () => {
   });
 });
 
+describe('the farm\'s four screens', () => {
+  it('are open to one another along their shared edges, and walled by woods on the outside', () => {
+    const g = farm();
+    for (let y = 1; y < H - 1; y++) { expect(walkable(g, W - 1, y)).toBe(true); expect(walkable(g, W, y)).toBe(true); } // home to east
+    for (let x = 1; x < W - 1; x++) { expect(walkable(g, x, H - 1)).toBe(true); expect(walkable(g, x, H)).toBe(true); } // home to south
+    for (let x = W + 1; x < 2 * W - 1; x++) expect(walkable(g, x, H - 1)).toBe(true);  // east to far corner
+    for (let y = H + 1; y < 2 * H - 1; y++) expect(walkable(g, W - 1, y)).toBe(true);  // south to far corner
+    expect(walkable(g, W, 0)).toBe(false);          // the north wall
+    expect(walkable(g, 2 * W - 1, 5)).toBe(false);  // the east wall
+    expect(walkable(g, 5, 2 * H - 1)).toBe(false);  // the south wall
+    expect(walkable(g, 0, H + 5)).toBe(false);      // the west wall below the lane
+  });
+
+  it('can be built on, and are one region, apart from the road and the town', () => {
+    const g = farm();
+    expect(onFarm(2 * W - 1, 2 * H - 1)).toBe(true);
+    expect(onFarm(2 * W, 5)).toBe(false);
+    expect(buildable(g, W + 3, H + 3)).toBe(true);
+    expect(sameRegion({ x: 3, y: 4 }, { x: 30, y: 20 })).toBe(true);
+    expect(sameRegion({ x: 3, y: 4 }, { x: -1, y: 4 })).toBe(false);
+  });
+});
+
 describe('the camera', () => {
+  it('follows the farmer across the farm, and stops at the farm\'s edges', () => {
+    const g = farm();
+    const v = view();
+    g.player = { x: 10, y: 6, facing: 'down' };
+    expect(camera(g, v, 0)).toEqual({ x: (10.5 * 40) - (W * 40) / 2, y: 0 });
+    g.player = { x: 20, y: 13, facing: 'down' };
+    expect(camera(g, v, 1)).toEqual({ x: 20.5 * 40 - (W * 40) / 2, y: 13.5 * 40 - (H * 40) / 2 });
+    g.player = { x: 2 * W - 2, y: 2 * H - 2, facing: 'down' };
+    expect(camera(g, v, 2)).toEqual({ x: W * 40, y: H * 40 });
+  });
+
   it('holds the farmer\'s screen, slides to the next one, and cuts when motion is reduced', () => {
     const g = farm();
     const v = view();

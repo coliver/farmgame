@@ -109,7 +109,8 @@ export function gradeAt(day: number) {
  * Colour-grade the whole plate for the hour: a multiply tint, a morning haze lifting off the
  * ground, and a low warm sun washing in from the side it shines from.
  */
-export function drawGrade(ctx: CanvasRenderingContext2D, day: number, w: number, h: number, sky?: string) {
+export function drawGrade(ctx: CanvasRenderingContext2D, day: number, w: number, h: number, sky?: string,
+  vp: { x: number; y: number; w: number; h: number } = { x: 0, y: 0, w, h }) {
   const f = Math.min(1, Math.max(0, day));
   const { rgb, a } = gradeAt(f);
   ctx.save();
@@ -122,7 +123,7 @@ export function drawGrade(ctx: CanvasRenderingContext2D, day: number, w: number,
   // dawn haze: pale, thickest low on the ground, gone by mid-morning
   const haze = 0.22 * (1 - smooth(0, 0.16, f));
   if (haze > 0.005) {
-    const g = ctx.createLinearGradient(0, 0, 0, h);
+    const g = ctx.createLinearGradient(0, vp.y, 0, vp.y + vp.h);
     g.addColorStop(0, `rgba(240,240,246,${haze * 0.4})`);
     g.addColorStop(1, `rgba(240,240,246,${haze})`);
     ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
@@ -133,8 +134,8 @@ export function drawGrade(ctx: CanvasRenderingContext2D, day: number, w: number,
   const evening = 0.3 * smooth(0.55, 0.74, f) * (1 - smooth(0.82, 0.97, f));
   for (const [amt, west] of [[morning, false], [evening, true]] as const) {
     if (amt * clear < 0.005) continue;
-    const sx = west ? -w * 0.15 : w * 1.15, sy = h * 0.2;
-    const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, w * 1.05);
+    const sx = vp.x + (west ? -vp.w * 0.15 : vp.w * 1.15), sy = vp.y + vp.h * 0.2;
+    const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, vp.w * 1.05);
     g.addColorStop(0, `rgba(255,190,110,${amt * clear})`);
     g.addColorStop(0.6, `rgba(255,170,100,${amt * clear * 0.35})`);
     g.addColorStop(1, 'rgba(255,170,100,0)');

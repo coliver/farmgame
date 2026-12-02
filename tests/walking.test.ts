@@ -91,9 +91,9 @@ describe('walking', () => {
 
   it('cannot walk through trees at the edge of the world, or off it', () => {
     const g = farm();
-    at(g, W - 2, 5, 'right');
+    at(g, 2 * W - 2, 5, 'right');
     walk(g, 1, 0, 2);
-    expect(g.player.x).toBeLessThan(W - 1); // the tree at the east edge
+    expect(g.player.x).toBeLessThan(2 * W - 1); // the tree at the farm's east edge
     at(g, -2 * W + 1, LANE_Y, 'left');
     walk(g, -1, 0, 2);
     expect(g.player.x).toBeGreaterThan(-2 * W); // the woods beyond town
