@@ -66,6 +66,8 @@ describe('dev cheats', () => {
     expect(g.dayInWeek).toBe(4);
     expect(g.dayCount).toBe((6 * TUNING.weeksPerSeason + 1) * TUNING.weekDays + 4);
     expect(g.minutes).toBe(0);
+    expect(g.hand).toHaveLength(0); // none of the starting kinds grows in Fall, and no bundle has come
+    giveSeeds(g, 'beet', 'none', 2);
     expect(g.hand.length).toBeGreaterThan(0);
     setCalendar(g, 1, 9, 9); // out of range clamps
     expect([g.week, g.dayInWeek]).toEqual([TUNING.weeksPerSeason, TUNING.weekDays]);

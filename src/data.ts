@@ -277,13 +277,9 @@ export const TUNING = {
 
 /** All Spring crops: the others come with their seasons. */
 export const STARTING_POUCH: CropId[] = [
-  'radish', 'radish', 'radish', 'radish', 'radish', 'radish',
-  'parsnip', 'parsnip', 'parsnip', 'parsnip', 'parsnip',
-  'kale', 'kale', 'kale', 'kale',
-  'carrot', 'carrot', 'carrot', 'carrot',
-  'potato', 'potato', 'potato',
-  'strawberry', 'strawberry', 'strawberry',
-  'cabbage', 'cabbage', 'cabbage',
+  'radish', 'radish', 'radish', 'radish', 'radish',
+  'parsnip', 'parsnip', 'parsnip',
+  'kale', 'kale',
 ];
 
 /** What a packet costs at the bin's shelf: about half what its seeds' crops sell for, and a little more for one that regrows. */

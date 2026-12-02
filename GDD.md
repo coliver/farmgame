@@ -114,7 +114,7 @@ Each season has 6–8 crops; most grow in two. The Three Sisters (Corn, Bean, Sq
 
 By season: **Spring** Radish, Parsnip, Carrot, Potato, Kale, Cabbage, Strawberry (7). **Summer** Radish, Strawberry, Squash, Tomato, Melon, Bean, Corn, Sunflower (8). **Fall** Carrot, Potato, Beet, Cabbage, Leek, Squash, Pumpkin, Corn (8). **Winter** Parsnip, Beet, Garlic, Kale, Leek, Rye (6).
 
-**Starting Pouch (19 seeds, all Spring):** 3 Radish, 4 Parsnip, 3 Kale, 3 Carrot, 2 Potato, 2 Strawberry, 2 Cabbage.
+**Starting Pouch (10 seeds, all Spring):** 5 Radish, 3 Parsnip, 2 Kale. It was 28 until 2026-12-02, which was more than the first days could plant. Everything else is bought at the store in town, saved at the compost heap, or comes in a season's bundle. A farm starts with three kinds, so the first week's orders are drawn from those three.
 
 Full-size seed cards (in the Pouch, packs, the compost heap and the fair's prize) show four season marks (❀ ☀ ❦ ❅), lit for the seasons the crop grows in. The smaller cards in the hand and the Cart's seed bundle leave them out; their hover cards name the seasons. In the Pouch, seeds out of season are listed after the rest, faded.
 
@@ -390,7 +390,7 @@ Built as planned: see §8.3 and §6.3. One change: the keys ask for a second pre
 - With no failure, does Hard Frost (permanently removing a seed) still earn its place?
 - Orders fall well short of 40% of income once the farm grows. Should the board, or its rewards, grow with the farm?
 - Should cleared meadows come with a reason to farm them, such as soil that starts rich?
-- Seeds now cost coins, so the first weeks lean on the 28 free starting seeds and the $10 purse. Does week 1 feel generous enough, and is the safety net ever needed?
+- Seeds now cost coins and a farm starts with 10 of them and $10. Is that enough for a first day, and when does the first trip to town come? The sim made it a median week 1 income of $96, against $146 with 28 seeds.
 - Should decorations do anything at all (bees nudging nearby Fruit, a bench as a place to end the day), or stay purely for looks?
 - Is a third piece of land worth having, such as an orchard north of the lane?
 - Iridium makes the last stretch of the Almanac long, with chance deciding much of it (an Iridium seed, or the Lucky Clover on a Gold harvest). Should there be a surer way?
