@@ -50,7 +50,19 @@ const SEASON_PAL = [
 /** The background is static, so it is painted once per render scale, season and cleared land, and reused. */
 interface Plate { ground: HTMLCanvasElement; props: HTMLCanvasElement; casters: Caster[]; scale: number; season: number; built: string }
 const plates = new Map<string, Plate>();
-const shadowLayer = typeof document === 'undefined' ? null : document.createElement('canvas');
+/**
+ * Each screen in view keeps its own shadow layer, so the layer is repainted only when its shadows
+ * move (see drawShadows), not every frame for every screen. Layers of screens out of view are dropped.
+ */
+const shadowLayers = new Map<string, HTMLCanvasElement>();
+const shadowsSeen = new Set<string>();
+function shadowLayer(id: string): HTMLCanvasElement | null {
+  if (typeof document === 'undefined') return null;
+  shadowsSeen.add(id);
+  let l = shadowLayers.get(id);
+  if (!l) { l = document.createElement('canvas'); shadowLayers.set(id, l); }
+  return l;
+}
 
 function line(ctx: CanvasRenderingContext2D, x1: number, y1: number, x2: number, y2: number) {
   ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
@@ -2082,6 +2094,8 @@ export function draw(ctx: CanvasRenderingContext2D, g: Game, view: View, t: numb
       ctx.restore();
     }
   }
+  for (const id of shadowLayers.keys()) if (!shadowsSeen.has(id)) shadowLayers.delete(id);
+  shadowsSeen.clear();
   // the vignette darkens the edges of the view, not of each screen in it
   const grd = ctx.createRadialGradient(vw / 2, vh / 2, vh * 0.45, vw / 2, vh / 2, Math.max(vw, vh * CW / CH) * 0.65);
   grd.addColorStop(0, 'rgba(90,60,30,0)');
@@ -2101,7 +2115,8 @@ function drawWoods(ctx: CanvasRenderingContext2D, g: Game, scale: number, plate:
   const sky = g.phase === 'intro' ? undefined : g.weather;
   ctx.drawImage(bg.ground, 0, 0, CW, CH);
   // the trees cast the same shadows as those inside the world, so no seam shows at its edge
-  if (shadowLayer) drawShadows(ctx, shadowLayer, scale, CW, CH, bg.casters, sunAt(sunUp(g), sky));
+  const layer = shadowLayer(woods.id);
+  if (layer) drawShadows(ctx, layer, scale, CW, CH, bg.casters, sunAt(sunUp(g), sky));
   ctx.drawImage(bg.props, 0, 0, CW, CH);
   drawGrade(ctx, sunUp(g), CW, CH, sky, { x: cam.x - sx * CW, y: cam.y - sy * CH, w: viewSize.w, h: viewSize.h });
 }
@@ -2152,7 +2167,8 @@ function drawScreen(ctx: CanvasRenderingContext2D, g: Game, view: View, t: numbe
   const day = sunUp(g);
   const sky = g.phase === 'intro' ? undefined : g.weather;
   // the sun's shadows: the plate's own casters, what has been placed, and the farmer
-  if (shadowLayer) {
+  const layer = shadowLayer(screen.id);
+  if (layer) {
     const fx = (g.player.x - wx) * TILE, fy = (g.player.y - wy) * TILE;
     const casters: Caster[] = bg.casters.concat(
       here.filter(f => (FIXTURE_H[f.id] ?? 18) > 0)
@@ -2167,7 +2183,7 @@ function drawScreen(ctx: CanvasRenderingContext2D, g: Game, view: View, t: numbe
       const tall = c.seed.crop === 'sunflower' || c.seed.crop === 'corn' ? 30 : 14;
       casters.push({ kind: 'round', x: x * TILE + TILE / 2, y: y * TILE + TILE - 8, r: 4 + 5 * grown, h: 4 + tall * grown });
     }
-    drawShadows(ctx, shadowLayer, scale, CW, CH, casters, sunAt(day, sky));
+    drawShadows(ctx, layer, scale, CW, CH, casters, sunAt(day, sky));
   }
   ctx.drawImage(bg.props, 0, 0, CW, CH);
   const amb: Ambience = {

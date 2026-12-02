@@ -37,13 +37,34 @@ export function sunAt(day: number, sky?: string): Sun {
   return { ux: sx / n, uy: sy / n, len, alpha };
 }
 
-/** Paint every shadow opaque into `layer`, then lay the layer down once, so overlaps don't double up. */
+/** What each layer last held, so a layer whose shadows haven't moved is laid down again as it is. */
+const painted = new WeakMap<HTMLCanvasElement, string>();
+
+/**
+ * Paint every shadow opaque into `layer`, then lay the layer down once, so overlaps don't double up.
+ * The layer is repainted only when the casters or the sun move: hundreds of ellipses painted afresh
+ * every frame push Firefox's canvas into drawing in software.
+ */
 export function drawShadows(ctx: CanvasRenderingContext2D, layer: HTMLCanvasElement, scale: number,
   w: number, h: number, casters: readonly Caster[], sun: Sun) {
   if (sun.alpha <= 0.005) return;
   if (layer.width !== Math.round(w * scale) || layer.height !== Math.round(h * scale)) {
     layer.width = Math.round(w * scale); layer.height = Math.round(h * scale);
   }
+  // the sun's line, to a thousandth, and every caster: a few numbers per caster, cheap beside painting
+  let key = `${layer.width}x${layer.height} ${scale} ${Math.round(sun.ux * 1000)} ${Math.round(sun.uy * 1000)} ${Math.round(sun.len * 1000)}`;
+  for (const c of casters) key += c.kind === 'round' ? ` ${c.x},${c.y},${c.r},${c.h}` : ` ${c.x0},${c.x1},${c.y},${c.depth},${c.h}`;
+  if (painted.get(layer) !== key) {
+    painted.set(layer, key);
+    paintShadows(layer, scale, casters, sun);
+  }
+  ctx.save();
+  ctx.globalAlpha = sun.alpha;
+  ctx.drawImage(layer, 0, 0, w, h);
+  ctx.restore();
+}
+
+function paintShadows(layer: HTMLCanvasElement, scale: number, casters: readonly Caster[], sun: Sun) {
   const l = layer.getContext('2d')!;
   l.setTransform(1, 0, 0, 1, 0, 0);
   l.clearRect(0, 0, layer.width, layer.height);
@@ -69,10 +90,6 @@ export function drawShadows(ctx: CanvasRenderingContext2D, layer: HTMLCanvasElem
       l.closePath(); l.fill();
     }
   }
-  ctx.save();
-  ctx.globalAlpha = sun.alpha;
-  ctx.drawImage(layer, 0, 0, w, h);
-  ctx.restore();
 }
 
 function convexHull(points: number[][]): number[][] {
