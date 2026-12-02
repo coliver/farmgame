@@ -112,15 +112,6 @@ function buildBackground(scale: number, season: number, land: readonly LandId[],
         ctx.ellipse(px + 6 + hash(x, y, k) * 28, py + 6 + hash(x, y, k + 4) * 28, 2.5, 1.6, 0, 0, Math.PI * 2);
         ctx.fill();
       }
-      if (season === 3) {
-        // the lane keeps its ruts, but snow lies everywhere else on it
-        ctx.fillStyle = 'rgba(244,246,250,0.75)';
-        for (let k = 0; k < 4; k++) {
-          ctx.beginPath();
-          ctx.ellipse(px + hash(x, y, k + 190) * 40, py + hash(x, y, k + 195) * 40, 10 + hash(x, y, k + 200) * 8, 4 + hash(x, y, k + 205) * 3, 0, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      }
     } else if (t === 'field') {
       ctx.fillStyle = C.fieldGround; ctx.fillRect(px, py, TILE, TILE);
       ctx.fillStyle = C.inkSoft;
@@ -133,16 +124,31 @@ function buildBackground(scale: number, season: number, land: readonly LandId[],
         ctx.beginPath(); ctx.ellipse(px + 6 + hash(x, y, 31) * 28, py + 6 + hash(x, y, 32) * 28, 2.6, 1.8, 0, 0, Math.PI * 2);
         ctx.fill(); ctx.stroke();
       }
-      // winter lays snow over the bare field, drifted in soft overlapping banks
-      if (season === 3) {
-        ctx.fillStyle = 'rgba(244,246,250,0.82)';
-        for (let k = 0; k < 4; k++) {
-          ctx.beginPath();
-          ctx.ellipse(px + hash(x, y, k + 140) * 40, py + hash(x, y, k + 150) * 40, 12 + hash(x, y, k + 160) * 10, 6 + hash(x, y, k + 170) * 5, 0, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      }
     }
+  }
+
+  // Winter's snow, laid once all the ground is down: drawn tile by tile with the ground, each tile
+  // would cut off the drifts of the ones before it. It keeps to the ground it falls on.
+  if (season === 3) {
+    const drifts = (kind: Tile, alpha: number, each: (x: number, y: number, k: number) => [number, number, number, number]) => {
+      const tiles: [number, number][] = [];
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (ground(x, y) === kind) tiles.push([x, y]);
+      if (!tiles.length) return;
+      ctx.save();
+      ctx.beginPath();
+      for (const [x, y] of tiles) ctx.rect(x * TILE, y * TILE, TILE, TILE);
+      ctx.clip();
+      ctx.fillStyle = `rgba(244,246,250,${alpha})`;
+      for (const [x, y] of tiles) for (let k = 0; k < 4; k++) {
+        const [ex, ey, rx, ry] = each(x, y, k);
+        ctx.beginPath(); ctx.ellipse(x * TILE + ex, y * TILE + ey, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.restore();
+    };
+    // the lane keeps its ruts, but snow lies everywhere else on it
+    drifts('path', 0.75, (x, y, k) => [hash(x, y, k + 190) * 40, hash(x, y, k + 195) * 40, 10 + hash(x, y, k + 200) * 8, 4 + hash(x, y, k + 205) * 3]);
+    // the bare field, drifted in soft overlapping banks
+    drifts('field', 0.82, (x, y, k) => [hash(x, y, k + 140) * 40, hash(x, y, k + 150) * 40, 12 + hash(x, y, k + 160) * 10, 6 + hash(x, y, k + 170) * 5]);
   }
 
   if (screen.id !== 'road' && screen.tiles.some((t, i) => t === 'path' && i >= LANE_Y * W && i < (LANE_Y + 1) * W)) { // the road is a winding trail, not the straight lane
