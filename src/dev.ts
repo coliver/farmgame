@@ -6,7 +6,7 @@ import {
   CROPS, EDITION_TEXT, FEASTS, FEAST_ORDER, FIXTURES, FORECASTS, HEIRLOOMS, WEATHER, LAND_ORDER, SEASON_NAMES, SHED_ORDER, TUNING, WORKS, WORK_ORDER, inSeason, seasonList,
   type CropId, type Edition, type FixtureId, type ForecastId, type FeastId, type HeirloomId, type WeatherId, type WorkId,
 } from './data';
-import { canSize, cheats, dayLength, facingTile, plotAt, refreshHand, seasonIdx, setCalendar, yearOf, say, type Game, type Plot } from './game';
+import { canSize, cheats, clockText, dayLength, facingTile, wakeAt, plotAt, refreshHand, seasonIdx, setCalendar, yearOf, say, type Game, type Plot } from './game';
 
 const HEIRLOOM_IDS = Object.keys(HEIRLOOMS) as HeirloomId[];
 const FORECAST_IDS = Object.keys(FORECASTS) as ForecastId[];
@@ -106,12 +106,20 @@ export function setWork(g: Game, id: WorkId, stage: number): number {
 
 /**
  * Change this week's weather now, not at the next dawn: showers and snow water every tilled plot at
- * once, and a day that has lost its long hours is cut to what is left.
+ * once, and Long days slow the clock from now on.
  */
 export function setWeather(g: Game, id: WeatherId) {
   g.weather = id;
   if (id === 'showers' || id === 'snow') for (const p of g.plots) if (p.tilled) p.watered = true;
-  g.minutes = Math.min(g.minutes, dayLength(g) - 1);
+}
+
+/**
+ * Set the clock to an hour, 6 for 6 am up to 25 for 1 am, kept within the day. Returns the hour it
+ * shows. Long Day still time is left as it is.
+ */
+export function setHour(g: Game, hour: number) {
+  g.minutes = Math.min(dayLength(g) - 1, Math.max(0, Math.floor(hour) * 60 - wakeAt(g)));
+  return Math.floor((wakeAt(g) + g.minutes) / 60);
 }
 
 /** Record a feast as hosted at the fair that closed `year`, in place of any held that year. */
@@ -138,6 +146,11 @@ export function removeAllWorks(g: Game): number {
 
 const num = (root: ParentNode, name: string) => Number((root.querySelector(`[name="${name}"]`) as HTMLInputElement).value);
 const val = (root: ParentNode, name: string) => (root.querySelector(`[name="${name}"]`) as HTMLInputElement).value;
+/** The hours the clock can be set to: 6 am to 1 am. */
+const HOURS: [string, string][] = Array.from({ length: 20 }, (_, i) => {
+  const h = 6 + i;
+  return [String(h), `${((h + 11) % 12) + 1} ${h % 24 < 12 ? 'am' : 'pm'}`];
+});
 const options = (items: [string, string][], chosen = '') =>
   items.map(([v, label]) => `<option value="${v}"${v === chosen ? ' selected' : ''}>${label}</option>`).join('');
 const range = (n: number) => Array.from({ length: n }, (_, i) => i + 1);
@@ -193,7 +206,9 @@ function panelHtml(g: Game) {
         <button data-dev="feast">Host</button><button data-dev="noFeasts">Clear</button></div>
       <p class="hint">A feast decks the farm for week 1 of the next year's Spring.</p></section>
     <section><h3>Time</h3>
-      <label class="check"><input name="freeTime" type="checkbox"${cheats.freeTime ? ' checked' : ''}> Actions and steps cost no time</label></section>
+      <div class="row"><select name="hour" aria-label="Hour">${options(HOURS)}</select>
+        <button data-dev="hour">Set the clock</button></div>
+      <label class="check"><input name="freeTime" type="checkbox"${cheats.freeTime ? ' checked' : ''}> Stop the clock</label></section>
     <section><h3>Crops</h3>
       <div class="row"><button data-dev="ripenAll">Ripen all</button><button data-dev="ripenOne">Ripen faced</button></div>
       <div class="row"><button data-dev="removeAll">Remove all</button><button data-dev="removeOne">Remove faced</button></div></section>
@@ -272,6 +287,10 @@ export function mountDevMenu(host: DevHost) {
       clearAllLand(g); buildAllWorks(g);
       done('Every heirloom, fixture, meadow and work is yours.');
     },
+    hour: g => {
+      setHour(g, num(panel, 'hour'));
+      done(`It is ${clockText(g)}.`);
+    },
     ripenAll: g => done(`${ripenCrops(g)} crops ripe.`),
     ripenOne: g => { const n = ripenCrops(g, true); done(n ? 'Ripe.' : 'No crop on the tile you face.'); },
     removeAll: g => done(`${removeCrops(g)} crops pulled up.`),
@@ -287,7 +306,7 @@ export function mountDevMenu(host: DevHost) {
   panel.addEventListener('change', e => {
     if ((e.target as HTMLInputElement).name !== 'freeTime') return;
     cheats.freeTime = (e.target as HTMLInputElement).checked;
-    done(cheats.freeTime ? 'Time is stopped: nothing costs daylight.' : 'Daylight runs as normal.');
+    done(cheats.freeTime ? 'The clock is stopped.' : 'The clock runs as normal.');
   });
   tab.addEventListener('click', () => toggle());
   window.addEventListener('keydown', e => {

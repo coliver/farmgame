@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from 'vitest';
-import { FIELD, cheats, feastShowing, interact, move, newRun, plotAt, seasonIdx, setCalendar, type Game } from '../src/game';
+import { FIELD, cheats, feastShowing, newRun, plotAt, seasonIdx, setCalendar, tick, clockText, type Game } from '../src/game';
 import { devWanted } from '../src/dev-flag';
-import { setWeather, clearFeasts, setFeast, removeAllWorks, setWork, buildAllWorks, clearAllLand, giveFixture, giveForecast, giveHeirloom, giveMoney, giveSeeds, mountDevMenu, removeCrops, ripenCrops, setMoney } from '../src/dev';
+import { setHour, setWeather, clearFeasts, setFeast, removeAllWorks, setWork, buildAllWorks, clearAllLand, giveFixture, giveForecast, giveHeirloom, giveMoney, giveSeeds, mountDevMenu, removeCrops, ripenCrops, setMoney } from '../src/dev';
 import { HEIRLOOMS, LAND_ORDER, SHED_ORDER, TUNING, WORKS, WORK_ORDER } from '../src/data';
 
 function farm() {
@@ -128,31 +128,37 @@ describe('dev feasts', () => {
 });
 
 describe('dev weather', () => {
-  it('showers water tilled plots now; a lost long day cannot leave the clock past its end', () => {
+  it('showers water tilled plots now', () => {
     const g = farm();
     const wet = plant(g, FIELD.x0, FIELD.y0);
     wet.watered = false;
     setWeather(g, 'showers');
     expect(g.weather).toBe('showers');
     expect(wet.watered).toBe(true);
-    setWeather(g, 'long');
-    g.minutes = TUNING.dayMinutes + 100;
-    setWeather(g, 'fair');
-    expect(g.minutes).toBe(TUNING.dayMinutes - 1);
   });
 });
 
-describe('dev free time', () => {
-  it('steps and actions cost no daylight while it is on, and cost it again once off', () => {
+describe('dev clock', () => {
+  it('sets the hour, kept within the day, and from 4 am with Early Riser', () => {
     const g = farm();
-    g.player = { x: FIELD.x0, y: FIELD.y0 - 2, facing: 'down' };
+    expect(setHour(g, 20)).toBe(20);
+    expect(clockText(g)).toBe('8:00 pm');
+    expect(setHour(g, 30)).toBe(25); // past 2 am: the day's last minute
+    expect(setHour(g, 3)).toBe(6);
+    g.heirlooms = ['earlyRiser'];
+    expect(setHour(g, 4)).toBe(4);
+  });
+});
+
+describe('dev stopped clock', () => {
+  it('the clock stands still while it is on, and runs again once off', () => {
+    const g = farm();
     cheats.freeTime = true;
     try {
-      move(g, 'down');
-      interact(g); // till
+      tick(g, 60_000);
       expect(g.minutes).toBe(0);
     } finally { cheats.freeTime = false; }
-    move(g, 'up');
+    tick(g, 60_000);
     expect(g.minutes).toBeGreaterThan(0);
   });
 });
