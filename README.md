@@ -4,7 +4,7 @@ A cozy, walkable farming game where your seeds are a deck of cards. Plant, tend 
 
 **[Play it in your browser](https://coliver.github.io/farmgame/)**
 
-![The farm at ten to three on a summer afternoon, in the second week: tomatoes, corn, melons, beans and sunflowers in joined, furrowed beds across the field and the cleared west meadow, two Sprinklers among them; short afternoon shadows under the trees, house and scarecrow; flower beds, a bench, a bee skep, stepping stones, a fence and a lantern about the yard; bramble still covering the east meadow; the week's three orders (one ticked off), the clock, the buttons for the Almanac, help, farmer, sound and music, two heirlooms, Forecasts and the basket around it, and the tray of summer seeds below](docs/screenshot.webp)
+![The farm at 10:30 am on a summer morning: melons, corn, tomatoes, beans and sunflowers in joined, furrowed beds across the field, with Sprinklers, a scarecrow, stepping stones, a fence, a flower bed, a bee skep, a bench and a lantern; bramble still covering both meadows; the farmer facing a dry tomato, tagged "E Water Tomato"; the week's three orders, the clock, the buttons for the Almanac, help, farmer, sound and music, the heirlooms, Forecasts, shed and basket around it, and the seed tray below](docs/screenshot.webp)
 
 Design, roadmap and the reasons Yield moved from a roguelike to a cozy game: [GDD.md](GDD.md). This repository holds the playable prototype.
 
@@ -33,18 +33,18 @@ Every push to `main` runs the tests, builds the game and publishes it to GitHub 
 
 ## How to play
 
-1. **Seeds are stock.** The tray offers every kind in your Pouch that grows this season, with how many you hold, and planting uses one. Buy more by the packet from the seed shelf at the Shipping Bin (a packet is 5 seeds, for about half what they would fetch grown, and takes no daylight), or save a seed from produce at the compost heap. Walk to the field, till a plot, plant a seed and water it every day it is growing. If you ever have no seeds, nothing growing, nothing to sell and too little for a packet, a neighbour leaves one by the gate.
-2. **Daylight sets the pace.** Walking and farm actions move the clock. At sunset you head home to sleep; you can also sleep early at the farmhouse door. A tag at the tile you face says what `E` will do there and how many minutes it costs.
+1. **Seeds are stock.** The tray offers every kind in your Pouch that grows this season, with how many you hold, and planting uses one. Buy more by the packet from the seed shelf at the Shipping Bin (a packet is 5 seeds, for about half what they would fetch grown; the clock stops while the bin is open), or save a seed from produce at the compost heap. Walk to the field, till a plot, plant a seed and water it every day it is growing. If you ever have no seeds, nothing growing, nothing to sell and too little for a packet, a neighbour leaves one by the gate.
+2. **The clock runs in real time.** A day runs from 6 am to 2 am in 14 real minutes, as in Stardew Valley, and stops whenever a panel is open. The sun sets at 8 pm; at 2 am you head home to sleep, or sleep early at the farmhouse door. A tag at the tile you face says what `E` will do there.
 3. **Sell anything.** Harvested produce goes into your Basket. At the Shipping Bin, pick any produce and sell it, or use **Sell all** to empty the Basket once you confirm. Each crop has a price; Silver sells for 1.5×, Gold 2×, Iridium 3×. Sort the cards by harvest order, crop, family, quality or price.
 4. **Fill orders.** Each week posts three orders, such as "3 Carrots", "4 Roots, Silver or better", "Three Sisters" or "4 different crops". Pick exactly what one asks for and fill it at the bin for about four times what the produce would sell for, and sometimes a new seed. Unfilled orders lapse quietly at the end of the week.
 5. **Visit the Traveling Cart.** Every week runs 5 days; then the Cart calls with two Heirlooms, two packs (Seed Packets or Forecast Packs), everything for the farm, and Works.
-6. **Make the farm your own.** The Cart can clear the bramble meadows at either end of the field for more ground, and sells Sprinklers, stepping stones, fences, flower beds, a bee skep, lanterns, benches and a scarecrow. Place them with `R` on grass or untilled field; `U` lifts one back into your shed whenever you like, for nothing. Stepping stones, like the lane, take 3 minutes a step instead of 5.
+6. **Make the farm your own.** The Cart can clear the bramble meadows at either end of the field for more ground, and sells Sprinklers, stepping stones, fences, flower beds, a bee skep, lanterns, benches and a scarecrow. Place them with `R` on grass or untilled field; `U` lifts one back into your shed whenever you like, for nothing. You walk faster on stepping stones, as on the lane.
 
 **Works** are for the coins left over. The Cart builds improvements a stage at a time, $1,000, then $2,500, then $5,000: ducks, a jetty and a willow for the pond; roses, thatch and a dovecote for the farmhouse; cobbles, gates and lamps for the lane; blossom, an owl with nesting birds and an old oak with a swing around the edge. They earn nothing.
 
 **The harvest feast** can be hosted once at each fair: a Supper ($1,000), a Feast ($4,000) or a Grand feast ($10,000). Lanterns, then bunting, then fireworks at dusk deck the farm for the first week of Spring, and a pennant stays on the farmhouse.
 
-**Heirlooms** are kept for good: no slots, no selling. Ten of them, from more daylight and a bigger watering can to now and then an extra produce and a better price for each family of crop.
+**Heirlooms** are kept for good: no slots, no selling. Ten of them, from an earlier start and a bigger watering can to now and then an extra produce and a better price for each family of crop.
 
 **Forecasts** are single-use cards, two at a time (`Z` and `X`): Rain, Heatwave and Long Day change the day; Lightning and Twin Moon give the selected seed an edition; Hard Frost removes it from the Pouch for good.
 
@@ -54,7 +54,7 @@ Every push to `main` runs the tests, builds the game and publishes it to GitHub 
 
 **Seasons** last three weeks, and each has its own 6–8 crops. A crop caught out of season doesn't wither: it sleeps in the ground (a moon marks it) and wakes when its season comes round, or you can pull it up for free with `U`. Each new season brings a bundle of its seeds, shown at the last Cart of the season before.
 
-**Weather** changes each week and never does harm: Showers or Snow water the field for you, a Warm spell grows crops two days a night, Long days add daylight, and a Market week pays $1 more for every produce. The week's glyph sits beside its name in the top bar.
+**Weather** changes each week and never does harm: Showers or Snow water the field for you, a Warm spell grows crops two days a night, Long days slow the clock, and a Market week pays $1 more for every produce. The week's glyph sits beside its name in the top bar.
 
 **The Almanac** (`B`) is the long game: a book of every crop at every quality, every kind of order you fill and every heirloom, 89 entries in all. A higher quality fills the lower marks too. Open it with `B` or the book button (on a touch screen, from ☰ Satchel). A new entry stamps a notice and dots the button, and hovering or tapping anything in the book says when you found it or how to. Complete a set and a keepsake, for decoration only, waits in your shed: a sundial, a birdbath, a corn dolly, a weathervane, a market stall or an heirloom chest.
 

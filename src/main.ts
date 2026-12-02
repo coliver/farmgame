@@ -4,7 +4,7 @@ import { ambience, play, toggleMusic, toggleMuted } from './audio';
 import {
   buy, buyHomestead, buyWork, buySeeds, choosePack, choosePlacing, compostProduce, compostSeed, cyclePlacing, fertilise, fillOrder, fillable, hostFeast, interact,
   leaveFair, leaveShop, move, newRun, nextStage, onPath, placeFixture, saveSeed, say, selectSeed, sellAll, sellSelected, skipPack,
-  dayLength, facingTile, feastHosted, plotAt, seeAlmanac, sleep, toggleShip, untill, useForecast, walkable, type Dir, type Game,
+  clockText, facingTile, feastHosted, stepMs, sunUp, tick, plotAt, seeAlmanac, sleep, toggleShip, untill, useForecast, walkable, type Dir, type Game,
 } from './game';
 import { PAGE_IDS, type PageId } from './almanac';
 import { CH, CW, actFor, draw, drawPortrait, type View } from './render';
@@ -12,7 +12,7 @@ import { look, randomLook, replaceLook, setLook, type Part } from './farmer';
 import { loadGame, saveGame } from './save';
 import { devWanted } from './dev-flag';
 import { setSortMode, type SortMode } from './sort';
-import { CROPS, WORK_ORDER, type CropId, type FixtureId } from './data';
+import { ACT_MS, CROPS, HOLDS, WORK_ORDER, type CropId, type FixtureId } from './data';
 import {
   FEAST_KEYS, WORK_KEYS, armFrost, askSellAll, askWork, workAsked, frostArmed, initTips, openBook, pickEntry, renderAll, renderToasts, sellAllAsked, turnPage, turnTo,
 } from './ui';
@@ -95,6 +95,17 @@ function music() {
   play('select');
 }
 
+/** A farming action's pose is still playing, and holds the farmer until it ends. */
+function busy(now = performance.now()) {
+  const a = view.act;
+  return !!a && HOLDS.has(a.kind) && now - a.at < ACT_MS[a.kind];
+}
+
+/** A farming action: refused while the last one's pose still plays. */
+function work(fn: () => void) {
+  if (!busy()) after(fn);
+}
+
 function after(fn: () => void) {
   const day = g.dayCount;
   // The tile and crop are noted first: a harvest has lifted the crop by the time it is drawn.
@@ -119,7 +130,8 @@ const KEY_DIR: Record<string, Dir> = {
 };
 const held: Dir[] = [];
 let lastStep = 0;
-const STEP_MS = 135;
+/** How long the step just taken lasts: quicker on the lane and the stepping stones. */
+let stepGap = 0;
 
 /** A direction pressed. A new direction only turns, so you can face a plot without stepping onto
  *  it; while the direction stays held, the frame loop walks. */
@@ -127,8 +139,8 @@ function pressDir(dir: Dir) {
   if (held.includes(dir)) return;
   held.unshift(dir);
   const now = performance.now();
-  if (g.player.facing !== dir) { g.player.facing = dir; lastStep = now + 60; refresh(); }
-  else tryStep(dir, now);
+  if (g.player.facing !== dir) { g.player.facing = dir; lastStep = now + 60; stepGap = 0; refresh(); }
+  else if (!busy(now)) tryStep(dir, now);
 }
 function releaseDir(dir: Dir) {
   const i = held.indexOf(dir);
@@ -145,6 +157,7 @@ function tryStep(dir: Dir, now: number) {
   }
   else { view.fromX = g.player.x; view.fromY = g.player.y; }
   lastStep = now;
+  stepGap = stepMs(g, g.player.x, g.player.y);
   refresh();
 }
 
@@ -285,10 +298,10 @@ window.addEventListener('keydown', e => {
   }
   if (e.repeat) return;
   switch (e.code) {
-    case 'KeyE': case 'Space': after(() => interact(g)); break;
-    case 'KeyF': after(() => fertilise(g)); break;
+    case 'KeyE': case 'Space': work(() => interact(g)); break;
+    case 'KeyF': work(() => fertilise(g)); break;
     case 'KeyR': after(() => placeFixture(g)); break;
-    case 'KeyU': after(() => untill(g)); break;
+    case 'KeyU': work(() => untill(g)); break;
     case 'KeyT': cyclePlacing(g, e.shiftKey ? -1 : 1); refresh(); break;
     case 'KeyZ': after(() => tryForecast(0)); break;
     case 'KeyX': after(() => tryForecast(1)); break;
@@ -370,10 +383,10 @@ document.addEventListener('click', e => {
   askWork(null);
   switch (el.dataset.act) {
     case 'begin': begin(); break;
-    case 'act': if (farming()) after(() => interact(g)); return;
-    case 'fertilise': if (farming()) after(() => fertilise(g)); return;
+    case 'act': if (farming()) work(() => interact(g)); return;
+    case 'fertilise': if (farming()) work(() => fertilise(g)); return;
     case 'place': if (farming()) after(() => placeFixture(g)); return;
-    case 'untill': if (farming()) after(() => untill(g)); return;
+    case 'untill': if (farming()) work(() => untill(g)); return;
     case 'drawer': setDrawer(!document.getElementById('app')!.classList.contains('drawer-open')); return;
     case 'seed': selectSeed(g, i); break;
     case 'forecast': if (farming()) after(() => tryForecast(i)); return;
@@ -447,14 +460,21 @@ function flash(text: string) {
 
 // ---------------------------------------------------------------- loop
 
-let lastToast = 0;
+let lastToast = 0, lastFrame = 0;
 function frame(now: number) {
-  if (farming() && held.length && now - lastStep >= STEP_MS) tryStep(held[0], now);
+  // the clock: a long gap (a hidden tab, a stall) counts as a moment, not as lost time
+  const dt = lastFrame ? Math.min(250, now - lastFrame) : 0;
+  lastFrame = now;
+  const day = g.dayCount, shown = clockText(g);
+  tick(g, dt);
+  if (g.dayCount !== day) { view.fromX = g.player.x; view.fromY = g.player.y; view.act = null; }
+  if (g.dayCount !== day || clockText(g) !== shown) refresh();
+  if (farming() && held.length && !busy(now) && now - lastStep >= stepGap) tryStep(held[0], now);
   view.look = look();
   draw(ctx, g, view, now, SCALE);
   const portrait = g.modal === 'farmer' ? document.getElementById('farmer-preview') as HTMLCanvasElement | null : null;
   if (portrait) drawPortrait(portrait, view.look, now, calm);
-  ambience({ active: farming(), day: g.minutes / dayLength(g), season: (g.season - 1) % 4 });
+  ambience({ active: farming(), day: sunUp(g), season: (g.season - 1) % 4 });
   if (now - lastToast > 200) { renderToasts(g); lastToast = now; }
   requestAnimationFrame(frame);
 }

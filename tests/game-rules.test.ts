@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   FIELD, SPAWN, basketSize, buy, choosePack, clockText, compostProduce, compostSeed,
-  dayLength, facingTile, fertilise, fillOrder, fillable, fixtureAt, interact, buySeeds, saveSeed,
+  dayLength, facingTile, fertilise, msPerMinute, sunUp, tick, fillOrder, fillable, fixtureAt, interact, buySeeds, saveSeed,
   leaveShop, move, newRun, placeFixture, plotAt, refreshHand, selectSeed, selectedProduce,
   sellSelected, previewAction, skipPack, sleep, tileAt, toggleShip, untill, useForecast, type Game,
 } from '../src/game';
@@ -41,8 +41,11 @@ describe('map and derived values', () => {
   it('formats the clock across morning, afternoon and past midnight', () => {
     const g = farm();
     expect(clockText(g)).toBe('6:00 am');
-    g.minutes = 7 * 60 + 5; expect(clockText(g)).toBe('1:05 pm');
+    g.minutes = 7 * 60 + 5; expect(clockText(g)).toBe('1:00 pm'); // in ten-minute steps
+    g.minutes = 7 * 60 + 19.9; expect(clockText(g)).toBe('1:10 pm');
     g.minutes = 19 * 60; expect(clockText(g)).toBe('1:00 am');
+    g.heirlooms = ['earlyRiser'];
+    g.minutes = 0; expect(clockText(g)).toBe('4:00 am');
   });
 
   it('heirlooms change day length and basket size', () => {
@@ -67,18 +70,22 @@ describe('map and derived values', () => {
   });
 });
 
-describe('the last action of the day lands before nightfall', () => {
-  /** One minute of daylight left, facing the first field plot. */
+describe('the last action of the day counts that night', () => {
+  /** One minute before 2 am, facing the first field plot. */
   function dusk(g = farm()) {
     faceField(g);
     g.minutes = dayLength(g) - 1;
     return g;
   }
+  /** Let the last minute run out. */
+  const bedtime = (g: Game) => tick(g, msPerMinute(g));
 
   it('watering counts for that night, and the plot wakes up dry', () => {
     const g = dusk();
     const p = planted(g, 'carrot');
     interact(g);
+    expect(g.dayInWeek).toBe(1);
+    bedtime(g);
     expect(g.dayInWeek).toBe(2);
     expect(p.crop!.age).toBe(1);
     expect(p.watered).toBe(false);
@@ -102,6 +109,7 @@ describe('the last action of the day lands before nightfall', () => {
     const g = dusk();
     planted(g, 'carrot').crop!.ripe = true;
     interact(g);
+    bedtime(g);
     expect(g.dayInWeek).toBe(2);
     expect(g.basket).toHaveLength(1);
   });
@@ -111,6 +119,7 @@ describe('the last action of the day lands before nightfall', () => {
     const p = planted(g, 'strawberry');
     p.crop!.ripe = true; p.watered = true;
     interact(g);
+    bedtime(g);
     expect(p.crop!.age).toBe(1);
   });
 });
@@ -123,7 +132,7 @@ describe('un-tilling', () => {
     Object.assign(p, { tilled: true, watered: true, richness: 2 });
     untill(g);
     expect(p).toMatchObject({ tilled: false, watered: false, richness: 2 });
-    expect(g.minutes).toBe(TUNING.untillCost);
+    expect(g.minutes).toBe(0);
     expect(g.cues).toEqual(['untill']);
     g.shed = { sprinkler: 1 }; g.placing = 'sprinkler';
     placeFixture(g);
@@ -146,25 +155,52 @@ describe('un-tilling', () => {
   });
 });
 
-describe('movement and daylight', () => {
-  it('blocks movement into solid tiles without spending time', () => {
+describe('movement and the clock', () => {
+  it('blocks movement into solid tiles; steps cost no clock time', () => {
     const g = farm();
     g.player = { ...SPAWN, facing: 'down' };
     expect(move(g, 'up')).toBe(false); // the door
-    expect(g.minutes).toBe(0);
     expect(move(g, 'down')).toBe(true);
-    expect(g.minutes).toBe(TUNING.stepCost);
+    expect(g.minutes).toBe(0);
   });
 
-  it('passing out at sunset ends the day and returns you home', () => {
+  it('the clock runs in real time: 6 am to 2 am in 14 minutes', () => {
     const g = farm();
+    expect(dayLength(g)).toBe(20 * 60);
+    tick(g, 7000);
+    expect(clockText(g)).toBe('6:10 am');
+    tick(g, 14 * 60 * 1000 - 7000 - 1);
+    expect(g.dayInWeek).toBe(1);
+    expect(clockText(g)).toBe('1:50 am');
+  });
+
+  it('stands still while a panel is open, and before the farm begins', () => {
+    const g = farm();
+    g.modal = 'ship'; tick(g, 60_000);
+    expect(g.minutes).toBe(0);
+    g.modal = null; g.phase = 'intro'; tick(g, 60_000);
+    expect(g.minutes).toBe(0);
+  });
+
+  it('says so at midnight, and at 2 am sends you home to bed', () => {
+    const g = farm();
+    g.minutes = 18 * 60 - 1; // 11:59 pm
+    tick(g, 2 * msPerMinute(g));
+    expect(g.log.some(l => l.text.startsWith('Midnight'))).toBe(true);
     g.minutes = dayLength(g) - 1;
     g.player = { x: 10, y: 5, facing: 'right' };
-    move(g, 'right');
+    tick(g, msPerMinute(g));
     expect(g.dayInWeek).toBe(2);
     expect(g.minutes).toBe(0);
     expect(g.player).toMatchObject(SPAWN);
-    expect(g.log.some(l => l.text.includes('sun sets'))).toBe(true);
+    expect(g.log.some(l => l.text.includes('2 am'))).toBe(true);
+  });
+
+  it('the sun is up from 6 am to 8 pm, and the evening after stays night', () => {
+    const g = farm();
+    expect(sunUp(g)).toBe(0);
+    g.minutes = 7 * 60; expect(sunUp(g)).toBe(0.5);
+    g.minutes = 16 * 60; expect(sunUp(g)).toBe(1);
   });
 
   it('refuses actions once the day is already spent', () => {
@@ -243,7 +279,7 @@ describe('interact', () => {
     g.can = 5;
     interact(g);
     expect(p.watered).toBe(true);
-    expect(g.minutes).toBe(TUNING.waterCost);
+    expect(g.minutes).toBe(0);
     interact(g);
     expect(lastText(g)).toBe('Kale: ripe in 2 days.');
     p.crop!.age = 1;
@@ -412,7 +448,10 @@ describe('forecasts', () => {
     useForecast(g, 0);
     expect(p.crop!.ripe).toBe(true);
     useForecast(g, 0);
-    expect(dayLength(g)).toBe(TUNING.dayMinutes + 180);
+    tick(g, 180 * msPerMinute(g)); // three hours stand still
+    expect(g.minutes).toBe(0);
+    tick(g, msPerMinute(g));
+    expect(g.minutes).toBeCloseTo(1);
   });
 
   it('seed forecasts need a selected seed', () => {
@@ -780,15 +819,14 @@ describe('previewAction', () => {
   ];
 
   for (const [name, setup, label] of cases) {
-    it(`${name}: says what E does and charges what it says`, () => {
+    it(`${name}: says what E does`, () => {
       const g = farm();
       setup(g);
       const p = previewAction(g);
       if (label === null) { expect(p).toBeNull(); return; }
       expect(p!.label.startsWith(label)).toBe(true);
-      const before = g.minutes;
       interact(g);
-      expect(g.minutes - before).toBe(p!.minutes ?? 0);
+      expect(g.minutes).toBe(0);
       if (p!.kind === 'blocked') expect(g.cues).toContain('deny');
     });
   }
@@ -799,15 +837,6 @@ describe('previewAction', () => {
     plotAt(g, fx, fy)!.tilled = true;
     g.hand = [{ uid: 1, crop: 'cabbage', edition: 'none' }];
     g.selected = 0;
-    expect(previewAction(g)).toMatchObject({ label: 'Plant Cabbage', minutes: TUNING.plantCost, kind: 'go' });
-  });
-
-  it('warns when the action would use up the day', () => {
-    const g = farm();
-    faceField(g);
-    g.minutes = dayLength(g) - TUNING.tillCost;
-    expect(previewAction(g)!.endsDay).toBe(true);
-    g.minutes -= 1;
-    expect(previewAction(g)!.endsDay).toBe(false);
+    expect(previewAction(g)).toEqual({ label: 'Plant Cabbage', kind: 'go' });
   });
 });

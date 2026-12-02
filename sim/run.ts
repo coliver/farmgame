@@ -18,6 +18,7 @@ const HELP = `Simulate farms through the game's real rules.
   --order WHAT       buy "land" or "sprinklers" first (land)
   --sprinklers N     the most Sprinklers owned (12)
   --water-cap N      stop planting while N crops need watering by hand (no limit)
+  --day N            real minutes from 6 am to 2 am (14)
   --idle             buy nothing
   --no-works         build no works and host no feasts
   --json             print every farm's weeks as JSON (weekly report only)`;
@@ -75,7 +76,7 @@ async function main() {
     args: process.argv.slice(2), allowPositionals: true,
     options: {
       farms: { type: 'string' }, weeks: { type: 'string' }, order: { type: 'string' }, sprinklers: { type: 'string' },
-      'water-cap': { type: 'string' }, idle: { type: 'boolean' }, 'no-works': { type: 'boolean' }, json: { type: 'boolean' }, help: { type: 'boolean' },
+      'water-cap': { type: 'string' }, day: { type: 'string' }, idle: { type: 'boolean' }, 'no-works': { type: 'boolean' }, json: { type: 'boolean' }, help: { type: 'boolean' },
     },
   });
   const mode = positionals[0] ?? 'weekly';
@@ -87,6 +88,7 @@ async function main() {
     sprinklers: count(v.sprinklers, DEFAULTS.sprinklers, 'sprinklers', 0),
     waterCap: count(v['water-cap'], DEFAULTS.waterCap, 'water-cap', 0),
     works: !v['no-works'],
+    dayLength: count(v.day, DEFAULTS.dayLength, 'day'),
   };
   const farms = count(v.farms, mode === 'weekly' ? 200 : 300, 'farms');
 

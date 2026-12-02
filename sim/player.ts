@@ -3,12 +3,12 @@
 // it can, never decorates, and buys the seed that pays most a day and plants it. Read its results as
 // comparisons between settings more than as predictions of what a person will do.
 import {
-  H, W, basketSize, buy, buyHomestead, canSize, choosePack, compostSeed, dayLength, fertilise, fillOrder, fixtureAt,
+  H, W, basketSize, buy, buyHomestead, canSize, choosePack, compostSeed, dayLength, fertilise, fillOrder, fixtureAt, msPerMinute, stepMs, tick,
   buySeeds, buyWork, homestead, hostFeast, interact, nextStage, isDormant, leaveFair, leaveShop, move, newRun, placeFixture, plotAt,
   sellSelected, skipPack, sleep, untill, useForecast, walkable,
   type Dir, type Game, type Phase, type Seed,
 } from '../src/game';
-import { CROPS, FEASTS, packetPrice, seasonCrops, FEAST_ORDER, WORK_ORDER, FIXTURES, HEIRLOOMS, LAND, TUNING, type CropId, type Family, type HeirloomId, type KeepsakeId, type LandId } from '../src/data';
+import { ACT_MS, CROPS, FEASTS, HOLDS, packetPrice, seasonCrops, FEAST_ORDER, WORK_ORDER, FIXTURES, HEIRLOOMS, LAND, TUNING, type CropId, type Family, type HeirloomId, type KeepsakeId, type LandId } from '../src/data';
 import { SISTERS, fills } from '../src/orders';
 
 export interface Options {
@@ -23,8 +23,10 @@ export interface Options {
   /** Once everything lasting is owned, build the cheapest work it can, and when all are built, host
    *  the largest feast it can at each fair. */
   works: boolean;
+  /** Real minutes from 6 am to 2 am. */
+  dayLength: number;
 }
-export const DEFAULTS: Options = { buying: true, order: 'land', sprinklers: 12, waterCap: 28, works: true };
+export const DEFAULTS: Options = { buying: true, order: 'land', sprinklers: 12, waterCap: 28, works: true, dayLength: 14 };
 
 /** What a farm owns from its first morning, for measuring what a purchase is worth. */
 export interface Kit { heirlooms: HeirloomId[]; land: LandId[]; sprinklers: number }
@@ -37,7 +39,7 @@ export interface Tally {
   goldSold: number;
   planted: number;
   days: number;
-  /** Days that ran out of daylight with work left. */
+  /** Days that ran out of clock with work left. */
   outOfTime: number;
   /** Growing crops at each day's end, and those among them left dry. */
   growing: number;
@@ -63,6 +65,28 @@ export interface Week {
   affordable: number;
   empties: number;
   tally: Tally;
+}
+
+// ---------------------------------------------------------------- time
+
+/**
+ * A person's moment to see what to do next and press the key, on top of the action's own pose. The
+ * clock runs in real time, so the simulated player spends it as a person would.
+ */
+const REACT_MS = 250;
+
+/** One step, taking the real time a step takes. */
+function walk(g: Game, d: Dir) {
+  const ok = move(g, d);
+  tick(g, ok ? stepMs(g, g.player.x, g.player.y) : 0);
+  return ok;
+}
+/** Do something at the facing tile, then let the clock run for its pose and the player's pause. */
+function use(g: Game, fn: () => void) {
+  const from = g.cues.length;
+  fn();
+  const ms = g.cues.slice(from).reduce((sum, c) => sum + (HOLDS.has(c as never) ? ACT_MS[c as keyof typeof ACT_MS] : 0), 0);
+  tick(g, ms + REACT_MS);
 }
 
 // ---------------------------------------------------------------- walking
@@ -101,7 +125,7 @@ function goFace(g: Game, tx: number, ty: number): boolean {
   const path: Dir[] = [];
   for (let c = best.k; seen.get(c)!.prev >= 0; c = seen.get(c)!.prev) path.unshift(seen.get(c)!.dir!);
   const day = g.dayCount;
-  for (const d of path) { move(g, d); if (g.dayCount !== day || g.phase !== 'farm') return false; }
+  for (const d of path) { walk(g, d); if (g.dayCount !== day || g.phase !== 'farm') return false; }
   g.player.facing = best.face;
   return true;
 }
@@ -194,7 +218,7 @@ function farmDay(g: Game, opts: Options, t: Tally) {
     const spot = fieldTiles(g).filter(([x, y]) => lattice(x, y) && !fixtureAt(g, x, y) && !plotAt(g, x, y)!.crop)
       .sort((a, b) => distTo(g, ...a) - distTo(g, ...b))[0];
     if (!spot || !goFace(g, ...spot)) break;
-    if (plotAt(g, ...spot)!.tilled) untill(g);
+    if (plotAt(g, ...spot)!.tilled) use(g, () => untill(g));
     if (!alive()) return;
     g.placing = 'sprinkler';
     const before = g.fixtures.length;
@@ -211,7 +235,7 @@ function farmDay(g: Game, opts: Options, t: Tally) {
   }
 
   let idle = false;
-  for (let guard = 0; guard < 900 && alive(); guard++) {
+  for (let guard = 0; guard < 5000 && alive(); guard++) {
     type Task = { x: number; y: number; kind: 'harvest' | 'water' | 'plant' | 'pull' | 'refill' | 'bin'; weight: number };
     const usable = fieldTiles(g).filter(([x, y]) => !fixtureAt(g, x, y));
     // lattice plots are kept clear for the Sprinklers still waiting to go down
@@ -243,22 +267,22 @@ function farmDay(g: Game, opts: Options, t: Tally) {
     if (g.can === 0 && needWater) for (const w of WATER) add('refill', w);
     if (ripeWaiting) add('bin', BIN, -4);
     if (!tasks.length) { idle = true; break; }
-    // leave daylight to reach the bin before the week's orders lapse
-    const margin = lastDay ? (distTo(g, ...BIN) + 2) * TUNING.stepCost + 30 : 40;
+    // leave time to reach the bin before the week's orders lapse
+    const margin = lastDay ? ((distTo(g, ...BIN) + 2) * TUNING.stepMs + 4 * REACT_MS) / msPerMinute(g) : 5;
     if (g.minutes > dayLength(g) - margin) break;
     tasks.sort((a, b) => distTo(g, a.x, a.y) + a.weight - distTo(g, b.x, b.y) - b.weight);
     const task = tasks[0];
     if (!goFace(g, task.x, task.y)) break;
     if (task.kind === 'plant') {
       const p = plotAt(g, task.x, task.y)!;
-      if (!p.tilled) { interact(g); if (!alive()) break; }
-      if (g.fertiliser > 0 && p.richness < 2) { fertilise(g); if (!alive()) break; }
+      if (!p.tilled) { use(g, () => interact(g)); if (!alive()) break; }
+      if (g.fertiliser > 0 && p.richness < 2) { use(g, () => fertilise(g)); if (!alive()) break; }
       if (!g.hand.length) continue;
-      g.selected = priciest(g.hand, g); t.planted++; interact(g); if (!alive()) break;
-      if (!p.watered && g.can > 0) interact(g);
-    } else if (task.kind === 'pull') untill(g);
+      g.selected = priciest(g.hand, g); t.planted++; use(g, () => interact(g)); if (!alive()) break;
+      if (!p.watered && g.can > 0) use(g, () => interact(g));
+    } else if (task.kind === 'pull') use(g, () => untill(g));
     else if (task.kind === 'bin') atBin(g, false, t);
-    else interact(g);
+    else use(g, () => interact(g));
   }
   if (alive() && lastDay) goToBin(g, true, t);
   t.days++; if (!idle) t.outOfTime++;
@@ -321,6 +345,7 @@ export const seedOf = (n: number) => 500 + n * 7919;
 
 /** Play one farm for some weeks and report each. */
 export function play(seed: number, weeks: number, opts: Options = DEFAULTS, kit?: Kit): Week[] {
+  TUNING.msPerMinute = (opts.dayLength * 60_000) / TUNING.dayMinutes;
   const g = newRun(seed); g.phase = 'farm';
   if (kit) {
     g.heirlooms = [...kit.heirlooms]; g.land = [...kit.land];

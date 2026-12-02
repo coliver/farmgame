@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { FIXTURES, HOMESTEAD, LAND, TUNING } from '../src/data';
 import {
   SPAWN, buyHomestead, buy, canSize, cyclePlacing, choosePlacing, groundAt, homestead, interact, landAt,
-  move, newRun, placeFixture, plotAt, previewAction, sleep, stepCost, untill, walkable, type Game,
+  move, newRun, placeFixture, plotAt, previewAction, sleep, stepMs, untill, walkable, type Game,
 } from '../src/game';
 
 function farm(seed = 3): Game {
@@ -118,18 +118,16 @@ describe('things for the farm', () => {
 
   it('stepping stones are walked on, and quicker underfoot, like the lane', () => {
     const g = farm();
-    expect(stepCost(g, 5, 4)).toBe(TUNING.pathStepCost); // the lane
-    expect(stepCost(g, 5, 5)).toBe(TUNING.stepCost);
+    expect(stepMs(g, 5, 4)).toBe(TUNING.pathStepMs); // the lane
+    expect(stepMs(g, 5, 5)).toBe(TUNING.stepMs);
+    expect(TUNING.pathStepMs).toBeLessThan(TUNING.stepMs);
     g.fixtures.push({ id: 'stones', x: 5, y: 5 }, { id: 'fence', x: 6, y: 5 });
-    expect(stepCost(g, 5, 5)).toBe(TUNING.pathStepCost);
+    expect(stepMs(g, 5, 5)).toBe(TUNING.pathStepMs);
     expect(walkable(g, 5, 5)).toBe(true);
     expect(walkable(g, 6, 5)).toBe(false);
     g.player = { x: 5, y: 4, facing: 'down' };
     move(g, 'down');
     expect(g.player).toMatchObject({ x: 5, y: 5 });
-    expect(g.minutes).toBe(TUNING.pathStepCost);
-    move(g, 'down'); // onto the field
-    expect(g.minutes).toBe(TUNING.pathStepCost + TUNING.stepCost);
   });
 
   it('a stone or Sprinkler on the field keeps that plot from being tilled', () => {

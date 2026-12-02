@@ -1,7 +1,7 @@
 // Seasons, dormancy, weekly weather and the harvest fair: the rules of Step 2.
 import { describe, expect, it } from 'vitest';
 import {
-  FIELD, buy, choosePack, dayLength, interact, isDormant, leaveFair, leaveShop, newRun, plotAt, previewAction,
+  FIELD, buy, choosePack, dayLength, interact, msPerMinute, isDormant, leaveFair, leaveShop, newRun, plotAt, previewAction,
   priceOf, sellSelected, sleep, toggleShip, untill, useForecast, type Game,
 } from '../src/game';
 import { CROPS, STARTING_POUCH, TUNING, WEATHER_ODDS, inSeason, seasonCrops, seasonList, type CropId, type WeatherId } from '../src/data';
@@ -134,11 +134,11 @@ describe('dormancy', () => {
     expect(g.basket.map(b => b.crop)).toEqual(['melon']);
   });
 
-  it('pressing E on a sleeping crop says when it wakes, and neither waters it nor spends time', () => {
+  it('pressing E on a sleeping crop says when it wakes, and does not water it', () => {
     const g = farm();
     faceField(g);
     planted(g, 'pumpkin');
-    expect(previewAction(g)).toMatchObject({ label: 'Pumpkin sleeps until Fall', kind: 'info', minutes: null });
+    expect(previewAction(g)).toMatchObject({ label: 'Pumpkin sleeps until Fall', kind: 'info' });
     interact(g);
     expect(plotAt(g, fx, fy)!.watered).toBe(false);
     expect(g.minutes).toBe(0);
@@ -154,7 +154,6 @@ describe('dormancy', () => {
     p.richness = 2;
     untill(g);
     expect(p).toMatchObject({ crop: null, tilled: true, richness: 2 });
-    expect(g.minutes).toBe(TUNING.pullCost);
     expect(g.log[g.log.length - 1].text).toBe('Corn pulled up. Its seed is still in your Pouch.');
     planted(g, 'kale');
     untill(g);
@@ -224,8 +223,10 @@ describe('weather', () => {
     expect(p.crop).toMatchObject({ age: 3, ripe: true });
   });
 
-  it('long days add daylight', () => {
-    expect(dayLength(weathered('long'))).toBe(TUNING.dayMinutes + TUNING.longDays);
+  it('long days slow the clock, so the day lasts two hours more', () => {
+    const g = weathered('long');
+    expect(msPerMinute(g) * TUNING.dayMinutes).toBeCloseTo(TUNING.msPerMinute * (TUNING.dayMinutes + TUNING.longDays));
+    expect(dayLength(g)).toBe(TUNING.dayMinutes);
   });
 
   it('a market week pays $1 more for every produce', () => {

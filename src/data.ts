@@ -83,10 +83,10 @@ export type HeirloomId =
 export interface HeirloomDef { id: HeirloomId; name: string; text: string; cost: number; glyph: string }
 
 export const HEIRLOOMS: Record<HeirloomId, HeirloomDef> = {
-  earlyRiser:     { id: 'earlyRiser',     name: 'Early Riser',     cost: 240, glyph: '☀', text: '+2 hours of daylight' },
+  earlyRiser:     { id: 'earlyRiser',     name: 'Early Riser',     cost: 240, glyph: '☀', text: 'Wake at 4 am: two more hours every day' },
   hornOfPlenty:   { id: 'hornOfPlenty',   name: 'Horn of Plenty',  cost: 330, glyph: '⁂', text: '1 in 8 harvests give one more produce' },
   bigBasket:      { id: 'bigBasket',      name: 'Big Basket',      cost: 180, glyph: '◡', text: '+4 Basket size' },
-  goldenHoe:      { id: 'goldenHoe',      name: 'Golden Hoe',      cost: 270, glyph: '⚒', text: 'Tilling costs no time; Gold-or-better produce sells for $1 more' },
+  goldenHoe:      { id: 'goldenHoe',      name: 'Golden Hoe',      cost: 270, glyph: '⚒', text: 'Tilling turns three plots in a row; Gold-or-better produce sells for $1 more' },
   luckyClover:    { id: 'luckyClover',    name: 'Lucky Clover',    cost: 300, glyph: '✤', text: '1 in 4 harvests come up a quality higher' },
   copperCan:      { id: 'copperCan',      name: 'Copper Can',      cost: 180, glyph: '⚱', text: 'The watering can holds 20' },
   rootCellar:     { id: 'rootCellar',     name: 'Root Cellar',     cost: 210, glyph: '⌂', text: 'Roots sell for $1 more' },
@@ -109,7 +109,7 @@ export const FORECASTS: Record<ForecastId, ForecastDef> = {
   lightning: { id: 'lightning', name: 'Lightning',  glyph: 'ϟ', text: 'Selected seed becomes Gold edition' },
   twinMoon:  { id: 'twinMoon',  name: 'Twin Moon',  glyph: '☽', text: 'Selected seed becomes Twin edition' },
   hardFrost: { id: 'hardFrost', name: 'Hard Frost', glyph: '❄', text: 'Remove the selected seed from your Pouch for good' },
-  longDay:   { id: 'longDay',   name: 'Long Day',   glyph: '◷', text: '+3 hours of daylight today' },
+  longDay:   { id: 'longDay',   name: 'Long Day',   glyph: '◷', text: 'The clock stands still for three hours' },
 };
 
 // ---------------------------------------------------------------- the homestead
@@ -125,7 +125,7 @@ export type KeepsakeId = 'sundial' | 'chest' | 'birdbath' | 'stall' | 'dolly' | 
 export interface FixtureDef { id: FixtureId; name: string; text: string; cost: number; glyph: string; per: number; solid: boolean }
 export const FIXTURES: Record<FixtureId, FixtureDef> = {
   sprinkler: { id: 'sprinkler', name: 'Sprinkler',       cost: 100, per: 1, solid: true,  glyph: '✺', text: 'Waters the 4 plots beside it every morning' },
-  stones:    { id: 'stones',    name: 'Stepping stones', cost: 10, per: 5, solid: false, glyph: '⁘', text: 'A step onto a stone takes 3 minutes, not 5' },
+  stones:    { id: 'stones',    name: 'Stepping stones', cost: 10, per: 5, solid: false, glyph: '⁘', text: 'You walk faster on them' },
   fence:     { id: 'fence',     name: 'Fence',           cost: 15, per: 5, solid: true,  glyph: '♯', text: 'Rails join up with the fence beside them' },
   flowerbed: { id: 'flowerbed', name: 'Flower bed',      cost: 20, per: 1, solid: true,  glyph: '❀', text: 'Flowers for every season' },
   skep:      { id: 'skep',      name: 'Bee skep',        cost: 35, per: 1, solid: true,  glyph: '◓', text: 'A straw hive. The bees come out from Spring to Fall' },
@@ -214,7 +214,7 @@ export const WEATHER: Record<WeatherId, WeatherDef> = {
   fair:    { id: 'fair',    name: 'Fair',        glyph: '☀', text: 'Settled weather. Nothing out of the ordinary' },
   showers: { id: 'showers', name: 'Showers',     glyph: '☂', text: 'Rain waters every tilled plot each morning' },
   warm:    { id: 'warm',    name: 'Warm spell',  glyph: '☼', text: 'Watered crops grow two days a night' },
-  long:    { id: 'long',    name: 'Long days',   glyph: '◷', text: '+2 hours of daylight every day' },
+  long:    { id: 'long',    name: 'Long days',   glyph: '◷', text: 'The clock runs slower: two more hours every day' },
   market:  { id: 'market',  name: 'Market week', glyph: '⚑', text: 'Every produce sells for $1 more at the bin' },
   snow:    { id: 'snow',    name: 'Snow',        glyph: '❅', text: 'Snow keeps every tilled plot damp: no watering needed' },
 };
@@ -228,20 +228,29 @@ export const WEATHER_ODDS: Record<SeasonIdx, Partial<Record<WeatherId, number>>>
 
 // ---------------------------------------------------------------- economy & tuning
 
+/** The farming actions that play a pose, keyed to the sound cue each one already sends. */
+export type ActKind = 'till' | 'untill' | 'water' | 'plant' | 'harvest' | 'fertilise' | 'refill' | 'place' | 'lift';
+
+/**
+ * How long each pose plays, in real ms. A farming action holds the farmer until its pose ends, so
+ * the work itself takes time; placing and lifting never hold.
+ */
+export const ACT_MS: Record<ActKind, number> = {
+  till: 340, untill: 340, water: 480, plant: 340, harvest: 460, fertilise: 400, refill: 440, place: 280, lift: 280,
+};
+/** Poses that hold the farmer still while they play. */
+export const HOLDS: ReadonlySet<ActKind> = new Set(['till', 'untill', 'water', 'plant', 'harvest', 'fertilise', 'refill']);
+
 export const TUNING = {
-  dayMinutes: 14 * 60,
-  stepCost: 5,
-  /** A step onto the lane or a stepping stone. */
-  pathStepCost: 3,
-  tillCost: 20,
-  untillCost: 10,
-  /** Pulling up a sleeping crop is free: a season's turn should not leave a day of chores. */
-  pullCost: 0,
-  plantCost: 10,
-  waterCost: 10,
-  harvestCost: 10,
-  fertiliseCost: 10,
-  refillCost: 10,
+  /** The clock runs from 6 am to 2 am. */
+  dayMinutes: 20 * 60,
+  /** Sunset, 8 pm, in minutes after 6 am: the light fades by then, and the evening is lamplit. */
+  sunsetMinutes: 14 * 60,
+  /** Real milliseconds a game minute takes: 0.7 s, so the day lasts 14 real minutes. */
+  msPerMinute: 700,
+  /** Real milliseconds for one step, and for a step onto the lane or a stepping stone. */
+  stepMs: 135,
+  pathStepMs: 85,
   canMax: 10,
   copperCanMax: 20,
   /** Horn of Plenty: the chance a harvest gives one more produce. Its card text says the same. */
@@ -260,6 +269,7 @@ export const TUNING = {
   /** A new season brings a bundle of its seeds: one of each the Pouch lacks, then enough to hold this many. */
   bundleTarget: 15,
   bundleMin: 4,
+  /** Long days slow the clock so the day lasts this many game minutes more, in real time. */
   longDays: 120,
   packCost: { seed: 20, forecast: 15 },
 };
