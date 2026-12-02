@@ -552,7 +552,7 @@ function helpModal() {
         <p>Each year ends with the <b>harvest fair</b>, a look back at the year and a prize. Then the farm carries on. At the fair you may also host a feast, which decks the farm and earns nothing.</p>
         <p><b>Compost</b> spare seeds or produce for fertiliser. Fertilised soil grows Silver, then Gold, produce.</p>
         <p>The <b>Almanac</b> records every crop at every quality, every kind of order you fill and every heirloom. Complete a set and a keepsake for the farm waits in your shed.</p>
-        <p>The <b>store</b> in town, west along the lane past the road, sells seeds by the packet and things for the farm: Sprinklers, stepping stones, fences, flowers. Each weekend the <b>Traveling Cart</b> calls with Heirlooms to keep and seed and forecast packs. It can clear the meadows at either end of the field, too, and build <b>Works</b>: improvements to the farm that earn nothing.</p>
+        <p>The <b>store</b> in town, west along the lane past the road, sells seeds by the packet and things for the farm: Sprinklers, stepping stones, fences, flowers. Each weekend the <b>Traveling Cart</b> calls with Heirlooms to keep and seed and forecast packs. It can clear the bramble meadows, too, on the farm's four screens, and build <b>Works</b>: improvements to the farm that earn nothing.</p>
         <p><b>Place</b> what you buy on grass or untilled field, and lift it again whenever you like. Nothing is spent.</p>
         <p class="keys-only"><b>Hover</b> any card, heirloom, number or button to read what it does.</p>
       </div>

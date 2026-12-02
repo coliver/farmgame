@@ -146,16 +146,23 @@ export const KEEPSAKES: KeepsakeId[] = ['sundial', 'chest', 'birdbath', 'stall',
 export const SHED_ORDER: FixtureId[] = [...HOMESTEAD, ...KEEPSAKES];
 
 /**
- * Wild ground at either end of the field, thick with bramble until you pay to clear it. Cleared,
- * it is field like the rest. West comes first.
+ * Wild ground, thick with bramble until you pay to clear it. Cleared, it is field like the rest.
+ * The two small meadows at either end of the home field come first, then the three large ones
+ * out on the east, south and far-corner screens, which start with richer soil. Coordinates are
+ * the world's.
  */
-export type LandId = 'west' | 'east';
-export interface LandDef { id: LandId; name: string; cost: number; x0: number; x1: number; y0: number; y1: number }
+export type LandId = 'west' | 'east' | 'farEast' | 'south' | 'corner';
+export interface LandDef { id: LandId; name: string; cost: number; x0: number; x1: number; y0: number; y1: number; richness: 0 | 1 }
 export const LAND: Record<LandId, LandDef> = {
-  west: { id: 'west', name: 'West meadow', cost: 800, x0: 1, x1: 3, y0: 6, y1: 11 },
-  east: { id: 'east', name: 'East meadow', cost: 1500, x0: 16, x1: 18, y0: 6, y1: 11 },
+  west: { id: 'west', name: 'West meadow', cost: 800, x0: 1, x1: 3, y0: 6, y1: 11, richness: 0 },
+  east: { id: 'east', name: 'East meadow', cost: 1500, x0: 16, x1: 18, y0: 6, y1: 11, richness: 0 },
+  farEast: { id: 'farEast', name: 'Far east meadow', cost: 3000, x0: 24, x1: 33, y0: 5, y1: 11, richness: 1 },
+  south: { id: 'south', name: 'South meadow', cost: 4500, x0: 6, x1: 15, y0: 15, y1: 21, richness: 1 },
+  corner: { id: 'corner', name: 'Corner meadow', cost: 6500, x0: 24, x1: 33, y0: 15, y1: 21, richness: 1 },
 };
-export const LAND_ORDER: LandId[] = ['west', 'east'];
+export const LAND_ORDER: LandId[] = ['west', 'east', 'farEast', 'south', 'corner'];
+/** The meadows beside the home field: the ones the simulated player, who stays on that screen, can use. */
+export const HOME_LAND: LandId[] = ['west', 'east'];
 
 // ---------------------------------------------------------------- works
 

@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { FIXTURES, HOMESTEAD, LAND, TUNING, type FixtureId } from '../src/data';
 import {
-  STORE, SPAWN, W, buyFixture, buyHomestead, buySeeds, buy, canSize, cyclePlacing, choosePlacing, groundAt, homestead, interact, landAt,
+  STORE, SPAWN, H, W, onFarm, buyFixture, buyHomestead, buySeeds, buy, canSize, cyclePlacing, choosePlacing, groundAt, homestead, interact, landAt,
   move, newRun, placeFixture, plotAt, previewAction, sleep, storeStock, untill, walkSpeed, walkable, type Game,
 } from '../src/game';
 
@@ -49,7 +49,29 @@ describe('the meadows', () => {
     expect(homestead(g)[0]).toEqual({ kind: 'land', id: 'east', cost: LAND.east.cost });
     buyHomestead(g, 0);
     expect(g.land).toEqual(['west', 'east']);
+    expect(homestead(g)[0]).toMatchObject({ id: 'farEast' }); // then the big meadows, out on the other screens
+    g.money = 100000;
+    for (const id of ['farEast', 'south', 'corner']) expect(buyHomestead(g, 0)).toBeNull(), expect(g.land).toContain(id);
     expect(homestead(g)).toEqual([]); // nothing left to clear: the Cart's land is done
+  });
+
+  it('lie wholly on one farm screen, clear of each other, and the big ones clear into richer soil', () => {
+    const g = farm();
+    const lands = Object.values(LAND);
+    for (const l of lands) {
+      expect(Math.floor(l.x0 / W)).toBe(Math.floor(l.x1 / W));
+      expect(Math.floor(l.y0 / H)).toBe(Math.floor(l.y1 / H));
+      expect(onFarm(l.x1, l.y1)).toBe(true);
+      for (const o of lands) if (o !== l) expect(l.x1 < o.x0 || o.x1 < l.x0 || l.y1 < o.y0 || o.y1 < l.y0).toBe(true);
+    }
+    g.money = 100000;
+    while (homestead(g).length) buyHomestead(g, 0);
+    for (const l of lands) {
+      for (let y = l.y0; y <= l.y1; y++) for (let x = l.x0; x <= l.x1; x++) {
+        expect(groundAt(g, x, y)).toBe('field');
+        expect(plotAt(g, x, y)!.richness).toBe(l.richness);
+      }
+    }
   });
 });
 

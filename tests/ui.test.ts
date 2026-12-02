@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { FIXTURES, FORECASTS, HEIRLOOMS, HOMESTEAD, TUNING, packetPrice, seasonCrops, type ForecastId, type HeirloomId } from '../src/data';
+import { FIXTURES, FORECASTS, HEIRLOOMS, HOMESTEAD, LAND_ORDER, TUNING, packetPrice, seasonCrops, type ForecastId, type HeirloomId } from '../src/data';
 import { FIELD, newRun, plotAt, say, sleep, toggleShip, type Game, type Modal } from '../src/game';
 import type { Order } from '../src/orders';
 import { armFrost, initTips, renderActionTag, renderAll, renderToasts } from '../src/ui';
@@ -543,7 +543,7 @@ describe('screens', () => {
       { kind: 'pack', id: 'forecast', cost: 4, sold: false },
     ];
     g.heirlooms = ['rootCellar'];
-    g.land = ['west', 'east'];
+    g.land = [...LAND_ORDER];
     g.week = TUNING.weeksPerSeason; g.summary = null; g.money = 0;
     renderAll(g);
     expect($$('.shelf .item.sold')).toHaveLength(2);
