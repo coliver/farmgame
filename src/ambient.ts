@@ -1,6 +1,8 @@
 // The living world: weather, wind, smoke, water and seasonal motes drawn over the static plate.
 // Everything is a pure function of time, so nothing here holds state between frames.
 
+import { lampsAt } from './light';
+
 const T = 40; // tile size, kept equal to render.TILE
 
 export const POND = { x: 14 * T, y: T, w: 4 * T, h: 2 * T };
@@ -409,16 +411,28 @@ export function drawAir(ctx: CanvasRenderingContext2D, a: Ambience) {
 
 /** After the dusk tint: lights that should glow through it, and the dawn fade after sleep. */
 export function drawLights(ctx: CanvasRenderingContext2D, a: Ambience) {
-  const dusk = Math.max(0, (a.day - 0.7) / 0.3);
-  if (dusk > 0) {
+  const dusk = lampsAt(a.day);
+  if (dusk > 0.005) {
     const flick = a.calm ? 1 : 0.9 + 0.1 * Math.sin(a.t / 90) * Math.sin(a.t / 230);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
     for (const w of WINDOWS) {
       const cx = w.x + w.w / 2, cy = w.y + w.h / 2;
-      const grd = ctx.createRadialGradient(cx, cy, 2, cx, cy, 44);
-      grd.addColorStop(0, `rgba(255,205,110,${0.5 * dusk * flick})`);
-      grd.addColorStop(1, 'rgba(255,205,110,0)');
-      ctx.fillStyle = grd; ctx.fillRect(cx - 44, cy - 44, 88, 88);
-      ctx.fillStyle = `rgba(255,214,120,${0.8 * dusk})`; ctx.fillRect(w.x + 2, w.y + 2, w.w - 4, w.h - 4);
+      // the window's halo, and the light it lets fall on the ground below
+      const grd = ctx.createRadialGradient(cx, cy, 2, cx, cy, 58);
+      grd.addColorStop(0, `rgba(255,170,70,${0.42 * dusk * flick})`);
+      grd.addColorStop(1, 'rgba(255,170,70,0)');
+      ctx.fillStyle = grd; ctx.fillRect(cx - 58, cy - 58, 116, 116);
+      const gy = w.y + w.h + 34;
+      const pool = ctx.createRadialGradient(cx, gy, 2, cx, gy, 40);
+      pool.addColorStop(0, `rgba(255,180,90,${0.3 * dusk * flick})`);
+      pool.addColorStop(1, 'rgba(255,180,90,0)');
+      ctx.fillStyle = pool;
+      ctx.beginPath(); ctx.ellipse(cx, gy, 40, 16, 0, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+    for (const w of WINDOWS) {
+      ctx.fillStyle = `rgba(255,214,120,${0.9 * dusk})`; ctx.fillRect(w.x + 2, w.y + 2, w.w - 4, w.h - 4);
     }
     // fireflies over the grass in the warm seasons
     if (!a.calm && a.season < 3) {

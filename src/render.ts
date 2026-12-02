@@ -7,6 +7,7 @@ import {
   type Cue, type Dir, type Game, type Growing, type Tile,
 } from './game';
 import { DEFAULT_LOOK, colorOf, type Look } from './farmer';
+import { drawGrade, drawShadows, lampsAt, sunAt, type Caster } from './light';
 
 export const TILE = 40;
 export const CW = W * TILE;
@@ -45,7 +46,8 @@ const SEASON_PAL = [
 ];
 
 /** The background is static, so it is painted once per render scale, season and cleared land, and reused. */
-let bg: { canvas: HTMLCanvasElement; scale: number; season: number; built: string } | null = null;
+let bg: { ground: HTMLCanvasElement; props: HTMLCanvasElement; casters: Caster[]; scale: number; season: number; built: string } | null = null;
+const shadowLayer = typeof document === 'undefined' ? null : document.createElement('canvas');
 
 function line(ctx: CanvasRenderingContext2D, x1: number, y1: number, x2: number, y2: number) {
   ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
@@ -59,7 +61,11 @@ function hatch(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h
   ctx.restore();
 }
 
-function buildBackground(scale: number, season: number, land: readonly LandId[], works: Game['works']): HTMLCanvasElement {
+/**
+ * The static plate, in two sheets: the ground, and what stands on it (house, trees, well...).
+ * The sun's shadows fall between the two, and `casters` says what throws them.
+ */
+function buildBackground(scale: number, season: number, land: readonly LandId[], works: Game['works']) {
   const pal = SEASON_PAL[season];
   const ground = (x: number, y: number): Tile => {
     const t = MAP[y * W + x];
@@ -67,7 +73,7 @@ function buildBackground(scale: number, season: number, land: readonly LandId[],
   };
   const c = document.createElement('canvas');
   c.width = CW * scale; c.height = CH * scale;
-  const ctx = c.getContext('2d')!;
+  let ctx = c.getContext('2d')!;
   ctx.scale(scale, scale);
   ctx.fillStyle = C.parchment; ctx.fillRect(0, 0, CW, CH);
 
@@ -141,17 +147,28 @@ function buildBackground(scale: number, season: number, land: readonly LandId[],
   ctx.lineWidth = 1; ctx.strokeRect(fx - 7, fy - 7, fw + 14, fh + 14);
 
   drawPondBed(ctx, season);
+  const props = document.createElement('canvas');
+  props.width = c.width; props.height = c.height;
+  ctx = props.getContext('2d')!;
+  ctx.scale(scale, scale);
+  const casters: Caster[] = [{ kind: 'box', x0: 44, x1: 196, y: 160, depth: 50, h: 70 }];
   drawHouse(ctx, season);
   for (const l of Object.values(LAND)) if (!land.includes(l.id)) drawThicket(ctx, l.id, season);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const t = ground(x, y);
-    if (t === 'tree' && !gateAt(works, x, y)) drawTree(ctx, x * TILE, y * TILE, x, y, pal.leaves, season);
+    if (t === 'tree' && !gateAt(works, x, y)) {
+      drawTree(ctx, x * TILE, y * TILE, x, y, pal.leaves, season);
+      casters.push(treeCaster(x, y));
+    }
     if (t === 'bin') drawBin(ctx, x * TILE, y * TILE);
     if (t === 'compost') drawCompost(ctx, x * TILE, y * TILE);
     if (t === 'well') drawWell(ctx, x * TILE, y * TILE);
+    if (t === 'bin' || t === 'compost' || t === 'well') {
+      casters.push({ kind: 'round', x: x * TILE + TILE / 2, y: y * TILE + TILE - 4, r: 13, h: t === 'well' ? 34 : 18 });
+    }
   }
   drawWorkStill(ctx, works, season);
-  return c;
+  return { ground: c, props, casters };
 }
 
 /** Circles as one path, for a canopy that fills and clips as a single shape. */
@@ -270,6 +287,19 @@ function drawBramble(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: n
  * shape come from the tile, so the woods are varied but the same every visit. Broadleaves go bare
  * in winter; pines stay green under snow.
  */
+/** A tree's foot, crown and height, matching how `drawTree` places it. */
+function treeCaster(tx: number, ty: number): Caster {
+  const s = 0.88 + hash(tx, ty, 1) * 0.3;
+  const pine = hash(tx, ty, 4) < 0.28;
+  return { kind: 'round', x: tx * TILE + TILE / 2 + (hash(tx, ty, 2) - 0.5) * 6, y: ty * TILE + TILE - 3, r: (pine ? 11 : 15) * s, h: (pine ? 48 : 40) * s };
+}
+
+/** How tall each placed thing stands, for its shadow. */
+const FIXTURE_H: Partial<Record<FixtureId, number>> = {
+  stones: 0, flowerbed: 8, fence: 16, sprinkler: 10, bench: 14, chest: 14, skep: 18, sundial: 18, birdbath: 20,
+  scarecrow: 36, lantern: 36, weathervane: 42,
+};
+
 function drawTree(ctx: CanvasRenderingContext2D, px: number, py: number, tx: number, ty: number, leaves: string[], season: number) {
   const s = 0.88 + hash(tx, ty, 1) * 0.3;
   const cx = px + TILE / 2 + (hash(tx, ty, 2) - 0.5) * 6, base = py + TILE - 3;
@@ -1275,16 +1305,18 @@ function drawBees(ctx: CanvasRenderingContext2D, px: number, py: number, t: numb
 
 /** Lit lanterns at dusk: the glass turns amber and a pool of light spreads around it. */
 function drawLanternGlow(ctx: CanvasRenderingContext2D, g: Game, day: number, t: number, calm: boolean) {
-  const dusk = Math.max(0, (day - 0.68) / 0.3);
-  if (!dusk) return;
+  const dusk = lampsAt(day);
+  if (dusk < 0.005) return;
   const flick = calm ? 1 : 0.92 + 0.08 * Math.sin(t / 80) * Math.sin(t / 210);
   for (const f of g.fixtures) {
     if (f.id !== 'lantern') continue;
     const x = f.x * TILE + 27, y = f.y * TILE + 8;
-    const grd = ctx.createRadialGradient(x, y + 8, 2, x, y + 8, 46);
-    grd.addColorStop(0, `rgba(255,205,110,${0.55 * Math.min(1, dusk) * flick})`);
-    grd.addColorStop(1, 'rgba(255,205,110,0)');
-    ctx.fillStyle = grd; ctx.fillRect(x - 46, y - 38, 92, 92);
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    const grd = ctx.createRadialGradient(x, y + 8, 2, x, y + 8, 64);
+    grd.addColorStop(0, `rgba(255,170,70,${0.5 * dusk * flick})`);
+    grd.addColorStop(1, 'rgba(255,170,70,0)');
+    ctx.fillStyle = grd; ctx.fillRect(x - 64, y - 56, 128, 128);
+    ctx.restore();
     ctx.save(); ctx.globalAlpha = Math.min(1, dusk * 1.5);
     drawLanternBox(ctx, x, y, true);
     ctx.restore();
@@ -1797,30 +1829,14 @@ export function draw(ctx: CanvasRenderingContext2D, g: Game, view: View, t: numb
   const season = (g.season - 1) % 4;
   const built = `${[...g.land].sort().join()}|${JSON.stringify(g.works)}`;
   if (!bg || bg.scale !== scale || bg.season !== season || bg.built !== built) {
-    bg = { canvas: buildBackground(scale, season, g.land, g.works), scale, season, built };
+    bg = { ...buildBackground(scale, season, g.land, g.works), scale, season, built };
   }
   ctx.setTransform(scale, 0, 0, scale, 0, 0);
-  ctx.drawImage(bg.canvas, 0, 0, CW, CH);
-  const amb: Ambience = {
-    t, season: season as Season, day: g.minutes / dayLength(g), calm: !!view.calm,
-    w: CW, h: CH, rainAt: view.rainAt, dawnAt: view.dawnAt, crowsAt: view.crowsAt, weather: view.weather,
-    sky: g.phase === 'intro' ? undefined : g.weather,
-  };
-  drawWorld(ctx, amb);
-  drawWorks(ctx, g.works, { season, t, calm: !!view.calm });
-  drawPennants(ctx, g.feasts, t, !!view.calm);
-  const decked = feastShowing(g);
-  if (decked) drawFestival(ctx, decked, { season, t, calm: !!view.calm });
-
+  ctx.drawImage(bg.ground, 0, 0, CW, CH);
   const ap = actProgress(view, t);
   const act = ap === null ? null : view.act!;
   const acting = (kind: ActKind, x: number, y: number) => !!act && act.kind === kind && act.x === x && act.y === y;
-
-  // stepping stones lie flat, under everything else
-  const scene: FixtureScene = { season, t, calm: !!view.calm, day: g.minutes / dayLength(g) };
-  for (const f of g.fixtures) if (f.id === 'stones') drawFixture(ctx, f.id, f.x * TILE, f.y * TILE, scene);
-
-  // field plots
+  // tilled soil lies on the ground, so the shadows fall across it
   for (let y = FIELD.y0; y <= FIELD.y1; y++) for (let x = 0; x < W; x++) {
     const p = plotAt(g, x, y);
     if (!p) continue;
@@ -1835,6 +1851,49 @@ export function draw(ctx: CanvasRenderingContext2D, g: Game, view: View, t: numb
       if (p.richness > 0) inkedGlyph(ctx, p.richness === 2 ? '★★' : '★', px + 4, py + TILE - 4, 11, p.richness === 2 ? '#ffd36b' : '#f2f2f2', 'left');
       ctx.restore();
     }
+  }
+  const day = g.minutes / dayLength(g);
+  const sky = g.phase === 'intro' ? undefined : g.weather;
+  // the sun's shadows: the plate's own casters, what has been placed, and the farmer
+  if (shadowLayer) {
+    const k0 = Math.min(1, (t - view.movedAt) / 110);
+    const fx = (view.fromX + (g.player.x - view.fromX) * ease(k0)) * TILE, fy = (view.fromY + (g.player.y - view.fromY) * ease(k0)) * TILE;
+    const casters: Caster[] = bg.casters.concat(
+      g.fixtures.filter(f => (FIXTURE_H[f.id] ?? 18) > 0)
+        .map(f => ({ kind: 'round' as const, x: f.x * TILE + TILE / 2, y: f.y * TILE + TILE - 5, r: 10, h: FIXTURE_H[f.id] ?? 18 })),
+      [{ kind: 'round', x: fx + TILE / 2, y: fy + TILE - 4, r: 7, h: 30 }],
+    );
+    // growing crops, taller as they come on
+    for (let y = FIELD.y0; y <= FIELD.y1; y++) for (let x = 0; x < W; x++) {
+      const c = plotAt(g, x, y)?.crop;
+      if (!c) continue;
+      const grown = Math.min(1, c.age / Math.max(1, c.target));
+      const tall = c.seed.crop === 'sunflower' || c.seed.crop === 'corn' ? 30 : 14;
+      casters.push({ kind: 'round', x: x * TILE + TILE / 2, y: y * TILE + TILE - 8, r: 4 + 5 * grown, h: 4 + tall * grown });
+    }
+    drawShadows(ctx, shadowLayer, scale, CW, CH, casters, sunAt(day, sky));
+  }
+  ctx.drawImage(bg.props, 0, 0, CW, CH);
+  const amb: Ambience = {
+    t, season: season as Season, day, calm: !!view.calm,
+    w: CW, h: CH, rainAt: view.rainAt, dawnAt: view.dawnAt, crowsAt: view.crowsAt, weather: view.weather, sky,
+  };
+  drawWorld(ctx, amb);
+  drawWorks(ctx, g.works, { season, t, calm: !!view.calm });
+  drawPennants(ctx, g.feasts, t, !!view.calm);
+  const decked = feastShowing(g);
+  if (decked) drawFestival(ctx, decked, { season, t, calm: !!view.calm });
+
+
+  // stepping stones lie flat, under everything else
+  const scene: FixtureScene = { season, t, calm: !!view.calm, day: g.minutes / dayLength(g) };
+  for (const f of g.fixtures) if (f.id === 'stones') drawFixture(ctx, f.id, f.x * TILE, f.y * TILE, scene);
+
+  // crops, over the soil and its shadows
+  for (let y = FIELD.y0; y <= FIELD.y1; y++) for (let x = 0; x < W; x++) {
+    const p = plotAt(g, x, y);
+    if (!p) continue;
+    const px = x * TILE, py = y * TILE;
     // A new seed shows once it has dropped from the hand.
     if (p.crop && !(acting('plant', x, y) && ap! < 0.55)) drawCrop(ctx, px, py, p.crop, t, isDormant(g, p.crop));
   }
@@ -1874,14 +1933,9 @@ export function draw(ctx: CanvasRenderingContext2D, g: Game, view: View, t: numb
   if (act && !view.calm) drawEffects(ctx, act, ap!, reach);
   drawAir(ctx, amb);
 
-  // daylight tint: warm late afternoon, indigo dusk
-  const f = g.minutes / dayLength(g);
-  if (f > 0.6) {
-    const a = (f - 0.6) / 0.4;
-    ctx.fillStyle = `rgba(192,110,46,${0.12 * Math.min(1, a * 1.5)})`;
-    ctx.fillRect(0, 0, CW, CH);
-    if (a > 0.5) { ctx.fillStyle = `rgba(52,70,107,${0.35 * (a - 0.5) * 2})`; ctx.fillRect(0, 0, CW, CH); }
-  }
+  // the colour of the hour: dawn haze, plain day, golden hour, rose, then blue dusk
+  const f = day;
+  drawGrade(ctx, f, CW, CH, sky);
 
   drawLanternGlow(ctx, g, f, t, !!view.calm);
   drawWorkLights(ctx, g.works, f, t, !!view.calm, decked);
