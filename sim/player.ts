@@ -3,7 +3,7 @@
 // it can, never decorates, and buys the seed that pays most a day and plants it. Read its results as
 // comparisons between settings more than as predictions of what a person will do.
 import {
-  H, W, basketSize, buy, buyHomestead, canSize, choosePack, compostSeed, dayLength, fertilise, fillOrder, fixtureAt, msPerMinute, stepMs, tick,
+  H, W, STORE, SCREENS, basketSize, buy, buyFixture, buyHomestead, canSize, choosePack, compostSeed, dayLength, fertilise, fillOrder, fixtureAt, msPerMinute, stepMs, tick,
   buySeeds, buyWork, homestead, hostFeast, interact, nextStage, isDormant, leaveFair, leaveShop, move, newRun, placeFixture, plotAt,
   sellSelected, skipPack, sleep, untill, useForecast, walkable,
   type Dir, type Game, type Phase, type Seed,
@@ -97,15 +97,20 @@ const BIN: XY = [6, 3];
 /** The well, and two tiles of the pond. */
 const WATER: XY[] = [[16, 3], [14, 2], [17, 2]];
 
+/** The world's tiles are keyed along one row: the screens run west of the farm, so x starts negative. */
+const MIN_X = Math.min(...SCREENS.map(s => s.sx)) * W, WORLD_W = (Math.max(...SCREENS.map(s => s.sx)) + 1) * W - MIN_X;
+const keyOf = (x: number, y: number) => y * WORLD_W + (x - MIN_X);
+const unkey = (k: number): XY => [(k % WORLD_W) + MIN_X, Math.floor(k / WORLD_W)];
+
 function paths(g: Game) {
-  const start = g.player.y * W + g.player.x;
+  const start = keyOf(g.player.x, g.player.y);
   const seen = new Map<number, { d: number; prev: number; dir: Dir | null }>([[start, { d: 0, prev: -1, dir: null }]]);
   const queue = [start];
   for (let head = 0; head < queue.length; head++) {
-    const c = queue[head]; const cx = c % W, cy = Math.floor(c / W);
+    const c = queue[head]; const [cx, cy] = unkey(c);
     for (const [dir, [dx, dy]] of DIRS) {
-      const nx = cx + dx, ny = cy + dy, k = ny * W + nx;
-      if (nx < 0 || ny < 0 || nx >= W || ny >= H || seen.has(k) || !walkable(g, nx, ny)) continue;
+      const nx = cx + dx, ny = cy + dy, k = keyOf(nx, ny);
+      if (nx < MIN_X || ny < 0 || nx >= MIN_X + WORLD_W || ny >= H || seen.has(k) || !walkable(g, nx, ny)) continue;
       seen.set(k, { d: seen.get(c)!.d + 1, prev: c, dir }); queue.push(k);
     }
   }
@@ -117,7 +122,7 @@ function goFace(g: Game, tx: number, ty: number): boolean {
   const seen = paths(g);
   let best: { k: number; face: Dir; d: number } | null = null;
   for (const [dir, [dx, dy]] of DIRS) {
-    const k = (ty - dy) * W + (tx - dx);
+    const k = keyOf(tx - dx, ty - dy);
     const e = seen.get(k); if (!e) continue;
     if (!best || e.d < best.d) best = { k, face: dir, d: e.d };
   }
@@ -175,6 +180,42 @@ function goToBin(g: Game, last: boolean, t: Tally) { if (goFace(g, ...BIN)) atBi
 const worth = (g: Game, c: CropId) => CROPS[c].price / CROPS[c].days / (1 + g.plots.filter(p => p.crop?.seed.crop === c).length / 5);
 const priciest = (hand: Seed[], g: Game) => hand.reduce((b, s, i) => (worth(g, s.crop) > worth(g, hand[b].crop) ? i : b), 0);
 
+/** The door of the store, in the world, and the lane tile in front of it. */
+const STORE_DOOR: XY = [SCREENS.find(sc => sc.id === 'town')!.sx * W + STORE.door.x, STORE.door.y];
+
+/**
+ * A trip to the store: walk the lane to town, buy seeds for the plots to sow and Sprinklers while
+ * the purse and the plan allow, and walk home. It leaves the farmer where they stood, near the
+ * lane, as it would take them there anyway. False if the day ended on the way.
+ */
+function townTrip(g: Game, opts: Options, empties: number, spend: Spend): boolean {
+  const day = g.dayCount;
+  if (!goFace(g, ...STORE_DOOR)) return false;
+  interact(g); // opens the store: the clock stands still inside
+  restock(g, empties);
+  while (sprinklerWanted(g, opts) && g.money >= FIXTURES.sprinkler.cost) {
+    buyFixture(g, 'sprinkler'); spend.sprinkler += FIXTURES.sprinkler.cost; spend.items++;
+  }
+  g.modal = null;
+  return g.dayCount === day && g.phase === 'farm' && goFace(g, SPAWN_LANE[0], SPAWN_LANE[1]);
+}
+/** Back on the farm's lane, by the house: where the day starts. */
+const SPAWN_LANE: XY = [3, 4];
+
+/** Does the farm need a trip to town: nothing to sow with, or Sprinklers waiting to be bought? */
+function wantsTown(g: Game, opts: Options, empties: number): boolean {
+  const season = seasonCrops(((g.season - 1) % 4) as 0);
+  const held = g.pouch.filter(x => season.includes(x.crop)).length;
+  if (empties > held && season.some(c => packetPrice(c) <= g.money)) return true;
+  return sprinklerWanted(g, opts) && g.money >= FIXTURES.sprinkler.cost;
+}
+
+/** Another Sprinkler is part of the plan: the plan buys land first unless it says Sprinklers come first. */
+function sprinklerWanted(g: Game, opts: Options) {
+  if (!opts.buying || (opts.order === 'land' && g.land.length < Object.keys(LAND).length)) return false;
+  return g.fixtures.filter(f => f.id === 'sprinkler').length + (g.shed.sprinkler ?? 0) < opts.sprinklers;
+}
+
 /**
  * Buy packets of the best seed in season until the Pouch holds enough to sow every empty plot it
  * means to, as far as its coins go. A packet is bought for the crop it would plant first.
@@ -205,8 +246,9 @@ function useForecasts(g: Game) {
   }
 }
 
-function farmDay(g: Game, opts: Options, t: Tally) {
+function farmDay(g: Game, opts: Options, t: Tally, spend: Spend) {
   const day = g.dayCount;
+  let trips = 0;
   const alive = () => g.dayCount === day && g.phase === 'farm';
   const lastDay = g.dayInWeek >= TUNING.weekDays;
   if (g.basket.length) goToBin(g, false, t);
@@ -253,7 +295,12 @@ function farmDay(g: Game, opts: Options, t: Tally) {
       if (!g.fixtures.some(f => f.id === 'sprinkler' && Math.abs(f.x - x) + Math.abs(f.y - y) === 1)) byHand++;
       if (!p.watered) { needWater = true; if (g.can > 0) add('water', [x, y]); }
     }
-    if (empties.length && !(opts.waterCap && byHand >= opts.waterCap)) restock(g, Math.min(empties.length, opts.waterCap ? opts.waterCap - byHand : Infinity));
+    // seeds and Sprinklers are bought in town: a walk west along the lane, so only when there is need
+    const demand = opts.waterCap && byHand >= opts.waterCap ? 0 : Math.min(empties.length, opts.waterCap ? opts.waterCap - byHand : Infinity);
+    if (trips < 2 && g.minutes < dayLength(g) * 0.8 && wantsTown(g, opts, demand)) {
+      trips++;
+      if (!townTrip(g, opts, demand, spend)) break;
+    }
     if (g.hand.length && !(opts.waterCap && byHand >= opts.waterCap)) {
       if (empties.length) {
         // richest soil first, then ground already tilled, then the nearest
@@ -295,17 +342,9 @@ function farmDay(g: Game, opts: Options, t: Tally) {
 function atCart(g: Game, opts: Options, s: Spend) {
   const pay = (key: Exclude<keyof Spend, 'items'>, purchase: () => void) => { const before = g.money; purchase(); s[key] += before - g.money; s.items++; };
   g.shop.forEach((it, i) => { if (it.kind === 'heirloom' && !it.sold && g.money >= it.cost) pay('heirloom', () => buy(g, i)); });
-  const buyLand = () => { const next = homestead(g)[0]; if (next.kind === 'land' && g.money >= next.cost) pay('land', () => buyHomestead(g, 0)); };
-  const buySprinklers = () => {
-    const owned = g.fixtures.filter(f => f.id === 'sprinkler').length + (g.shed.sprinkler ?? 0);
-    for (let n = owned; n < opts.sprinklers; n++) {
-      const i = homestead(g).findIndex(h => h.id === 'sprinkler');
-      if (g.money < homestead(g)[i].cost) break;
-      pay('sprinkler', () => buyHomestead(g, i));
-    }
-  };
-  if (opts.order === 'sprinklers') { buySprinklers(); buyLand(); }
-  else { buyLand(); if (g.land.length === Object.keys(LAND).length) buySprinklers(); }
+  // Sprinklers are bought at the store in town, on a trip (see `townTrip`); the Cart sells land
+  const next = homestead(g)[0];
+  if (next && g.money >= next.cost) pay('land', () => buyHomestead(g, 0));
   g.shop.forEach((it, i) => {
     if (it.kind !== 'pack' || it.sold || g.money < it.cost) return;
     pay('pack', () => buy(g, i));
@@ -355,10 +394,11 @@ export function play(seed: number, weeks: number, opts: Options = DEFAULTS, kit?
   }
   const out: Week[] = [];
   for (let w = 0; w < weeks; w++) {
+    const spend: Spend = { heirloom: 0, land: 0, sprinkler: 0, pack: 0, work: 0, feast: 0, items: 0 };
     const tally: Tally = { orderCoins: 0, sold: { Root: 0, Greens: 0, Fruit: 0, Field: 0 }, goldSold: 0, planted: 0, days: 0, outOfTime: 0, growing: 0, dry: 0 };
     for (let guard = 0; g.phase === 'farm' && guard < 20; guard++) {
       const day = g.dayCount;
-      farmDay(g, opts, tally);
+      farmDay(g, opts, tally, spend);
       if (g.phase === 'farm' && g.dayCount === day) sleep(g);
     }
     // the week's last night changes the phase, which the compiler can't see from the loop above
@@ -368,7 +408,7 @@ export function play(seed: number, weeks: number, opts: Options = DEFAULTS, kit?
     const purseBefore = g.money;
     const affordable = [...g.shop.filter(it => it.kind === 'heirloom'), ...homestead(g).filter(h => h.kind === 'land')]
       .filter(it => it.cost <= g.money).length;
-    const spend: Spend = { heirloom: 0, land: 0, sprinkler: 0, pack: 0, work: 0, feast, items: feast ? 1 : 0 };
+    spend.feast = feast; if (feast) spend.items++;
     if (opts.buying) atCart(g, opts, spend);
     out.push({
       earned, purseBefore, money: g.money, spend,
