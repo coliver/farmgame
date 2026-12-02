@@ -98,8 +98,9 @@ function drawPond(ctx: CanvasRenderingContext2D, a: Ambience) {
       }
       ctx.globalAlpha = 1;
     }
-    // sun glints
-    for (let i = 0; i < 4; i++) {
+    // sun glints, when there is sun to glint
+    const glints = a.sky === 'showers' || a.sky === 'snow' ? 0 : 4;
+    for (let i = 0; i < glints; i++) {
       const s = Math.sin(t / 380 + i * 2.1);
       if (s < 0.6) continue;
       ctx.fillStyle = `rgba(255,244,214,${(s - 0.6) * 2})`;
@@ -331,21 +332,57 @@ function drawCrows(ctx: CanvasRenderingContext2D, a: Ambience) {
  * pond, a warm spell hangs an amber haze, long days a golden one, and a market week strings
  * bunting from the farmhouse to the oak.
  */
+/** A week of showers: two depths of slanting rain, drops splashing on the ground and ringing the pond. */
+function drawShowers(ctx: CanvasRenderingContext2D, a: Ambience) {
+  const lean = 0.28 + wind(a.w / 2, a.t) * 0.12;
+  for (const [n, len, speed, alpha, lw] of [[90, 9, 0.45, 0.28, 1], [60, 15, 0.75, 0.42, 1.2]] as const) {
+    ctx.strokeStyle = `rgba(226,236,245,${alpha})`; ctx.lineWidth = lw;
+    ctx.beginPath();
+    for (let i = 0; i < n; i++) {
+      const sp = 0.85 + hash(i, 71 + len) * 0.3;
+      const fall = a.t * speed * sp;
+      const y = ((hash(i, 73 + len) * (a.h + 40) + fall) % (a.h + 40)) - 20;
+      const x = ((hash(i, 72 + len) * (a.w + 60) + fall * lean) % (a.w + 60)) - 30;
+      ctx.moveTo(x, y); ctx.lineTo(x - len * lean, y + len);
+    }
+    ctx.stroke();
+  }
+  // splashes: each one a little crown that spreads and fades where a drop lands
+  ctx.strokeStyle = 'rgba(232,240,248,0.55)'; ctx.lineWidth = 1;
+  for (let i = 0; i < 26; i++) {
+    const cycle = 700 + hash(i, 76) * 500;
+    const n = Math.floor((a.t + hash(i, 77) * cycle) / cycle), q = ((a.t + hash(i, 77) * cycle) % cycle) / cycle;
+    if (q > 0.45) continue;
+    const k = q / 0.45;
+    const x = hash(i, n) * a.w, y = hash(n, i + 5) * a.h;
+    ctx.globalAlpha = 1 - k;
+    ctx.beginPath(); ctx.ellipse(x, y, 1 + 4 * k, 0.5 + 1.6 * k, 0, 0, Math.PI * 2); ctx.stroke();
+  }
+  // rings on the pond
+  ctx.save();
+  pondPath(ctx, 4); ctx.clip();
+  ctx.strokeStyle = 'rgba(239,227,200,0.6)';
+  for (let i = 0; i < 12; i++) {
+    const cycle = 900 + hash(i, 78) * 600;
+    const n = Math.floor((a.t + hash(i, 79) * cycle) / cycle), k = ((a.t + hash(i, 79) * cycle) % cycle) / cycle;
+    const x = POND.x + hash(i, n + 3) * POND.w, y = POND.y + hash(n + 3, i) * POND.h;
+    ctx.globalAlpha = 0.8 * (1 - k);
+    ctx.beginPath(); ctx.ellipse(x, y, 1 + 9 * k, 0.6 + 3.5 * k, 0, 0, Math.PI * 2); ctx.stroke();
+  }
+  ctx.restore();
+  ctx.globalAlpha = 1;
+}
+
 function drawSky(ctx: CanvasRenderingContext2D, a: Ambience) {
   ctx.save();
   switch (a.sky) {
     case 'showers': {
-      ctx.fillStyle = 'rgba(52,70,107,0.1)'; ctx.fillRect(0, 0, a.w, a.h);
+      // an overcast sky: the whole plate dulls and cools
+      ctx.globalCompositeOperation = 'multiply';
+      ctx.fillStyle = 'rgb(198,206,218)'; ctx.fillRect(0, 0, a.w, a.h);
+      ctx.globalCompositeOperation = 'source-over';
       if (a.calm) break;
-      ctx.strokeStyle = 'rgba(226,236,245,0.45)'; ctx.lineWidth = 1;
-      ctx.beginPath();
-      for (let i = 0; i < 45; i++) {
-        const sp = 0.8 + hash(i, 71) * 0.4;
-        const x = (hash(i, 72) * (a.w + 80) - 40 + a.t * 0.05) % (a.w + 40);
-        const y = ((hash(i, 73) * a.h + a.t * 0.5 * sp) % (a.h + 40)) - 20;
-        ctx.moveTo(x, y); ctx.lineTo(x - 3, y + 10);
-      }
-      ctx.stroke();
+      drawShowers(ctx, a);
       break;
     }
     case 'snow':
