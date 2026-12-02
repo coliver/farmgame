@@ -450,6 +450,18 @@ export function drawWorkLights(ctx: Ctx, works: Built, day: number, t: number, c
   ctx.save(); lanterns(ctx, { season: 0, t, calm }, dusk); ctx.restore();
   if (feast === 'grand') fireworks(ctx, t, calm);
 }
+/**
+ * The tiles the woodland edge's trees and the owl's stump stand on. Along the farm's open edges
+ * there is no real tree under them, so they are solid in their own right. Returns the tile of a
+ * thing at pixel (x, y), where its foot stands.
+ */
+const tileOf = (x: number, y: number): [number, number] => [Math.floor(x / 40), Math.floor((y - 1) / 40)];
+const OWL_TILE = tileOf(776, 232);
+export function decorSolid(works: Built, x: number, y: number) {
+  const woods = works.woods ?? 0;
+  if (woods >= 1 && BLOSSOM_TREES.some(([bx, by]) => { const [tx, ty] = tileOf(bx, by); return tx === x && ty === y; })) return true;
+  return woods >= 2 && OWL_TILE[0] === x && OWL_TILE[1] === y;
+}
 /** The lane's ends, where a gate stands in place of a tree. */
 export const gateAt = (works: Built, x: number, y: number) => (works.lane ?? 0) >= 2 && y === 4 && (x === 0 || x === 19);
 
