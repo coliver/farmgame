@@ -226,20 +226,25 @@ function drawSteam(ctx: CanvasRenderingContext2D, a: Ambience) {
   ctx.restore();
 }
 
-/** Soft cloud shadows sliding over the farm, so the plate never sits perfectly still. */
+/**
+ * Soft cloud shadows sliding over the farm, so the plate never sits perfectly still. They repeat
+ * once a screen's width, and each is drawn a screen to either side too: one leaving a screen's
+ * east edge carries on across the next screen's west edge instead of vanishing at the seam.
+ */
 function drawClouds(ctx: CanvasRenderingContext2D, a: Ambience) {
   if (a.calm) return;
   ctx.save();
   ctx.fillStyle = 'rgba(52,40,28,0.07)';
   for (let i = 0; i < 3; i++) {
-    const span = a.w + 400;
-    const x = ((a.t / (70 + i * 25) + hash(i, 11) * span) % span) - 200;
+    const at = (a.t / (70 + i * 25) + hash(i, 11) * a.w) % a.w;
     const y = 60 + hash(i, 12) * (a.h - 120);
-    ctx.beginPath();
-    ctx.ellipse(x, y, 110, 46, 0.1, 0, Math.PI * 2);
-    ctx.ellipse(x + 70, y + 14, 80, 36, 0, 0, Math.PI * 2);
-    ctx.ellipse(x - 60, y + 18, 70, 30, 0, 0, Math.PI * 2);
-    ctx.fill();
+    for (const x of [at - a.w, at, at + a.w]) {
+      ctx.beginPath();
+      ctx.ellipse(x, y, 110, 46, 0.1, 0, Math.PI * 2);
+      ctx.ellipse(x + 70, y + 14, 80, 36, 0, 0, Math.PI * 2);
+      ctx.ellipse(x - 60, y + 18, 70, 30, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
   ctx.restore();
 }
