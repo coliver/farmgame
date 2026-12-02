@@ -3,18 +3,18 @@
 // it can, never decorates, and buys the seed that pays most a day and plants it. Read its results as
 // comparisons between settings more than as predictions of what a person will do.
 import {
-  H, W, STORE, SCREENS, basketSize, buy, buyFixture, buyHomestead, canSize, choosePack, compostSeed, dayLength, fertilise, fillOrder, fixtureAt, msPerMinute, tick, walkSpeed,
+  EAST_POND, FARM_COLS, FARM_ROWS, W, STORE, SCREENS, clearLand, basketSize, buy, buyFixture, buyHomestead, canSize, choosePack, compostSeed, dayLength, fertilise, fillOrder, fixtureAt, msPerMinute, tick, walkSpeed,
   buySeeds, buyWork, homestead, hostFeast, interact, nextStage, isDormant, leaveFair, leaveShop, move, newRun, placeFixture, plotAt,
   sellSelected, skipPack, sleep, untill, useForecast, walkable,
   type Dir, type Game, type Phase, type Seed,
 } from '../src/game';
-import { ACT_MS, CROPS, FEASTS, HOLDS, packetPrice, seasonCrops, FEAST_ORDER, WORK_ORDER, FIXTURES, HEIRLOOMS, HOME_LAND, LAND, TUNING, type CropId, type Family, type HeirloomId, type KeepsakeId, type LandId } from '../src/data';
+import { ACT_MS, CROPS, FEASTS, HOLDS, packetPrice, seasonCrops, FEAST_ORDER, WORK_ORDER, FIXTURES, HEIRLOOMS, HOME_LAND, LAND, LAND_ORDER, TUNING, type CropId, type Family, type HeirloomId, type KeepsakeId, type LandId } from '../src/data';
 import { SISTERS, fills } from '../src/orders';
 
 export interface Options {
   /** Buy at the Cart. */
   buying: boolean;
-  /** What it buys after heirlooms: `land` clears both meadows before it buys any Sprinkler. */
+  /** What it buys after heirlooms: `land` clears the two meadows beside the field before it buys any Sprinkler. */
   order: 'land' | 'sprinklers';
   /** The most Sprinklers it will own. */
   sprinklers: number;
@@ -94,25 +94,31 @@ function use(g: Game, fn: () => void) {
 const DIRS: [Dir, [number, number]][] = [['up', [0, -1]], ['down', [0, 1]], ['left', [-1, 0]], ['right', [1, 0]]];
 type XY = [number, number];
 const BIN: XY = [6, 3];
-/** The well, and two tiles of the pond. */
-const WATER: XY[] = [[16, 3], [14, 2], [17, 2]];
+/** The well, two tiles of the home pond, and the two ends of the east screen's pond. */
+const WATER: XY[] = [[16, 3], [14, 2], [17, 2], [W + EAST_POND.x0, 2], [W + EAST_POND.x1, 2]];
 
-// The sim farms as the home screen used to be walled, east and south included: there is nothing to do on the farm's other screens yet.
+// The sim walks the whole farm, the road and the town. The farm's own outer walls are woods, which are solid.
 /** The world's tiles are keyed along one row: the screens run west of the farm, so x starts negative. */
 const MIN_X = Math.min(...SCREENS.map(s => s.sx)) * W, WORLD_W = (Math.max(...SCREENS.map(s => s.sx)) + 1) * W - MIN_X;
 const keyOf = (x: number, y: number) => y * WORLD_W + (x - MIN_X);
 const unkey = (k: number): XY => [(k % WORLD_W) + MIN_X, Math.floor(k / WORLD_W)];
 
-function paths(g: Game) {
+/** Breadth-first from the farmer. With a target, it stops once every tile beside it that is as near as any has been reached. */
+function paths(g: Game, target?: XY) {
+  const goals = target && new Set(DIRS.map(([, [dx, dy]]) => keyOf(target[0] - dx, target[1] - dy)));
+  let near = Infinity;
   const start = keyOf(g.player.x, g.player.y);
   const seen = new Map<number, { d: number; prev: number; dir: Dir | null }>([[start, { d: 0, prev: -1, dir: null }]]);
   const queue = [start];
+  if (goals?.has(start)) near = 0;
   for (let head = 0; head < queue.length; head++) {
     const c = queue[head]; const [cx, cy] = unkey(c);
+    if (seen.get(c)!.d >= near) break;
     for (const [dir, [dx, dy]] of DIRS) {
       const nx = cx + dx, ny = cy + dy, k = keyOf(nx, ny);
-      if (nx < MIN_X || ny < 0 || nx >= W - 1 || ny >= H - 1 || seen.has(k) || !walkable(g, nx, ny)) continue;
+      if (nx < MIN_X || ny < 0 || nx >= FARM_COLS - 1 || ny >= FARM_ROWS - 1 || seen.has(k) || !walkable(g, nx, ny)) continue;
       seen.set(k, { d: seen.get(c)!.d + 1, prev: c, dir }); queue.push(k);
+      if (goals?.has(k)) near = Math.min(near, seen.get(k)!.d);
     }
   }
   return seen;
@@ -120,7 +126,7 @@ function paths(g: Game) {
 
 /** Walk to a tile next to (tx, ty) and face it. False if the day ended or it can't be reached. */
 function goFace(g: Game, tx: number, ty: number): boolean {
-  const seen = paths(g);
+  const seen = paths(g, [tx, ty]);
   let best: { k: number; face: Dir; d: number } | null = null;
   for (const [dir, [dx, dy]] of DIRS) {
     const k = keyOf(tx - dx, ty - dy);
@@ -139,7 +145,7 @@ const distTo = (g: Game, x: number, y: number) => Math.abs(g.player.x - x) + Mat
 
 function fieldTiles(g: Game): XY[] {
   const tiles: XY[] = [];
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (plotAt(g, x, y)) tiles.push([x, y]);
+  for (let y = 0; y < FARM_ROWS; y++) for (let x = 0; x < FARM_COLS; x++) if (plotAt(g, x, y)) tiles.push([x, y]);
   return tiles;
 }
 /** Sprinklers go on a plus-shaped lattice, so no two water the same plot. */
@@ -344,7 +350,7 @@ function atCart(g: Game, opts: Options, s: Spend) {
   const pay = (key: Exclude<keyof Spend, 'items'>, purchase: () => void) => { const before = g.money; purchase(); s[key] += before - g.money; s.items++; };
   g.shop.forEach((it, i) => { if (it.kind === 'heirloom' && !it.sold && g.money >= it.cost) pay('heirloom', () => buy(g, i)); });
   // Sprinklers are bought at the store in town, on a trip (see `townTrip`); the Cart sells land
-  const next = homestead(g).find(h => h.kind === 'land' && HOME_LAND.includes(h.id as LandId)); // the player never leaves the home screen
+  const next = homestead(g)[0];
   if (next && g.money >= next.cost) pay('land', () => buyHomestead(g, 0));
   g.shop.forEach((it, i) => {
     if (it.kind !== 'pack' || it.sold || g.money < it.cost) return;
@@ -367,7 +373,7 @@ function atCart(g: Game, opts: Options, s: Spend) {
 }
 
 const allLasting = (g: Game, opts: Options) => g.heirlooms.length === Object.keys(HEIRLOOMS).length
-  && g.land.length === HOME_LAND.length && g.fixtures.filter(f => f.id === 'sprinkler').length + (g.shed.sprinkler ?? 0) >= opts.sprinklers;
+  && g.land.length === LAND_ORDER.length && g.fixtures.filter(f => f.id === 'sprinkler').length + (g.shed.sprinkler ?? 0) >= opts.sprinklers;
 
 /** The largest feast the purse covers, once there is nothing left to build. Returns what it cost. */
 function atFair(g: Game, opts: Options) {
@@ -388,7 +394,7 @@ export function play(seed: number, weeks: number, opts: Options = DEFAULTS, kit?
   TUNING.msPerMinute = (opts.dayLength * 60_000) / TUNING.dayMinutes;
   const g = newRun(seed); g.phase = 'farm';
   if (kit) {
-    g.heirlooms = [...kit.heirlooms]; g.land = [...kit.land];
+    g.heirlooms = [...kit.heirlooms]; for (const l of kit.land) clearLand(g, l);
     if (kit.sprinklers) { g.shed.sprinkler = kit.sprinklers; g.placing = 'sprinkler'; }
     // the first morning has already come, so grant what these two would have given it
     g.can = canSize(g);
@@ -407,7 +413,7 @@ export function play(seed: number, weeks: number, opts: Options = DEFAULTS, kit?
     if ((g.phase as Phase) === 'fair') { choosePack(g, 0); feast = atFair(g, opts); leaveFair(g); }
     const earned = g.summary!.earned;
     const purseBefore = g.money;
-    const affordable = [...g.shop.filter(it => it.kind === 'heirloom'), ...homestead(g).filter(h => h.kind === 'land' && HOME_LAND.includes(h.id as LandId))]
+    const affordable = [...g.shop.filter(it => it.kind === 'heirloom'), ...homestead(g).filter(h => h.kind === 'land')]
       .filter(it => it.cost <= g.money).length;
     spend.feast = feast; if (feast) spend.items++;
     if (opts.buying) atCart(g, opts, spend);
@@ -429,21 +435,24 @@ export function play(seed: number, weeks: number, opts: Options = DEFAULTS, kit?
 
 /** `bare` adds an item to a farm with nothing; `full` takes it from a farm with everything. */
 export type Context = 'bare' | 'full';
-export type Item = HeirloomId | 'sprinklers' | 'meadows' | 'west' | 'east';
+export type Item = HeirloomId | 'sprinklers' | 'meadows' | 'bigMeadows' | 'west' | 'east';
 
 const heirloomIds = () => Object.keys(HEIRLOOMS) as HeirloomId[];
 
-/** The items measured in a context. One meadow alone is the west when adding, the east when taking. */
+/** The items measured in a context. `meadows` are the two beside the field, `bigMeadows` the three out on the other screens. One small meadow alone is the west when adding, the east when taking. */
 export const valueItems = (context: Context): Item[] =>
-  [...heirloomIds(), 'sprinklers', 'meadows', context === 'bare' ? 'west' : 'east'];
+  [...heirloomIds(), 'sprinklers', 'meadows', 'bigMeadows', context === 'bare' ? 'west' : 'east'];
+const BIG_LAND = LAND_ORDER.filter(l => !HOME_LAND.includes(l));
 
 /** The farm that measures `item` in a context; with no item, the context's baseline. */
 export function kitFor(context: Context, item: Item | null, sprinklers = DEFAULTS.sprinklers): Kit {
   const add = context === 'bare';
-  const kit: Kit = add ? { heirlooms: [], land: [], sprinklers: 0 } : { heirlooms: heirloomIds(), land: ['west', 'east'], sprinklers };
+  const kit: Kit = add ? { heirlooms: [], land: [], sprinklers: 0 } : { heirlooms: heirloomIds(), land: [...LAND_ORDER], sprinklers };
   if (item === null) return kit;
-  if (item === 'west' || item === 'east') kit.land = ['west'];
-  else if (item === 'meadows') kit.land = add ? ['west', 'east'] : [];
+  if (item === 'west') kit.land = ['west'];
+  else if (item === 'east') kit.land = LAND_ORDER.filter(l => l !== 'east');
+  else if (item === 'meadows') kit.land = add ? [...HOME_LAND] : [...BIG_LAND];
+  else if (item === 'bigMeadows') kit.land = add ? [...BIG_LAND] : [...HOME_LAND];
   else if (item === 'sprinklers') kit.sprinklers = add ? sprinklers : 0;
   else kit.heirlooms = add ? [item] : kit.heirlooms.filter(h => h !== item);
   return kit;
@@ -451,7 +460,8 @@ export function kitFor(context: Context, item: Item | null, sprinklers = DEFAULT
 
 export function priceOf(item: Item, sprinklers = DEFAULTS.sprinklers): number {
   if (item === 'sprinklers') return sprinklers * FIXTURES.sprinkler.cost;
-  if (item === 'meadows') return LAND.west.cost + LAND.east.cost;
+  if (item === 'meadows') return HOME_LAND.reduce((n, l) => n + LAND[l].cost, 0);
+  if (item === 'bigMeadows') return BIG_LAND.reduce((n, l) => n + LAND[l].cost, 0);
   if (item === 'west' || item === 'east') return LAND[item].cost;
   return HEIRLOOMS[item].cost;
 }

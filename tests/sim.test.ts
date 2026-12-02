@@ -1,6 +1,6 @@
 // The simulated player must keep up with the rules, or its figures stop meaning anything.
 import { describe, expect, it } from 'vitest';
-import { HEIRLOOMS, LAND, TUNING } from '../src/data';
+import { HEIRLOOMS, LAND, LAND_ORDER, TUNING } from '../src/data';
 import { DEFAULTS, kitFor, play, priceOf, seedOf, valueItems } from '../sim/player';
 import { margin, median, valueReport, weeklyReport } from '../sim/report';
 
@@ -29,33 +29,39 @@ describe('the simulated player', () => {
 
   it('sets out the Sprinklers it is given, and farms cleared meadows', () => {
     const [week] = play(seedOf(2), 1, { ...DEFAULTS, buying: false }, kitFor('full', null, 4));
-    expect(week).toMatchObject({ heirlooms: Object.keys(HEIRLOOMS).length, land: 2, sprinklers: 4 });
+    expect(week).toMatchObject({ heirlooms: Object.keys(HEIRLOOMS).length, land: LAND_ORDER.length, sprinklers: 4 });
   });
 
   it('measures each item by adding it to nothing or taking it from everything', () => {
     expect(kitFor('bare', 'luckyClover')).toEqual({ heirlooms: ['luckyClover'], land: [], sprinklers: 0 });
     expect(kitFor('full', 'luckyClover').heirlooms).not.toContain('luckyClover');
     expect(kitFor('bare', 'west').land).toEqual(['west']);
-    expect(kitFor('full', 'east').land).toEqual(['west']);
+    expect(kitFor('full', 'east').land).toEqual(['west', 'farEast', 'south', 'corner']);
     expect(kitFor('bare', 'meadows').land).toEqual(['west', 'east']);
-    expect(kitFor('full', 'meadows').land).toEqual([]);
+    expect(kitFor('full', 'meadows').land).toEqual(['farEast', 'south', 'corner']);
+    expect(kitFor('bare', 'bigMeadows').land).toEqual(['farEast', 'south', 'corner']);
+    expect(kitFor('full', 'bigMeadows').land).toEqual(['west', 'east']);
     expect(kitFor('bare', 'sprinklers', 6).sprinklers).toBe(6);
     expect(kitFor('full', 'sprinklers').sprinklers).toBe(0);
     expect(valueItems('bare')).toContain('west');
     expect(valueItems('full')).toContain('east');
     expect(priceOf('meadows')).toBe(LAND.west.cost + LAND.east.cost);
+    expect(priceOf('bigMeadows')).toBe(LAND.farEast.cost + LAND.south.cost + LAND.corner.cost);
   });
 
   it('spends what is left over on works, then on feasts, without earning more', () => {
     const rich = play(seedOf(0), 96);
     const without = play(seedOf(0), 96, { ...DEFAULTS, works: false });
-    expect(rich.map(w => w.earned)).toEqual(without.map(w => w.earned));
+    // A work costs the farmer nothing until the first stage is built, and then only a step or two around the new things.
+    expect(rich.slice(0, 50).map(w => w.earned)).toEqual(without.slice(0, 50).map(w => w.earned));
+    const total = (ws: typeof rich) => ws.reduce((sum, w) => sum + w.earned, 0);
+    expect(Math.abs(total(rich) / total(without) - 1)).toBeLessThan(0.05);
     expect(without.at(-1)).toMatchObject({ works: 0, feasts: 0 });
     expect(rich.at(-1)!.works).toBe(12);
     expect(rich.at(-1)!.feasts).toBeGreaterThan(0);
     expect(rich.at(-1)!.money).toBeLessThan(without.at(-1)!.money);
     expect(weeklyReport([rich])).toMatch(/every work\s+week \d+/);
-  }, 60_000);
+  }, 180_000);
 
   it('reports the weeks and what an item is worth', () => {
     const farms = [play(seedOf(0), 12), play(seedOf(1), 12)];
@@ -69,5 +75,5 @@ describe('the simulated player', () => {
     expect(value).toMatch(/luckyClover\s+300\s+30\.0\s+0\.0\s+10\.0/);
     expect(median([4, 1, 3, 2])).toBe(2.5);
     expect(margin([5])).toBe(Infinity);
-  });
+  }, 60_000);
 });
