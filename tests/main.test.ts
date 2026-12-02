@@ -3,7 +3,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as audio from '../src/audio';
 import { TUNING, packetPrice } from '../src/data';
-import { refreshHand, type Game } from '../src/game';
+import { plotIndex, refreshHand, type Game } from '../src/game';
 import type { View } from '../src/render';
 import type { Steer } from '../src/touch';
 import { mountPage, stubCanvas } from './dom';
@@ -164,7 +164,7 @@ describe('main', () => {
     tap('KeyE');
     expect(view().act?.kind).toBe('plant');
     frame(400);
-    const p = g.plots[6 * 20 + 5];
+    const p = g.plots[plotIndex(5, 6)];
     p.crop!.ripe = true;
     const crop = p.crop!.seed.crop;
     tap('KeyE');
@@ -219,7 +219,7 @@ describe('main', () => {
     const g = game();
     g.player = { x: 5, y: 5, facing: 'down' };
     click('act');
-    expect(g.plots[6 * 20 + 5].tilled).toBe(true);
+    expect(g.plots[plotIndex(5, 6)].tilled).toBe(true);
     expect(view().act?.kind).toBe('till'); // the touch button plays the same pose as E
     g.fertiliser = 1;
     frame(400);
@@ -227,7 +227,7 @@ describe('main', () => {
     expect(g.fertiliser).toBe(0);
     frame(400);
     click('untill');
-    expect(g.plots[6 * 20 + 5].tilled).toBe(false);
+    expect(g.plots[plotIndex(5, 6)].tilled).toBe(false);
     g.shed = { scarecrow: 1, bench: 1 }; g.placing = 'scarecrow';
     click('placing', { id: 'bench' });
     expect(g.placing).toBe('bench');
@@ -264,14 +264,14 @@ describe('main', () => {
     tap('Tab'); expect(g.selected).toBe(3);
     key('Tab', { shiftKey: true }); expect(g.selected).toBe(2);
     tap('KeyE'); frame(400); tap('Space');
-    expect(g.plots[6 * 20 + 5].crop).not.toBeNull();
+    expect(g.plots[plotIndex(5, 6)].crop).not.toBeNull();
     g.fertiliser = 1;
     frame(400);
     tap('KeyF'); expect(g.fertiliser).toBe(0);
     g.player.x = 7;
     frame(400);
     tap('KeyE'); frame(400); tap('KeyU');
-    expect(g.plots[6 * 20 + 7].tilled).toBe(false);
+    expect(g.plots[plotIndex(7, 6)].tilled).toBe(false);
     g.shed = { scarecrow: 1, bench: 1, lantern: 1 }; g.placing = 'scarecrow';
     tap('KeyT'); expect(g.placing).toBe('lantern'); // the shed keeps the Cart's order, and wraps
     key('KeyT', { shiftKey: true }); key('KeyT', { shiftKey: true }); expect(g.placing).toBe('bench');

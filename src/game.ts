@@ -15,6 +15,11 @@ import { fills, makeOrders, orderTitle, salePrice, saleTotal, type Order, type P
 
 export const W = 20;
 export const H = 13;
+/** The farm grows to a block of 2 × 2 screens (home, east, south, southeast); plots are indexed across all of it. */
+export const FARM_COLS = 2 * W;
+export const FARM_ROWS = 2 * H;
+/** Where a world tile's plot is in `Game.plots`. */
+export const plotIndex = (x: number, y: number) => y * FARM_COLS + x;
 /** `brush` is the bramble on land not yet cleared: field once it is. */
 export type Tile = 'grass' | 'field' | 'path' | 'tree' | 'house' | 'door' | 'bin' | 'compost' | 'well' | 'pond' | 'brush'
   | 'store' | 'storeDoor' | 'sign' | 'fountain' | 'cottage';
@@ -247,7 +252,7 @@ export interface Game {
   fertiliser: number;
   can: number;
 
-  plots: Plot[];         // indexed y*W+x, only meaningful on field tiles
+  plots: Plot[];         // indexed by plotIndex, only meaningful on field tiles
   player: { x: number; y: number; facing: Dir };
 
   shop: ShopItem[];
@@ -336,7 +341,7 @@ export const clockText = (g: Game) => {
   return `${((h + 11) % 12) + 1}:${String(mm).padStart(2, '0')} ${h < 12 || h >= 24 ? 'am' : 'pm'}`;
 };
 export const plotAt = (g: Game, x: number, y: number): Plot | null =>
-  groundAt(g, x, y) === 'field' ? g.plots[y * W + x] : null;
+  groundAt(g, x, y) === 'field' ? g.plots[plotIndex(x, y)] ?? null : null;
 export const fixtureAt = (g: Game, x: number, y: number) => g.fixtures.find(f => f.x === x && f.y === y) ?? null;
 /** The lane and stepping stones: quicker underfoot. */
 export const onPath = (g: Game, x: number, y: number) => tileAt(x, y) === 'path' || fixtureAt(g, x, y)?.id === 'stones';
@@ -399,7 +404,7 @@ export function newRun(seed = Date.now() >>> 0): Game {
     money: TUNING.startMoney, pouch: [], hand: [], selected: 0,
     basket: [], shipSel: [], heirlooms: [], forecasts: [], shed: {}, placing: null, fixtures: [], land: [], works: {}, feasts: [],
     fertiliser: 0, can: TUNING.canMax,
-    plots: Array.from({ length: W * H }, () => ({ tilled: false, richness: 0 as const, watered: false, crop: null })),
+    plots: Array.from({ length: FARM_COLS * FARM_ROWS }, () => ({ tilled: false, richness: 0 as const, watered: false, crop: null })),
     player: { ...SPAWN, facing: 'down' },
     shop: [], pack: null, summary: null,
     log: [], stats: { earned: 0, ordersFilled: 0 }, year: freshYear(), fair: null, almanac: newAlmanac(), cues: [],
