@@ -231,12 +231,14 @@ function drawThicket(ctx: CanvasRenderingContext2D, id: LandId, season: number) 
     ctx.beginPath(); ctx.moveTo(gx, gy); ctx.quadraticCurveTo(gx + lean * 0.3, gy - h * 0.6, gx + lean, gy - h); ctx.stroke();
   }
   ctx.lineCap = 'butt';
-  const STEP = 15;
+  // mounds of every size, scattered rather than set out in rows
+  const STEP = 19;
   for (let y = y0 + 4; y <= y1 - 2; y += STEP) {
     for (let x = x0 + 2, k = 0; x <= x1 - 2; x += STEP, k++) {
-      const jx = x + (hash(x, y, 84) - 0.5) * 8 + ((y / STEP) % 2) * 6, jy = y + (hash(x, y, 85) - 0.5) * 6;
-      if (hash(x, y, 86) < 0.12) continue; // a gap now and then, where the grass shows
-      drawBramble(ctx, jx, jy, 8 + hash(x, y, 87) * 5, x * 7 + y, pal, season);
+      const jx = x + (hash(x, y, 84) - 0.5) * 14 + ((y / STEP) % 2) * 9, jy = y + (hash(x, y, 85) - 0.5) * 10;
+      if (hash(x, y, 86) < 0.16) continue; // a gap now and then, where the grass shows
+      const big = hash(x, y, 87);
+      drawBramble(ctx, jx, jy, 8 + big * big * 11, x * 7 + y, pal, season);
     }
   }
   for (const [tx, ty] of THICKET_TREES[id]) drawTree(ctx, tx * TILE, ty * TILE, tx, ty, SEASON_PAL[season].leaves, season);
@@ -311,15 +313,20 @@ function drawBramble(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: n
 }
 
 /**
- * A tree on its tile: a broadleaf with a lumpy, shaded crown, or now and then a pine. Size, lean and
- * shape come from the tile, so the woods are varied but the same every visit. Broadleaves go bare
- * in winter; pines stay green under snow.
+ * Where a tree stands on its tile and how big it is. Sizes range from saplings to old giants, and
+ * trees on the map's rim lean out past it, so the woods read as going on rather than as a hedge.
  */
+function treeShape(tx: number, ty: number) {
+  const s = 0.76 + hash(tx, ty, 1) * 0.5;
+  const out = tx === 0 ? -1 : tx === W - 1 ? 1 : 0, up = ty === 0 ? -1 : ty === H - 1 ? 1 : 0;
+  const dx = (hash(tx, ty, 2) - 0.5) * 14 + out * 6, dy = (hash(tx, ty, 6) - 0.5) * 6 + up * 4;
+  return { s, dx, dy, pine: hash(tx, ty, 4) < 0.28 };
+}
+
 /** A tree's foot, crown and height, matching how `drawTree` places it. */
 function treeCaster(tx: number, ty: number): Caster {
-  const s = 0.88 + hash(tx, ty, 1) * 0.3;
-  const pine = hash(tx, ty, 4) < 0.28;
-  return { kind: 'round', x: tx * TILE + TILE / 2 + (hash(tx, ty, 2) - 0.5) * 6, y: ty * TILE + TILE - 3, r: (pine ? 11 : 15) * s, h: (pine ? 48 : 40) * s };
+  const { s, dx, dy, pine } = treeShape(tx, ty);
+  return { kind: 'round', x: tx * TILE + TILE / 2 + dx, y: ty * TILE + TILE - 3 + dy, r: (pine ? 11 : 15) * s, h: (pine ? 48 : 40) * s };
 }
 
 /** How tall each placed thing stands, for its shadow. */
@@ -328,10 +335,14 @@ const FIXTURE_H: Partial<Record<FixtureId, number>> = {
   scarecrow: 36, lantern: 36, weathervane: 42,
 };
 
+/**
+ * A tree on its tile: a broadleaf with a lumpy, shaded crown, or now and then a pine. Size, lean and
+ * shape come from the tile, so the woods are varied but the same every visit. Broadleaves go bare
+ * in winter; pines stay green under snow.
+ */
 function drawTree(ctx: CanvasRenderingContext2D, px: number, py: number, tx: number, ty: number, leaves: string[], season: number) {
-  const s = 0.88 + hash(tx, ty, 1) * 0.3;
-  const cx = px + TILE / 2 + (hash(tx, ty, 2) - 0.5) * 6, base = py + TILE - 3;
-  const pine = hash(tx, ty, 4) < 0.28;
+  const { s, dx, dy, pine } = treeShape(tx, ty);
+  const cx = px + TILE / 2 + dx, base = py + TILE - 3 + dy;
   ctx.fillStyle = 'rgba(52,40,28,0.2)';
   ctx.beginPath(); ctx.ellipse(cx + 4, base, 15 * s, 4.5 * s, 0, 0, Math.PI * 2); ctx.fill();
   ctx.strokeStyle = C.ink; ctx.lineWidth = 1.3;
