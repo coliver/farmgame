@@ -145,25 +145,28 @@ function buildBackground(scale: number, season: number, land: readonly LandId[],
     }
   }
 
-  // the lane: worn wheel ruts, and grass nibbling at its edges so it reads as trodden, not ruled
-  const laneTiles = Array.from({ length: W }, (_, x) => x).filter(x => screen.tiles[LANE_Y * W + x] === 'path');
-  const ly0 = LANE_Y * TILE, ly1 = (LANE_Y + 1) * TILE;
-  const lx0 = Math.min(...laneTiles) * TILE, lx1 = (Math.max(...laneTiles) + 1) * TILE;
-  ctx.strokeStyle = 'rgba(140,110,70,0.3)'; ctx.lineWidth = 2;
-  for (const ry of [ly0 + 14, ly0 + 27]) {
-    ctx.beginPath(); ctx.moveTo(lx0, ry);
-    for (let x = lx0; x <= lx1; x += 20) ctx.lineTo(x, ry + (hash(x, ry, 70) - 0.5) * 2);
-    ctx.stroke();
-  }
-  ctx.fillStyle = pal.grass; ctx.strokeStyle = pal.ink; ctx.lineWidth = 1;
-  for (const [edge, dir] of [[ly0, 1], [ly1, -1]] as const) {
-    ctx.beginPath(); ctx.moveTo(lx0, edge);
-    for (let x = lx0; x <= lx1; x += 8) ctx.lineTo(x, edge + dir * (1 + hash(x, edge, 71) * 4));
-    ctx.lineTo(lx1, edge); ctx.closePath(); ctx.fill();
-    for (let x = lx0 + 6; x < lx1; x += 11 + hash(x, edge, 72) * 14) {
-      const gy = edge + dir * 3;
-      line(ctx, x, gy, x - 2, gy - dir * 4); line(ctx, x, gy, x + 2, gy - dir * 5);
+  if (screen.id !== 'road') { // the road is a winding trail, not the straight lane
+    // the lane: worn wheel ruts, and grass nibbling at its edges so it reads as trodden, not ruled
+    const laneTiles = Array.from({ length: W }, (_, x) => x).filter(x => screen.tiles[LANE_Y * W + x] === 'path');
+    const ly0 = LANE_Y * TILE, ly1 = (LANE_Y + 1) * TILE;
+    const lx0 = Math.min(...laneTiles) * TILE, lx1 = (Math.max(...laneTiles) + 1) * TILE;
+    ctx.strokeStyle = 'rgba(140,110,70,0.3)'; ctx.lineWidth = 2;
+    for (const ry of [ly0 + 14, ly0 + 27]) {
+      ctx.beginPath(); ctx.moveTo(lx0, ry);
+      for (let x = lx0; x <= lx1; x += 20) ctx.lineTo(x, ry + (hash(x, ry, 70) - 0.5) * 2);
+      ctx.stroke();
     }
+    ctx.fillStyle = pal.grass; ctx.strokeStyle = pal.ink; ctx.lineWidth = 1;
+    for (const [edge, dir] of [[ly0, 1], [ly1, -1]] as const) {
+      ctx.beginPath(); ctx.moveTo(lx0, edge);
+      for (let x = lx0; x <= lx1; x += 8) ctx.lineTo(x, edge + dir * (1 + hash(x, edge, 71) * 4));
+      ctx.lineTo(lx1, edge); ctx.closePath(); ctx.fill();
+      for (let x = lx0 + 6; x < lx1; x += 11 + hash(x, edge, 72) * 14) {
+        const gy = edge + dir * 3;
+        line(ctx, x, gy, x - 2, gy - dir * 4); line(ctx, x, gy, x + 2, gy - dir * 5);
+      }
+    }
+
   }
 
   // the field's edge: a faint rule softened by grass leaning in over it, taking in any meadow cleared beside it

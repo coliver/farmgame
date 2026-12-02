@@ -69,7 +69,7 @@ The farm saves automatically after every action, so you can close or reload the 
 
 | Key | Action |
 |---|---|
-| `WASD` / arrows | Tap a new direction to turn; press again or hold to walk |
+| `WASD` / arrows | Walk, in any of eight directions; the farmer faces the way they go |
 | `E` / `Space` | Till, plant, water, harvest, or use what you face (door, bin, compost, well, pond) |
 | `F` | Fertilise the plot you face |
 | `R` | Place the chosen thing from your shed on the grass or untilled field you face |

@@ -50,13 +50,64 @@ function buildFarm(): Tile[] {
 /** The farm's map, in its own coordinates, which are also the world's. */
 export const MAP = buildFarm();
 
-/** The road to town: the lane runs on across it, with a signpost and a few trees. */
+/**
+ * The road's course, as the points its middle passes through, from the east edge to the west:
+ * in and out at the lane's row, and between them four long legs up and down the screen with a
+ * wobble in each, so the way across is far longer than the screen is wide.
+ */
+const ROAD_WAY: [number, number][] = [
+  [19.5, 4.5], [17.3, 4.5], [16.4, 6.5], [16.6, 10.0], [14.7, 10.4], [13.0, 9.8], [12.6, 6.0], [12.9, 2.3], [11.0, 1.9], [9.3, 2.4],
+  [9.4, 6.2], [9.1, 10.0], [7.4, 10.4], [5.7, 9.8], [5.4, 6.0], [5.7, 2.3], [4.0, 1.9], [2.3, 2.4], [2.4, 4.5], [1.0, 4.5], [-0.5, 4.5],
+];
+/** Round off the corners of a course, a few times over. */
+function rounded(way: [number, number][], times: number): [number, number][] {
+  let pts = way;
+  for (let n = 0; n < times; n++) {
+    const next: [number, number][] = [pts[0]];
+    for (let i = 0; i < pts.length - 1; i++) {
+      const [x0, y0] = pts[i], [x1, y1] = pts[i + 1];
+      next.push([x0 * 0.75 + x1 * 0.25, y0 * 0.75 + y1 * 0.25], [x0 * 0.25 + x1 * 0.75, y0 * 0.25 + y1 * 0.75]);
+    }
+    next.push(pts[pts.length - 1]);
+    pts = next;
+  }
+  return pts;
+}
+export const ROAD_COURSE = rounded(ROAD_WAY, 3);
+/** How far from the middle of the way a tile's centre is dirt, and is grass; past that it is woods. */
+const ROAD_PATH = 0.75, ROAD_VERGE = 1.05;
+
+/** The distance from a point to a course. */
+function awayFrom(course: [number, number][], x: number, y: number) {
+  let best = Infinity;
+  for (let i = 0; i < course.length - 1; i++) {
+    const [x0, y0] = course[i], [x1, y1] = course[i + 1];
+    const dx = x1 - x0, dy = y1 - y0;
+    const k = Math.min(1, Math.max(0, ((x - x0) * dx + (y - y0) * dy) / (dx * dx + dy * dy || 1)));
+    best = Math.min(best, Math.hypot(x - (x0 + dx * k), y - (y0 + dy * k)));
+  }
+  return best;
+}
+
+/**
+ * The road to town: a winding trail through thick woods, so the only way across is the long way
+ * round. Dirt down the middle with grass at its edges, trees everywhere else, and a few meadows
+ * deep in the woods that cannot be reached. A signpost stands at the farm end.
+ */
 function buildRoad(): Tile[] {
-  const m = blank();
+  const m: Tile[] = new Array(W * H).fill('tree');
   const set = (x: number, y: number, t: Tile) => { m[y * W + x] = t; };
-  for (let x = 0; x < W; x++) set(x, LANE_Y, 'path');
-  set(12, LANE_Y - 1, 'sign');
-  for (const [x, y] of [[3, 2], [4, 1], [14, 2], [16, 1], [7, 8], [8, 9], [15, 8], [17, 10], [3, 10], [11, 7]] as const) set(x, y, 'tree');
+  for (let y = 1; y < H - 1; y++) {
+    for (let x = 0; x < W; x++) {
+      const d = awayFrom(ROAD_COURSE, x + 0.5, y + 0.5);
+      if (d <= ROAD_PATH) set(x, y, 'path');
+      else if (d <= ROAD_VERGE) set(x, y, 'grass');
+      else if (d > ROAD_VERGE + 1.6 && x > 0 && x < W - 1 && (x * 7 + y * 13) % 5 === 0) set(x, y, 'grass'); // a meadow among the trees
+    }
+  }
+  // the signpost, on the verge beside the way in
+  const sign = [[W - 3, LANE_Y - 1], [W - 3, LANE_Y + 2], [W - 4, LANE_Y - 1], [W - 4, LANE_Y + 2]].find(([x, y]) => m[y * W + x] === 'grass');
+  if (sign) set(sign[0], sign[1], 'sign');
   return m;
 }
 

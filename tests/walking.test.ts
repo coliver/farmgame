@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { TUNING } from '../src/data';
 import {
-  FEET, LANE_Y, SPAWN, W, buildable, facingTile, feetTile, newRun, onFarm, playerTile, screenAt, walkBy, walkSpeed, type Game,
+  FEET, LANE_Y, ROAD_COURSE, SPAWN, W, buildable, facingTile, feetTile, newRun, onFarm, playerTile, screenAt, walkBy, walkSpeed, type Game,
 } from '../src/game';
 
 function farm(): Game {
@@ -136,6 +136,25 @@ describe('walking', () => {
     walk(g, -1, 0, 0.5);
     expect(onFarm(playerTile(g).x, playerTile(g).y)).toBe(false);
     expect(screenAt(playerTile(g).x, playerTile(g).y)!.id).toBe('road');
+  });
+
+  it('can be walked end to end along the winding road, in the time of a short stroll', () => {
+    const g = farm();
+    // from the farm's lane out of the east edge of the road, steering for each point of the road's course
+    at(g, -1.5, LANE_Y - 0.2, 'left');
+    let seconds = 0;
+    for (const [cx, cy] of ROAD_COURSE.slice(1)) {
+      const tx = -W + cx - 0.5, ty = cy - 0.775; // the figure's top-left that puts their feet on the course
+      for (let n = 0; n < 60 * 20; n++) {
+        const dx = (tx + W * 0) - g.player.x, dy = ty - g.player.y;
+        if (Math.hypot(dx, dy) < 0.12) break;
+        walkBy(g, dx, dy, 1000 / 60);
+        seconds += 1 / 60;
+      }
+    }
+    expect(g.player.x).toBeLessThan(-W + 0.6); // out at the road's west end
+    expect(seconds).toBeGreaterThan(7);
+    expect(seconds).toBeLessThan(13);
   });
 
   it('a new morning puts them back at the door', () => {

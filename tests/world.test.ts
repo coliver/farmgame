@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import { H, LANE_Y, SCREENS, SPAWN, STORE, W, buildable, facingTile, move, newRun, onFarm, screenAt, tileAt, walkable, type Game } from '../src/game';
+import { H, LANE_Y, SCREENS, SPAWN, STORE, W, buildable, facingTile, move, newRun, onFarm, screenAt, tileAt, walkBy, walkable, type Game } from '../src/game';
 import { SLIDE_MS, camera, type View } from '../src/render';
 
 function farm(): Game {
@@ -27,11 +27,45 @@ describe('the world is a row of screens', () => {
     expect(tileAt(5, -1)).toBe('tree');
   });
 
-  it('the lane runs west out of the farm, across the road and into town', () => {
+  it('the lane runs west out of the farm and into town at the same row, and the road joins them', () => {
     for (let x = 0; x < W - 1; x++) expect(tileAt(x, LANE_Y)).toBe('path'); // the farm's lane
-    for (let x = -W; x < 0; x++) expect(tileAt(x, LANE_Y)).toBe('path');     // the road
-    expect(tileAt(-W - 1, LANE_Y)).toBe('path');                             // town's east end
-    expect(tileAt(-2 * W, LANE_Y)).toBe('tree');                             // woods beyond town's west end
+    expect(tileAt(-1, LANE_Y)).toBe('path');                                // the road's east end
+    expect(tileAt(-W, LANE_Y)).toBe('path');                                // and its west end
+    expect(tileAt(-W - 1, LANE_Y)).toBe('path');                            // town's east end
+    expect(tileAt(-2 * W, LANE_Y)).toBe('tree');                            // woods beyond town's west end
+  });
+
+  it('the road winds: the way across is more than twice as long as the screen is wide', () => {
+    const g = farm();
+    const road = SCREENS.find(s => s.id === 'road')!;
+    const open = (x: number, y: number) => x >= 0 && y >= 0 && x < W && y < H && walkable(g, road.sx * W + x, road.sy * H + y);
+    const dist = new Map<number, number>([[LANE_Y * W + W - 1, 0]]);
+    const queue: [number, number][] = [[W - 1, LANE_Y]];
+    for (let i = 0; i < queue.length; i++) {
+      const [x, y] = queue[i];
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = x + dx, ny = y + dy;
+        if (open(nx, ny) && !dist.has(ny * W + nx)) { dist.set(ny * W + nx, dist.get(y * W + x)! + 1); queue.push([nx, ny]); }
+      }
+    }
+    expect(dist.get(LANE_Y * W)).toBeGreaterThan(2 * W); // from the east end of the lane's row to the west
+  });
+
+  it('cannot be cut across: walking straight west along the way in only goes so far', () => {
+    const g = farm();
+    g.player = { x: -1, y: LANE_Y, facing: 'left' };
+    for (let t = 0; t < 600; t++) walkBy(g, -1, 0, 1000 / 60);
+    expect(g.player.x).toBeGreaterThan(-W + 8); // stopped by the woods well short of the road's far end
+    g.player = { x: -1, y: LANE_Y, facing: 'left' };
+    for (let t = 0; t < 600; t++) walkBy(g, -1, -0.3, 1000 / 60);
+    expect(g.player.x).toBeGreaterThan(-W + 8);
+  });
+
+  it('the road has a signpost on its verge, and some meadows in the woods that are not on the way', () => {
+    const road = SCREENS.find(s => s.id === 'road')!;
+    expect(road.tiles.filter(t => t === 'sign')).toHaveLength(1);
+    expect(road.tiles.filter(t => t === 'grass').length).toBeGreaterThan(10);
+    expect(road.tiles.filter(t => t === 'path').length).toBeGreaterThan(40);
   });
 
   it('the farmer walks off the farm onto the road, and on into town', () => {
