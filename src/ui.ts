@@ -14,7 +14,7 @@ import { PORTRAIT_H, PORTRAIT_W, cropIcon, fixtureIcon, landIcon, workIcon } fro
 import { SORTS, sortMode, sortProduce, type SortMode } from './sort';
 import {
   H, SCREENS, W, basketSize, screenAt, canSize, clockText, dayLength, facingTile, fillable, fixtureAt, homestead, isDormant, priceOf,
-  feastHosted, seasonIdx, sellBonus, workStage, shedKinds, plotAt, previewAction, selectedProduce, type Game, type Seed,
+  feastHosted, seasonIdx, sellBonus, storeStock, workStage, shedKinds, plotAt, previewAction, selectedProduce, type Game, type Seed,
 } from './game';
 import { SISTERS, orderRule, orderTitle, salePrice, saleTotal, type Order, type Produce } from './orders';
 
@@ -340,7 +340,7 @@ const heldOf = (g: Game, s: Seed) => g.pouch.filter(x => x.crop === s.crop && x.
 function renderTray(g: Game) {
   $('tray').innerHTML = `
     <div class="hand" aria-label="Seeds to plant">
-      <div class="cards">${g.hand.length ? g.hand.map((s, i) => seedCard(s, i, { selected: i === g.selected, act: 'seed', mini: true, count: heldOf(g, s) })).join('') : '<span class="muted">No seeds to sow. The Shipping Bin sells them by the packet.</span>'}</div>
+      <div class="cards">${g.hand.length ? g.hand.map((s, i) => seedCard(s, i, { selected: i === g.selected, act: 'seed', mini: true, count: heldOf(g, s) })).join('') : '<span class="muted">No seeds to sow. The store in town sells them by the packet.</span>'}</div>
       ${firstDay(g) && g.hand.length ? '<p class="hint keys-only">Press 1–9 or click to choose a seed, then E to plant it</p>' : ''}
       <button type="button" class="pouchbtn" data-act="pouch" aria-label="Open the Seed Pouch: ${g.pouch.length} seeds"
         ${tip('Seed Pouch', `${g.pouch.length} seed${g.pouch.length === 1 ? '' : 's'} in all, those out of season among them. Opens your Pouch.`, 'P')}>⚘</button>
@@ -365,7 +365,7 @@ function orderRow(o: Order, i: number, ready: boolean) {
   </li>`;
 }
 
-/** One crop on the bin's seed shelf: how many seeds you hold, and a button to buy a packet. */
+/** One crop on the store's seed shelf: how many seeds you hold, and a button to buy a packet. */
 function seedRow(g: Game, id: CropId) {
   const c = CROPS[id], price = packetPrice(id);
   const held = g.pouch.filter(s => s.crop === id).length;
@@ -407,10 +407,38 @@ function shipModal(g: Game) {
       <div class="side">
         <div class="label">This week's orders</div>
         <ul class="order-rows">${g.orders.map((o, i) => orderRow(o, i, ready.includes(i))).join('')}</ul>
-        <div class="label">Seed shelf · packets of ${TUNING.packet}</div>
-        <ul class="shelf">${seasonCrops(seasonIdx(g)).map(c => seedRow(g, c)).join('')}</ul>
       </div>
     </div>
+  </div>`;
+}
+
+/** A thing for the farm, as a ware card: its picture, name and price. */
+function wareCard(g: Game, id: FixtureId, cost: number) {
+  const f = FIXTURES[id];
+  return card(`ware ${g.money >= cost ? '' : 'poor'}`, tip(f.name, `${f.text}.${f.per > 1 ? ` A bundle of ${f.per}.` : ''}`),
+    `${art(fixtureIcon(f.id), f.glyph)}<span class="name">${f.name}</span>${f.per > 1 ? `<span class="per">×${f.per}</span>` : ''}
+    <span class="price">$${cost}</span><span class="sr-only">${f.text}</span>`, 'buyFixture', `data-id="${f.id}"`);
+}
+
+/** The store in town: seeds by the packet, and the things for the farm that are always in stock. */
+function storeModal(g: Game) {
+  return `<div class="modal store">
+    <div class="kicker">Seeds &amp; Sundries</div>
+    <h2>The Store</h2>
+    <div class="tally-row"><div class="purse">Purse <b>$${g.money}</b></div></div>
+    <div class="ship-grid">
+      <div>
+        <h4>For the farm</h4>
+        <p class="muted">Take them home to the shed, then place them with <kbd>R</kbd>.</p>
+        <div class="cards homestead">${storeStock().map(it => wareCard(g, it.id, it.cost)).join('')}</div>
+      </div>
+      <div class="side">
+        <div class="label">Seed shelf · packets of ${TUNING.packet}</div>
+        <ul class="shelf">${seasonCrops(seasonIdx(g)).map(c => seedRow(g, c)).join('')}</ul>
+        <p class="muted">A packet fetches about half what its seeds would grow into.</p>
+      </div>
+    </div>
+    <div class="actions"><button data-act="close" class="primary">Leave <kbd>Esc</kbd></button></div>
   </div>`;
 }
 
@@ -483,7 +511,7 @@ function helpModal() {
     <h2>The Almanac's Instructions</h2>
     <div class="cols">
       <div>
-        <p><b>Seeds</b> live in your Pouch, and the tray offers every kind that grows this season, with how many you hold. Planting uses one. Buy more by the packet from the seed shelf at the Shipping Bin, or save a seed from produce at the compost heap. Water what you plant daily, and harvest when ripe.</p>
+        <p><b>Seeds</b> live in your Pouch, and the tray offers every kind that grows this season, with how many you hold. Planting uses one. Buy more by the packet at the store in town, a walk west along the lane, or save a seed from produce at the compost heap. Water what you plant daily, and harvest when ripe.</p>
         <p><b>Sell anything</b> at the Shipping Bin. Better quality fetches more.</p>
         <p><b>Orders</b> come with each week: a few requests, such as three Carrots or the Three Sisters. Fill one at the bin for more than the produce would sell for. Unfilled orders simply lapse.</p>
         <p><b>The clock runs</b> from 6 am to 2 am, about 14 real minutes, and stops while a panel is open. The sun sets at 8 pm and the lamps come on. At 2 am you head home to sleep, or go to bed early at the farmhouse door.</p>
@@ -492,7 +520,7 @@ function helpModal() {
         <p>Each year ends with the <b>harvest fair</b>, a look back at the year and a prize. Then the farm carries on. At the fair you may also host a feast, which decks the farm and earns nothing.</p>
         <p><b>Compost</b> spare seeds or produce for fertiliser. Fertilised soil grows Silver, then Gold, produce.</p>
         <p>The <b>Almanac</b> records every crop at every quality, every kind of order you fill and every heirloom. Complete a set and a keepsake for the farm waits in your shed.</p>
-        <p>Each weekend the <b>Traveling Cart</b> calls with Heirlooms to keep, seed and forecast packs, and things for the farm: Sprinklers, stepping stones, fences, flowers. It can clear the meadows at either end of the field, too, and build <b>Works</b>: improvements to the farm that earn nothing.</p>
+        <p>The <b>store</b> in town, west along the lane past the road, sells seeds by the packet and things for the farm: Sprinklers, stepping stones, fences, flowers. Each weekend the <b>Traveling Cart</b> calls with Heirlooms to keep and seed and forecast packs. It can clear the meadows at either end of the field, too, and build <b>Works</b>: improvements to the farm that earn nothing.</p>
         <p><b>Place</b> what you buy on grass or untilled field, and lift it again whenever you like. Nothing is spent.</p>
         <p class="keys-only"><b>Hover</b> any card, heirloom, number or button to read what it does.</p>
       </div>
@@ -718,7 +746,7 @@ function introScreen(g: Game) {
         <li><b>Sell</b> anything at the Shipping Bin. Better soil grows better produce, and better produce fetches more.</li>
         <li>Fill the week's <b>orders</b> for a little extra, and now and then a new seed.</li>
         <li>Each <b>season</b> brings its own crops and weather, and each year ends with a harvest fair.</li>
-        <li>Each weekend the <b>Traveling Cart</b> calls with seeds, Heirlooms, and things to make the farm your own.</li>
+        <li>The <b>store</b> in town sells seeds and things for the farm. Each weekend the <b>Traveling Cart</b> calls with Heirlooms, packs and land.</li>
       </ul>
       <div class="omen-card">
         <div class="kicker">This week's orders</div>
@@ -749,16 +777,10 @@ function shopScreen(g: Game) {
   });
   const home = homestead(g).map((it, i) => {
     const key = i < 9 ? `⇧${i + 1}` : undefined;
-    if (it.kind === 'land') {
-      const l = LAND[it.id as LandId];
-      const text = `Clear the bramble for ${(l.x1 - l.x0 + 1) * (l.y1 - l.y0 + 1)} more plots of field`;
-      return card('ware land', tip(l.name, text, key), `${art(landIcon(), '❦')}<span class="name">${l.name}</span>
-        <span class="price">$${it.cost}</span>${keyBadge(key)}<span class="sr-only">${text}</span>`, 'buyHome', `data-i="${i}"`);
-    }
-    const f = FIXTURES[it.id as FixtureId];
-    return card('ware', tip(f.name, `${f.text}.${f.per > 1 ? ` A bundle of ${f.per}.` : ''}`, key),
-      `${art(fixtureIcon(f.id), f.glyph)}<span class="name">${f.name}</span>${f.per > 1 ? `<span class="per">×${f.per}</span>` : ''}
-      <span class="price">$${it.cost}</span>${keyBadge(key)}<span class="sr-only">${f.text}</span>`, 'buyHome', `data-i="${i}"`);
+    const l = LAND[it.id as LandId];
+    const text = `Clear the bramble for ${(l.x1 - l.x0 + 1) * (l.y1 - l.y0 + 1)} more plots of field`;
+    return card('ware land', tip(l.name, text, key), `${art(landIcon(), '❦')}<span class="name">${l.name}</span>
+      <span class="price">$${it.cost}</span>${keyBadge(key)}<span class="sr-only">${text}</span>`, 'buyHome', `data-i="${i}"`);
   });
   const owned = g.heirlooms.map(id => tile('heirloom', HEIRLOOMS[id].glyph, HEIRLOOMS[id].name, HEIRLOOMS[id].text));
   return `<div class="modal shop">
@@ -775,8 +797,8 @@ function shopScreen(g: Game) {
         .map((s, i) => seedCard(s, i, { mini: true })).join('')}</div>
     </div>` : ''}
     <div class="cards shelf">${items.length ? items.join('') : '<span class="muted">Every heirloom is yours.</span>'}</div>
-    <h4>For the farm</h4>
-    <div class="cards homestead">${home.join('')}</div>
+    ${home.length ? `<h4>Land</h4>
+    <div class="cards homestead">${home.join('')}</div>` : ''}
     <h4>Works</h4>
     <div class="cards works">${worksRow(g)}</div>
     <div class="actions">
@@ -890,6 +912,7 @@ function renderOverlay(g: Game) {
   else if (g.phase === 'shop') html = g.pack ? packScreen(g) : shopScreen(g);
   else if (g.modal === 'ship') html = shipModal(g);
   else if (g.modal === 'compost') html = compostModal(g);
+  else if (g.modal === 'store') html = storeModal(g);
   else if (g.modal === 'sleep') html = sleepModal(g);
   else if (g.modal === 'help') html = helpModal();
   else if (g.modal === 'pouch') html = pouchModal(g);

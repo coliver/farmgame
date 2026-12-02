@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from 'vitest';
-import { FIELD, cheats, feastShowing, newRun, plotAt, seasonIdx, setCalendar, tick, clockText, type Game } from '../src/game';
+import { FIELD, cheats, feastShowing, newRun, plotAt, screenAt, seasonIdx, setCalendar, tick, clockText, type Game } from '../src/game';
 import { devWanted } from '../src/dev-flag';
 import { setHour, setWeather, clearFeasts, setFeast, removeAllWorks, setWork, buildAllWorks, clearAllLand, giveFixture, giveForecast, giveHeirloom, giveMoney, giveSeeds, mountDevMenu, removeCrops, ripenCrops, setMoney } from '../src/dev';
 import { HEIRLOOMS, LAND_ORDER, SHED_ORDER, TUNING, WORKS, WORK_ORDER } from '../src/data';
@@ -211,6 +211,11 @@ describe('dev panel', () => {
     expect(cheats.freeTime).toBe(true);
     box.checked = false; box.dispatchEvent(new Event('change', { bubbles: true }));
     expect(cheats.freeTime).toBe(false);
+    press('warp-store');
+    expect(g.player).toEqual({ x: -2 * 20 + 9, y: 4, facing: 'up' });
+    press('warp-road'); expect(screenAt(g.player.x, g.player.y)!.id).toBe('road');
+    press('warp-town'); expect(screenAt(g.player.x, g.player.y)!.id).toBe('town');
+    press('warp-farm'); expect(screenAt(g.player.x, g.player.y)!.id).toBe('farm');
     press('everything');
     expect(g.heirlooms.length).toBe(Object.keys(HEIRLOOMS).length);
     expect(SHED_ORDER.every(f => (g.shed[f] ?? 0) > 0)).toBe(true);

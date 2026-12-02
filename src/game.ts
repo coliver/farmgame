@@ -119,13 +119,13 @@ export interface Plot { tilled: boolean; richness: 0 | 1 | 2; watered: boolean; 
 export interface PlacedFixture { id: FixtureId; x: number; y: number }
 
 export type Phase = 'intro' | 'farm' | 'fair' | 'shop';
-export type Modal = null | 'ship' | 'compost' | 'sleep' | 'help' | 'pouch' | 'restart' | 'farmer' | 'almanac';
+export type Modal = null | 'ship' | 'compost' | 'store' | 'sleep' | 'help' | 'pouch' | 'restart' | 'farmer' | 'almanac';
 export type Dir = 'up' | 'down' | 'left' | 'right';
 
 /** The Cart's changing shelf. Its homestead stock is always there, and is listed by `homestead`. */
 export interface ShopItem { kind: 'heirloom' | 'pack'; id: string; cost: number; sold: boolean }
 /** Something for the farm itself: land to clear, or a bundle of things to place. */
-export interface HomesteadItem { kind: 'land' | 'fixture'; id: string; cost: number }
+export interface HomesteadItem { kind: 'land'; id: string; cost: number }
 export type PackKind = 'seed' | 'forecast';
 export interface PackChoice { kind: PackKind; seeds?: Seed[]; forecasts?: ForecastId[] }
 
@@ -469,6 +469,7 @@ export function interact(g: Game) {
   const t = tileAt(x, y);
   if (t === 'door') { g.modal = 'sleep'; cue(g, 'open'); return; }
   if (t === 'bin') { g.modal = 'ship'; g.shipSel = []; cue(g, 'open'); return; }
+  if (t === 'storeDoor') { g.modal = 'store'; cue(g, 'open'); return; }
   if (t === 'compost') { g.modal = 'compost'; cue(g, 'open'); return; }
   if (t === 'well' || t === 'pond') {
     if (g.can >= canSize(g)) { deny(g, 'The watering can is already full.', 'info'); return; }
@@ -502,7 +503,7 @@ export function interact(g: Game) {
   }
   if (!plot.crop) {
     const seed = g.hand[g.selected];
-    if (!seed) { deny(g, 'No seed to plant. Buy a packet at the bin, or save a seed from produce at the compost heap.'); return; }
+    if (!seed) { deny(g, 'No seed to plant. Buy a packet at the store in town, or save a seed from produce at the compost heap.'); return; }
     spend(g, () => {
       plot.crop = { seed, age: 0, target: CROPS[seed.crop].days, ripe: false };
       g.pouch = g.pouch.filter(x => x !== seed);
@@ -547,6 +548,7 @@ export function previewAction(g: Game): ActionPreview | null {
 
   if (t === 'door') return say('Sleep');
   if (t === 'bin') return say('Sell produce');
+  if (t === 'storeDoor') return say('Go into the store');
   if (t === 'compost') return say('Compost');
   if (t === 'well' || t === 'pond') return g.can >= canSize(g) ? say('The can is full') : go('Refill the can');
   if (groundAt(g, x, y) === 'brush') return say('Bramble');
@@ -699,7 +701,7 @@ export const shedKinds = (g: Game) => SHED_ORDER.filter(id => (g.shed[id] ?? 0) 
 
 export function placeFixture(g: Game) {
   const id = g.placing;
-  if (!id || !g.shed[id]) { deny(g, 'Nothing to place. The Traveling Cart sells things for the farm.', 'info'); return; }
+  if (!id || !g.shed[id]) { deny(g, 'Nothing to place. The store in town sells things for the farm.', 'info'); return; }
   const { x, y } = facingTile(g);
   if (!buildable(g, x, y)) { deny(g, 'Things go on grass or untilled field, with nothing on it.', 'info'); return; }
   g.fixtures.push({ id, x, y });
@@ -842,7 +844,7 @@ export function compostProduce(g: Game, uid: number) {
   say(g, `Composted ${CROPS[p.crop].name}. +1 fertiliser.`, 'good');
 }
 
-/** Buy a packet from the bin's shelf: only seeds that grow this season, and no daylight spent. */
+/** Buy a packet from the store's shelf: only seeds that grow this season. */
 export function buySeeds(g: Game, crop: CropId): boolean {
   if (!CROPS[crop] || !inSeason(crop, seasonIdx(g))) { deny(g, 'That does not grow this season.', 'info'); return false; }
   const cost = packetPrice(crop);
@@ -982,30 +984,35 @@ export function buy(g: Game, i: number): string | null {
   return null;
 }
 
-/** The Cart's stock for the farm, always on offer: the next meadow to clear, then things to place. */
+/** The Cart's land for the farm, always on offer: the next meadow to clear, if any is left. */
 export function homestead(g: Game): HomesteadItem[] {
   const land = nextLand(g);
-  return [
-    ...(land ? [{ kind: 'land' as const, id: land, cost: LAND[land].cost }] : []),
-    ...HOMESTEAD.map(id => ({ kind: 'fixture' as const, id, cost: FIXTURES[id].cost })),
-  ];
+  return land ? [{ kind: 'land' as const, id: land, cost: LAND[land].cost }] : [];
 }
 
-/** Buy homestead item `i`. Land is cleared at once; things go to the shed, ready to place. */
+/** Buy homestead item `i` from the Cart: the meadow is cleared at once. */
 export function buyHomestead(g: Game, i: number): string | null {
   const item = homestead(g)[i];
   if (!item) return null;
   if (g.money < item.cost) { cue(g, 'deny'); return 'Not enough money.'; }
   g.money -= item.cost;
-  if (item.kind === 'land') {
-    g.land.push(item.id as LandId);
-    cue(g, 'clear');
-  } else {
-    const id = item.id as FixtureId;
-    g.shed[id] = (g.shed[id] ?? 0) + FIXTURES[id].per;
-    g.placing ??= id;
-    cue(g, 'coin');
-  }
+  g.land.push(item.id as LandId);
+  cue(g, 'clear');
+  return null;
+}
+
+/** What the store keeps in stock for the farm, always: things to place, in the order they are shown. */
+export const storeStock = (): { id: FixtureId; cost: number }[] => HOMESTEAD.map(id => ({ id, cost: FIXTURES[id].cost }));
+
+/** Buy a thing for the farm at the store. It goes to the shed, ready to place. */
+export function buyFixture(g: Game, id: FixtureId): string | null {
+  if (!HOMESTEAD.includes(id)) return null;
+  const cost = FIXTURES[id].cost;
+  if (g.money < cost) { cue(g, 'deny'); return 'Not enough money.'; }
+  g.money -= cost;
+  g.shed[id] = (g.shed[id] ?? 0) + FIXTURES[id].per;
+  g.placing ??= id;
+  cue(g, 'coin');
   return null;
 }
 

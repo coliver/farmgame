@@ -373,7 +373,7 @@ describe('the seed shelf', () => {
   it('lists each crop in season with how many seeds are held and the price of a packet', () => {
     const g = farm();
     g.money = packetPrice('radish');
-    open(g, 'ship');
+    open(g, 'store');
     const rows = $$('.shelf li');
     expect(rows).toHaveLength(seasonCrops(0).length);
     const radish = $('.shelf [data-crop=radish]')!;
@@ -381,6 +381,22 @@ describe('the seed shelf', () => {
     expect(radish.hasAttribute('disabled')).toBe(false);
     expect($('.shelf [data-crop=cabbage]')!.hasAttribute('disabled')).toBe(true);
     expect(text('.shelf')).toContain(`×${g.pouch.filter(s => s.crop === 'radish').length}`);
+  });
+
+  it('the bin no longer has a seed shelf: the store does, with the things for the farm beside it', () => {
+    const g = farm();
+    open(g, 'ship');
+    expect($('.shelf')).toBeNull();
+    g.money = 150;
+    open(g, 'store');
+    expect(text('.modal.store')).toContain('The Store');
+    expect(text('.modal.store')).toContain('Purse $150');
+    expect($$('.homestead [data-act=buyFixture]').map(b => b.dataset.id)).toEqual(HOMESTEAD);
+    expect($('.homestead [data-id=sprinkler]')!.classList.contains('poor')).toBe(false);
+    g.money = 5;
+    renderAll(g);
+    expect($('.homestead [data-id=sprinkler]')!.classList.contains('poor')).toBe(true);
+    expect($('[data-act=close]')).not.toBeNull();
   });
 
   it('puts every basket item at the heap twice: to compost, and to save as a seed', () => {
@@ -481,13 +497,12 @@ describe('screens', () => {
     expect(text('.modal.shop')).toContain('On to next week');
     expect($$('.shelf [data-act=buy]')).toHaveLength(4);
     expect($('[data-act=reroll]')).toBeNull();
-    // the homestead: the west meadow first, then everything to place, each with its Shift key
+    // the Cart's land: the west meadow, with its Shift key. Things for the farm are in the store.
     const wares = $$('.homestead [data-act=buyHome]');
-    expect(wares).toHaveLength(1 + HOMESTEAD.length); // keepsakes are never sold
+    expect(wares).toHaveLength(1);
     expect(text('.homestead .ware.land')).toContain('West meadow');
-    expect(wares.map(w => w.dataset.i)).toEqual(wares.map((_, i) => String(i)));
     expect($('.homestead .ware.land .key')!.textContent).toBe('⇧1');
-    expect(text('.homestead')).toContain('×5');
+    expect($('.homestead [data-act=buyFixture]')).toBeNull();
 
     g.shop = [
       { kind: 'heirloom', id: 'luckyClover', cost: 4, sold: true },
@@ -502,7 +517,7 @@ describe('screens', () => {
     expect($$('.shelf [data-act=buy]')).toHaveLength(1);
     expect(text('.modal.shop')).toContain('On into Summer');
     expect($('.modal.shop .payout')).toBeNull();
-    expect($('.homestead .ware.land')).toBeNull(); // all the land is cleared
+    expect($('.homestead')).toBeNull(); // all the land is cleared
     expect(text('.modal.shop')).toContain('Your heirlooms');
     expect($('.modal.shop .tile.heirloom')).not.toBeNull();
     g.shop = [];

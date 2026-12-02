@@ -2,7 +2,7 @@ import './fonts.css';
 import './style.css';
 import { ambience, play, toggleMusic, toggleMuted } from './audio';
 import {
-  buy, buyHomestead, buyWork, buySeeds, choosePack, choosePlacing, compostProduce, compostSeed, cyclePlacing, fertilise, fillOrder, fillable, hostFeast, interact,
+  buy, buyFixture, buyHomestead, buyWork, buySeeds, choosePack, choosePlacing, compostProduce, compostSeed, cyclePlacing, fertilise, fillOrder, fillable, hostFeast, interact,
   leaveFair, leaveShop, move, newRun, nextStage, onPath, placeFixture, saveSeed, say, selectSeed, sellAll, sellSelected, skipPack,
   clockText, facingTile, feastHosted, screenAt, stepMs, sunUp, tick, plotAt, seeAlmanac, sleep, toggleShip, untill, useForecast, walkable, type Dir, type Game,
 } from './game';
@@ -418,6 +418,7 @@ document.addEventListener('click', e => {
     case 'look': if (setLook(el.dataset.part as Part, el.dataset.v ?? '')) play('select'); break;
     case 'randomLook': replaceLook(randomLook()); play('redraw'); break;
     case 'buy': { const err = buy(g, i); if (err) flash(err); break; }
+    case 'buyFixture': { const err = buyFixture(g, el.dataset.id as FixtureId); if (err) flash(err); break; }
     case 'buyHome': { const err = buyHomestead(g, i); if (err) flash(err); break; }
     case 'feast': { const err = hostFeast(g, i); if (err) flash(err); break; }
     case 'buyWork': { const err = buyWork(g, i); if (err) flash(err); break; }

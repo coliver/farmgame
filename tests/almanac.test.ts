@@ -7,7 +7,7 @@ import {
 } from '../src/almanac';
 import { HOMESTEAD, KEEPSAKES, type CropId, type Quality } from '../src/data';
 import {
-  FIELD, buy, buyHomestead, fillOrder, homestead, interact, leaveFair, newRun, placeFixture, plotAt, seeAlmanac, shedKinds, sleep, untill,
+  FIELD, buy, buyFixture, fillOrder, homestead, interact, leaveFair, newRun, placeFixture, plotAt, seeAlmanac, shedKinds, sleep, untill,
   type Game,
 } from '../src/game';
 import type { Order } from '../src/orders';
@@ -149,7 +149,7 @@ describe('keepsakes', () => {
   it('are listed after the Cart\'s things, never sold, and leave the chosen thing alone', () => {
     const g = farm();
     g.money = 100;
-    buyHomestead(g, homestead(g).findIndex(h => h.id === 'bench'));
+    buyFixture(g, 'bench');
     record(g.almanac, HEIRLOOM_IDS.slice(1).map(heirloomEntry), 1);
     g.shop = [{ kind: 'heirloom', id: HEIRLOOM_IDS[0], cost: 0, sold: false }];
     buy(g, 0);
