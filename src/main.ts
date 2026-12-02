@@ -19,10 +19,27 @@ import {
 import type { Steer } from './touch';
 
 const canvas = document.getElementById('cv') as HTMLCanvasElement;
-/** Draw at twice the map's size so the canvas stays sharp when scaled up or on dense screens. */
-const SCALE = 2;
-canvas.width = CW * SCALE; canvas.height = CH * SCALE;
 const ctx = canvas.getContext('2d')!;
+/** The most pixels the canvas paints each frame: enough for 1920 × 1080 at full sharpness. */
+const MAX_PIXELS = 2.2e6;
+/**
+ * On a desktop the canvas fills the window, at the screen's own density (capped, so a big dense
+ * screen doesn't paint millions of pixels a frame), and the view takes its shape. The touch
+ * layout keeps one screen's shape, drawn at twice the map's size.
+ */
+function fitCanvas() {
+  let w = CW * 2, h = CH * 2;
+  const r = canvas.getBoundingClientRect();
+  if (!document.documentElement.classList.contains('touch') && r.width > 0 && r.height > 0) {
+    const k = Math.min(Math.min(2, window.devicePixelRatio || 1), Math.sqrt(MAX_PIXELS / (r.width * r.height)));
+    w = Math.round(r.width * k); h = Math.round(r.height * k);
+  }
+  if (canvas.width !== w) canvas.width = w;
+  if (canvas.height !== h) canvas.height = h;
+}
+fitCanvas();
+if (typeof ResizeObserver === 'function') new ResizeObserver(fitCanvas).observe(document.getElementById('stage')!);
+else window.addEventListener('resize', fitCanvas);
 
 const saved = loadGame();
 let g: Game = saved ?? newRun();
@@ -365,6 +382,7 @@ let stickReady = false;
 function useTouch() {
   const on = !!coarse?.matches;
   document.documentElement.classList.toggle('touch', on);
+  fitCanvas();
   if (!on || stickReady) return;
   stickReady = true;
   import('./touch').then(t => t.attachStick(document.getElementById('stick-zone')!, steer));
@@ -488,7 +506,7 @@ function frame(now: number) {
   if (g.dayCount !== day || clockText(g) !== shown) refresh();
   walkFrame(now, dt);
   view.look = look();
-  draw(ctx, g, view, now, SCALE);
+  draw(ctx, g, view, now);
   if (view.walking) renderActionTag(g); // the view moves with the farmer, so the tag keeps to its tile
   const portrait = g.modal === 'farmer' ? document.getElementById('farmer-preview') as HTMLCanvasElement | null : null;
   if (portrait) drawPortrait(portrait, view.look, now, calm);

@@ -3,13 +3,18 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { CROPS, FIXTURES, type CropId, type Edition, type FixtureId } from '../src/data';
 import { FIELD, W, dayLength, newRun, plotAt, type Dir } from '../src/game';
 import { DEFAULT_LOOK, PARTS, PART_ORDER, type Look } from '../src/farmer';
-import { ACT_MS, CH, CW, SLIDE_MS, PORTRAIT_H, PORTRAIT_W, TILE, actFor, draw, drawPortrait, fixtureIcon, landIcon, type ActKind, type View } from '../src/render';
+import { ACT_MS, CH, CW, SLIDE_MS, PORTRAIT_H, PORTRAIT_W, TILE, actFor, draw, drawPortrait, fixtureIcon, landIcon, viewAt, viewSize, type ActKind, type View } from '../src/render';
 import { stubCanvas } from './dom';
 
 let calls: string[];
 beforeAll(() => { calls = stubCanvas(); });
 
-const ctx = () => document.createElement('canvas').getContext('2d')!;
+/** The stubbed context, over a canvas of the given size (one screen, drawn at twice its size, unless asked). */
+const ctx = (width = CW * 2, height = CH * 2) => {
+  const c = document.createElement('canvas').getContext('2d')!;
+  (c as unknown as { canvas: { width: number; height: number } }).canvas = { width, height };
+  return c;
+};
 const view = (movedAt = 0): View => ({ px: 0, py: 0, fromX: 3, fromY: 4, movedAt });
 
 describe('draw', () => {
@@ -206,9 +211,40 @@ describe('render scale', () => {
     const g = newRun(4);
     g.phase = 'farm';
     const before = calls.filter(c => c === 'setTransform').length;
-    draw(ctx(), g, view(), 0, 2);
-    draw(ctx(), g, view(), 0, 2);
-    draw(ctx(), g, view(), 0, 1);
+    draw(ctx(), g, view(), 0);
+    draw(ctx(), g, view(), 0);
+    draw(ctx(CW, CH), g, view(), 0);
     expect(calls.filter(c => c === 'setTransform').length - before).toBe(3);
+  });
+});
+
+describe("the view takes the canvas's shape", () => {
+  it("shows one screen on a canvas of one screen's shape", () => {
+    draw(ctx(), Object.assign(newRun(4), { phase: 'farm' as const }), view(), 0);
+    expect(viewSize).toEqual({ w: CW, h: CH });
+  });
+
+  it('sees further east and west on a wide canvas, and further north and south on a tall one', () => {
+    const g = Object.assign(newRun(4), { phase: 'farm' as const });
+    draw(ctx(1920, 1080), g, view(), 0);
+    expect(viewSize.h).toBe(CH);
+    expect(viewSize.w).toBeCloseTo(CH * 16 / 9);
+    draw(ctx(1000, 1000), g, view(), 0);
+    expect(viewSize).toEqual({ w: CW, h: CW });
+  });
+
+  it('keeps a wide view inside the farm, and puts a single screen in the middle of it', () => {
+    const g = Object.assign(newRun(4), { phase: 'farm' as const });
+    draw(ctx(1920, 1080), g, view(), 0);
+    expect(viewAt).toEqual({ x: 0, y: 0 }); // the farmer starts in the farm's north-west corner
+    g.player.x = W * 2 - 1; // the far east edge of the farm
+    draw(ctx(1920, 1080), g, view(), 0);
+    expect(viewAt.x).toBeCloseTo(2 * CW - viewSize.w);
+    g.player = { x: -2 * W + 5, y: 5, facing: 'down' }; // in town
+    const v = view();
+    draw(ctx(1920, 1080), g, v, 0);
+    draw(ctx(1920, 1080), g, v, SLIDE_MS * 2);
+    expect(viewAt.x).toBeCloseTo(-2 * CW - (viewSize.w - CW) / 2);
+    expect(viewAt.y).toBe(0);
   });
 });

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FIXTURES, FORECASTS, HEIRLOOMS, HOMESTEAD, TUNING, packetPrice, seasonCrops, type ForecastId, type HeirloomId } from '../src/data';
 import { FIELD, newRun, plotAt, say, sleep, toggleShip, type Game, type Modal } from '../src/game';
 import type { Order } from '../src/orders';
-import { armFrost, initTips, renderAll, renderToasts } from '../src/ui';
+import { armFrost, initTips, renderActionTag, renderAll, renderToasts } from '../src/ui';
 import { versionText } from '../src/version';
 import { mountPage } from './dom';
 
@@ -135,14 +135,22 @@ describe('panels', () => {
     expect($('#right .board')).not.toBeNull();
   });
 
-  it('fades the seed hand while the farmer walks behind it at the foot of the view', () => {
+  it('fades a floating panel while the farmer walks behind it', () => {
     const g = farm();
-    g.player.y = 12;
+    const rect = (left: number, top: number, width: number, height: number) =>
+      (() => ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON() {} })) as () => DOMRect;
+    // the view is one screen (800 × 520) shown at its own size; the hand sits at its bottom left
+    $('#stage')!.getBoundingClientRect = rect(0, 0, 800, 520);
     renderAll(g);
-    expect($('#tray')!.classList.contains('behind')).toBe(true);
-    g.player.y = 5;
-    renderAll(g);
-    expect($('#tray')!.classList.contains('behind')).toBe(false);
+    // as the farmer walks, the fade is redone with the tag
+    g.player = { x: 3, y: 11, facing: 'down' };
+    const hand = $('#tray .hand')!;
+    hand.getBoundingClientRect = rect(10, 400, 300, 110);
+    renderActionTag(g);
+    expect(hand.classList.contains('behind')).toBe(true);
+    g.player = { x: 12, y: 3, facing: 'down' };
+    renderActionTag(g);
+    expect(hand.classList.contains('behind')).toBe(false);
   });
 
   it('lists each order with its swatch and pay, ticks off filled ones, and marks a seed reward', () => {
