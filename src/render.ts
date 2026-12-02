@@ -1973,18 +1973,33 @@ export const SLIDE_MS = 260;
 
 const clampTo = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
-/** Where the camera wants to be, in world pixels: the screen's own corner, or on the farm, centred on the farmer. */
+/**
+ * How much of the world the view shows, in world pixels. It takes the canvas's shape and always
+ * holds at least one whole screen: a wide window sees further east and west, a tall one further
+ * north and south. The farm's screens or the woods fill the rest.
+ */
+export const viewSize = { w: CW, h: CH };
+function fitView(cw: number, ch: number) {
+  const wide = cw / ch >= CW / CH;
+  viewSize.w = wide ? CH * cw / ch : CW;
+  viewSize.h = wide ? CH : CW * ch / cw;
+}
+
+/**
+ * Where the camera wants to be, in world pixels: a single screen sits in the middle of the view;
+ * on the farm the view follows the farmer, and stops at the farm's edges.
+ */
 function camTarget(g: Game) {
   const at = playerTile(g);
   const s = screenAt(at.x, at.y) ?? SCREENS[0];
-  if (s.region !== 'farm') return { x: s.sx * CW, y: s.sy * CH, region: s.region };
+  const { w: vw, h: vh } = viewSize;
+  const centred = { x: s.sx * CW - (vw - CW) / 2, y: s.sy * CH - (vh - CH) / 2 };
+  if (s.region !== 'farm') return { ...centred, region: s.region };
   const farm = SCREENS.filter(sc => sc.region === 'farm');
-  const x1 = Math.max(...farm.map(sc => sc.sx)) * CW, y1 = Math.max(...farm.map(sc => sc.sy)) * CH; // the farthest corner a view can start at
-  return {
-    x: clampTo((g.player.x + 0.5) * TILE - CW / 2, 0, x1),
-    y: clampTo((g.player.y + 0.5) * TILE - CH / 2, 0, y1),
-    region: s.region,
-  };
+  const fw = (Math.max(...farm.map(sc => sc.sx)) + 1) * CW, fh = (Math.max(...farm.map(sc => sc.sy)) + 1) * CH;
+  // the farthest corner a view can start at; a view wider than the farm sits in its middle
+  const along = (p: number, v: number, size: number) => v >= size ? (size - v) / 2 : clampTo(p - v / 2, 0, size - v);
+  return { x: along((g.player.x + 0.5) * TILE, vw, fw), y: along((g.player.y + 0.5) * TILE, vh, fh), region: s.region };
 }
 
 /** Where the view is, in world pixels. A new day starts on the farm at once, with no slide. */
@@ -2001,42 +2016,68 @@ export function camera(g: Game, view: View, t: number) {
 /** Where the view was in the last frame, in world pixels, for anything laid over the canvas. */
 export const viewAt = { x: 0, y: 0 };
 
+/** Past the world's edge the woods go on: one plate of trees, drawn wherever no screen is. */
+const WOODS = { id: 'woods', name: 'The woods', sx: 0, sy: 0, tiles: new Array<Tile>(W * H).fill('tree'), region: 'woods' } as unknown as Screen;
+
 /**
- * Paint one frame in map coordinates (CW × CH). `scale` is the backing-store multiple of the
- * canvas: 2 keeps the woodcut lines sharp when the canvas is shown larger than 800 × 520 or on a
- * high-density screen.
+ * Paint one frame. The view is `viewSize` world pixels, scaled to fill the canvas, so the canvas
+ * can take any shape: the page sizes it to the window, the touch layout keeps it to one screen.
  */
-export function draw(ctx: CanvasRenderingContext2D, g: Game, view: View, t: number, scale = 1) {
+export function draw(ctx: CanvasRenderingContext2D, g: Game, view: View, t: number) {
+  fitView(ctx.canvas.width, ctx.canvas.height);
+  const { w: vw, h: vh } = viewSize;
+  const scale = ctx.canvas.width / vw;
+  // the plates are painted at a rounded scale, so a window being resized doesn't repaint them every frame
+  const plate = Math.max(1, Math.ceil(scale * 2) / 2);
   const cam = camera(g, view, t);
   viewAt.x = cam.x; viewAt.y = cam.y;
   ctx.setTransform(scale, 0, 0, scale, 0, 0);
-  ctx.fillStyle = C.parchment; ctx.fillRect(0, 0, CW, CH);
-  for (const s of SCREENS) {
-    // whole device pixels, so neighbouring screens meet without a hairline between them
-    const ox = Math.round((s.sx * CW - cam.x) * scale) / scale, oy = Math.round((s.sy * CH - cam.y) * scale) / scale;
-    if (ox >= CW || ox <= -CW || oy >= CH || oy <= -CH) continue;
-    ctx.save();
-    ctx.translate(ox, oy);
-    ctx.beginPath(); ctx.rect(0, 0, CW, CH); ctx.clip();
-    drawScreen(ctx, g, view, t, scale, s, cam);
-    ctx.restore();
+  ctx.fillStyle = C.parchment; ctx.fillRect(0, 0, vw, vh);
+  for (let sy = Math.floor(cam.y / CH); sy * CH < cam.y + vh; sy++) {
+    for (let sx = Math.floor(cam.x / CW); sx * CW < cam.x + vw; sx++) {
+      const s = SCREENS.find(sc => sc.sx === sx && sc.sy === sy);
+      // whole device pixels, so neighbouring screens meet without a hairline between them
+      const ox = Math.round((sx * CW - cam.x) * scale) / scale, oy = Math.round((sy * CH - cam.y) * scale) / scale;
+      ctx.save();
+      ctx.translate(ox, oy);
+      ctx.beginPath(); ctx.rect(0, 0, CW, CH); ctx.clip();
+      if (s) drawScreen(ctx, g, view, t, scale, plate, s, cam);
+      else drawWoods(ctx, g, scale, plate, sx, sy, cam);
+      ctx.restore();
+    }
   }
   // the vignette darkens the edges of the view, not of each screen in it
-  const grd = ctx.createRadialGradient(CW / 2, CH / 2, CH * 0.45, CW / 2, CH / 2, CW * 0.65);
+  const grd = ctx.createRadialGradient(vw / 2, vh / 2, vh * 0.45, vw / 2, vh / 2, Math.max(vw, vh * CW / CH) * 0.65);
   grd.addColorStop(0, 'rgba(90,60,30,0)');
   grd.addColorStop(1, 'rgba(90,60,30,0.28)');
-  ctx.fillStyle = grd; ctx.fillRect(0, 0, CW, CH);
+  ctx.fillStyle = grd; ctx.fillRect(0, 0, vw, vh);
+}
+
+/** The woods beyond the world: trees on grass, in the hour's light. Nothing moves there. */
+function drawWoods(ctx: CanvasRenderingContext2D, g: Game, scale: number, plate: number, sx: number, sy: number, cam: { x: number; y: number }) {
+  const season = (g.season - 1) % 4;
+  let bg = plates.get(WOODS.id);
+  if (!bg || bg.scale !== plate || bg.season !== season) {
+    bg = { ...buildBackground(plate, season, g.land, g.works, WOODS), scale: plate, season, built: '' };
+    plates.set(WOODS.id, bg);
+  }
+  const sky = g.phase === 'intro' ? undefined : g.weather;
+  ctx.drawImage(bg.ground, 0, 0, CW, CH);
+  // the trees cast the same shadows as those inside the world, so no seam shows at its edge
+  if (shadowLayer) drawShadows(ctx, shadowLayer, scale, CW, CH, bg.casters, sunAt(sunUp(g), sky));
+  ctx.drawImage(bg.props, 0, 0, CW, CH);
+  drawGrade(ctx, sunUp(g), CW, CH, sky, { x: cam.x - sx * CW, y: cam.y - sy * CH, w: viewSize.w, h: viewSize.h });
 }
 
 /** One screen, in its own coordinates (its top-left is 0, 0). The farmer is drawn where they stand. */
-function drawScreen(ctx: CanvasRenderingContext2D, g: Game, view: View, t: number, scale: number, screen: Screen, cam: { x: number; y: number }) {
+function drawScreen(ctx: CanvasRenderingContext2D, g: Game, view: View, t: number, scale: number, plate: number, screen: Screen, cam: { x: number; y: number }) {
   const season = (g.season - 1) % 4;
   const farm = screen.id === 'farm';        // the home screen: house, pond, field, works
   const farmish = screen.region === 'farm'; // any of the four farm screens
   const built = `${[...g.land].sort().join()}|${JSON.stringify(g.works)}`;
   let bg = plates.get(screen.id);
-  if (!bg || bg.scale !== scale || bg.season !== season || bg.built !== built) {
-    bg = { ...buildBackground(scale, season, g.land, g.works, screen), scale, season, built };
+  if (!bg || bg.scale !== plate || bg.season !== season || bg.built !== built) {
+    bg = { ...buildBackground(plate, season, g.land, g.works, screen), scale: plate, season, built };
     plates.set(screen.id, bg);
   }
   const wx = screen.sx * W, wy = screen.sy * H; // this screen's top-left tile, in the world
@@ -2165,7 +2206,7 @@ function drawScreen(ctx: CanvasRenderingContext2D, g: Game, view: View, t: numbe
   // the colour of the hour: dawn haze, plain day, golden hour, rose, then blue dusk
   const f = day;
   // the grade's haze and sun wash are laid across the view, not each screen in it
-  drawGrade(ctx, f, CW, CH, sky, { x: cam.x - screen.sx * CW, y: cam.y - screen.sy * CH, w: CW, h: CH });
+  drawGrade(ctx, f, CW, CH, sky, { x: cam.x - screen.sx * CW, y: cam.y - screen.sy * CH, w: viewSize.w, h: viewSize.h });
 
   if (farmish) drawLanternGlow(ctx, here, wx, wy, f, t, !!view.calm);
   if (farm) {

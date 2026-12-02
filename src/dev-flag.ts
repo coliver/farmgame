@@ -1,12 +1,8 @@
 // Kept apart from the menu itself, so the page asks without loading it.
-/** Is the dev menu wanted? `?dev` asks for it, and the browser remembers; `?dev=0` forgets. */
+/** Is the dev menu wanted? Only while `?dev` is in the address; nothing is remembered. */
 export function devWanted(search = location.search): boolean {
   const flag = new URLSearchParams(search).get('dev');
-  try {
-    if (flag === '0') localStorage.removeItem('yield.dev');
-    else if (flag !== null) localStorage.setItem('yield.dev', '1');
-    return flag !== '0' && (flag !== null || localStorage.getItem('yield.dev') === '1');
-  } catch {
-    return flag !== null && flag !== '0';
-  }
+  // An older build remembered the flag in the browser; forget it, so the menu stays away for good.
+  try { localStorage.removeItem('yield.dev'); } catch { /* storage may be blocked */ }
+  return flag !== null && flag !== '0';
 }

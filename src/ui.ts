@@ -10,11 +10,11 @@ import {
 } from './almanac';
 import { isMusicOn, isMuted } from './audio';
 import { PART_ORDER, PARTS, look, type Part } from './farmer';
-import { PORTRAIT_H, PORTRAIT_W, TILE, cropIcon, fixtureIcon, landIcon, viewAt, workIcon } from './render';
+import { PORTRAIT_H, PORTRAIT_W, TILE, cropIcon, fixtureIcon, landIcon, viewAt, viewSize, workIcon } from './render';
 import { versionText } from './version';
 import { SORTS, sortMode, sortProduce, type SortMode } from './sort';
 import {
-  H, W, basketSize, canSize, clockText, dayLength, facingTile, fillable, fixtureAt, homestead, isDormant, priceOf,
+  basketSize, canSize, clockText, dayLength, facingTile, fillable, fixtureAt, homestead, isDormant, priceOf,
   feastHosted, seasonIdx, sellBonus, storeStock, workStage, shedKinds, plotAt, previewAction, selectedProduce, type Game, type Seed,
 } from './game';
 import { SISTERS, orderRule, orderTitle, salePrice, saleTotal, type Order, type Produce } from './orders';
@@ -299,24 +299,44 @@ function renderRight(g: Game) {
     </div>`;
 }
 
+/** On a desktop these float over the field: the clock, the purse, the side panel and the seed hand. */
+const FLOATING = ['#hud .clock', '#hud .res', '#right', '#tray .hand'];
+
+/** Any floating panel fades while the farmer walks behind it, so they are never lost under one. */
+function fadeOver(g: Game) {
+  const stage = $('stage').getBoundingClientRect();
+  const on = !touchLayout() && stage.width > 0;
+  // where the farmer stands on the page, and how far around them to keep clear
+  const k = stage.width / viewSize.w;
+  const fx = stage.left + ((g.player.x + 0.5) * TILE - viewAt.x) * k;
+  const fy = stage.top + ((g.player.y + 0.3) * TILE - viewAt.y) * k;
+  const near = TILE * 0.8 * k;
+  for (const sel of FLOATING) {
+    const el = document.querySelector<HTMLElement>(sel);
+    if (!el) continue;
+    const r = el.getBoundingClientRect();
+    el.classList.toggle('behind', on && fx > r.left - near && fx < r.right + near && fy > r.top - near && fy < r.bottom + near);
+  }
+}
+
 /**
  * A tag at the facing tile saying what E will do. It sits above the tile, or below it when the
  * player faces down and stands above it.
  */
 export function renderActionTag(g: Game) {
-  // The seed hand floats over the foot of the field, and fades while the farmer walks behind it.
-  $('tray').classList.toggle('behind', g.player.y - viewAt.y / TILE > H - 3.2);
+  fadeOver(g);
   const el = $('action-tag');
   const a = g.phase === 'farm' && !g.modal ? previewAction(g) : null;
   el.hidden = !a;
   if (!a) return;
   const f = facingTile(g);
   // placed in the view, so the tag stays in sight at the edge of it
+  const vw = viewSize.w / TILE, vh = viewSize.h / TILE; // the view's size, in tiles
   const x = f.x - viewAt.x / TILE, y = f.y - viewAt.y / TILE;
   const below = g.player.facing === 'down' || y <= 0;
   el.className = `${a.kind} ${below ? 'below' : 'above'}`;
-  el.style.left = `${Math.min(88, Math.max(12, ((x + 0.5) / W) * 100))}%`;
-  el.style.top = `${(Math.min(H, Math.max(0, below ? y + 1 : y)) / H) * 100}%`;
+  el.style.left = `${Math.min(88, Math.max(12, ((x + 0.5) / vw) * 100))}%`;
+  el.style.top = `${(Math.min(vh, Math.max(0, below ? y + 1 : y)) / vh) * 100}%`;
   const html = `<kbd>E</kbd> ${a.label}`;
   if (el.innerHTML !== html) el.innerHTML = html;
 }

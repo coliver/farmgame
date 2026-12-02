@@ -167,12 +167,14 @@ describe('dev stopped clock', () => {
 
 describe('dev flag', () => {
   beforeEach(() => localStorage.clear());
-  it('?dev turns it on and the browser remembers; ?dev=0 forgets', () => {
+  it('is on only while ?dev is in the address, and forgets what an older build remembered', () => {
     expect(devWanted('')).toBe(false);
     expect(devWanted('?dev')).toBe(true);
-    expect(devWanted('')).toBe(true);
-    expect(devWanted('?dev=0')).toBe(false);
     expect(devWanted('')).toBe(false);
+    expect(devWanted('?dev=0')).toBe(false);
+    localStorage.setItem('yield.dev', '1');
+    expect(devWanted('')).toBe(false);
+    expect(localStorage.getItem('yield.dev')).toBeNull();
   });
 });
 
