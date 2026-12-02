@@ -261,6 +261,8 @@ button.tile { font: inherit; cursor: pointer; margin: 0; }
   padding: 3px 0; border-bottom: 1px dotted rgba(214, 194, 150, 0.22);
 }
 .tally .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--c); border: 1px solid rgba(0, 0, 0, 0.5); }
+.tally li:has(.dot.art) { grid-template-columns: 28px auto 1fr auto; }
+.tally .dot.art { width: 28px; height: 28px; border: 0; border-radius: 0; background: center 70% / 170% no-repeat; }
 .tally .nm { font-size: 16px; color: var(--parch-2); }
 .tally b { grid-column: 4; font-size: 16px; font-weight: 500; color: var(--parch); }
 .tally .stars { grid-column: 3; grid-row: 1; font-size: 12px; line-height: 1; color: #e2b34a; white-space: nowrap; overflow: hidden; }

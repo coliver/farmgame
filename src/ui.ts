@@ -220,6 +220,12 @@ let sellAllWaiting = false;
 export const sellAllAsked = () => sellAllWaiting;
 export function askSellAll(on: boolean) { sellAllWaiting = on; }
 
+/** A basket row's picture: the ripe crop where it can be drawn, else its coloured dot. */
+const tallyPic = (id: CropId) => {
+  const url = cropIcon(id);
+  return url ? `<i class="dot art" style="background-image:url(${url})"></i>` : '<i class="dot"></i>';
+};
+
 /** The basket grouped by crop, most plentiful first: the counts are what orders ask for. */
 function basketTally(g: Game) {
   const groups = new Map<CropId, Produce[]>();
@@ -234,7 +240,7 @@ function basketTally(g: Game) {
     const c = CROPS[r[0].crop];
     const q = r.filter(p => p.quality).sort((a, b) => b.quality - a.quality)
       .map(p => `<span class="q${p.quality}" title="${QUALITY_NAME[p.quality]}">${stars(p.quality)}</span>`).join(' ');
-    return `<li style="--c:${c.color}" ${tip(c.name, `${c.family} family. Sells for $${c.price} at Normal quality.`)}><i class="dot"></i><span class="nm">${c.name}</span><b>×${r.length}</b><span class="stars">${q}</span></li>`;
+    return `<li style="--c:${c.color}" ${tip(c.name, `${c.family} family. Sells for $${c.price} at Normal quality.`)}>${tallyPic(c.id)}<span class="nm">${c.name}</span><b>×${r.length}</b><span class="stars">${q}</span></li>`;
   }).join('')}</ul>`;
 }
 
@@ -360,7 +366,7 @@ function seedRow(g: Game, id: CropId) {
   const c = CROPS[id], price = packetPrice(id);
   const held = g.pouch.filter(s => s.crop === id).length;
   return `<li style="--c:${c.color}" ${tip(c.name, `${c.family} family. Ripe in ${c.days} day${c.days > 1 ? 's' : ''}${c.regrow ? `, then regrows every ${c.regrow}` : ''}. Sells for $${c.price}.`)}>
-    <i class="dot"></i><span class="nm">${c.name}</span><b>×${held}</b>
+    ${tallyPic(c.id)}<span class="nm">${c.name}</span><b>×${held}</b>
     <button type="button" data-act="buySeeds" data-crop="${id}" aria-label="Buy a packet of ${c.name} seed for $${price}" ${g.money >= price ? '' : 'disabled'}>$${price}</button></li>`;
 }
 
