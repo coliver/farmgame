@@ -4,7 +4,7 @@ import { ambience, play, toggleMusic, toggleMuted } from './audio';
 import {
   buy, buyFixture, buyHomestead, buyWork, buySeeds, choosePack, choosePlacing, compostProduce, compostSeed, cyclePlacing, fertilise, fillOrder, fillable, hostFeast, interact,
   leaveFair, leaveShop, newRun, nextStage, onPath, placeFixture, saveSeed, say, selectSeed, sellAll, sellSelected, skipPack,
-  clockText, facingTile, feastHosted, playerTile, screenAt, sunUp, tick, walkBy, plotAt, seeAlmanac, sleep, toggleShip, untill, useForecast, walkable, type Dir, type Game,
+  clockText, facingTile, feastHosted, playerTile, sameRegion, sunUp, tick, walkBy, plotAt, seeAlmanac, sleep, toggleShip, untill, useForecast, walkable, type Dir, type Game,
 } from './game';
 import { PAGE_IDS, type PageId } from './almanac';
 import { CH, CW, SLIDE_MS, actFor, draw, drawPortrait, type View } from './render';
@@ -14,7 +14,7 @@ import { devWanted } from './dev-flag';
 import { setSortMode, type SortMode } from './sort';
 import { ACT_MS, CROPS, HOLDS, WORK_ORDER, type CropId, type FixtureId } from './data';
 import {
-  FEAST_KEYS, WORK_KEYS, armFrost, askSellAll, askWork, workAsked, frostArmed, initTips, openBook, pickEntry, renderAll, renderToasts, sellAllAsked, turnPage, turnTo,
+  FEAST_KEYS, WORK_KEYS, armFrost, askSellAll, askWork, workAsked, frostArmed, initTips, openBook, pickEntry, renderActionTag, renderAll, renderToasts, sellAllAsked, turnPage, turnTo,
 } from './ui';
 import type { Steer } from './touch';
 
@@ -161,7 +161,7 @@ function walkFrame(now: number, dt: number) {
   if (sliding && now < sliding.until) push = sliding;
   else sliding = null;
   if (!push || busy(now)) { view.walking = false; return; }
-  const before = playerTile(g), screen = screenAt(before.x, before.y);
+  const before = playerTile(g);
   const walked = walkBy(g, push.x, push.y, dt);
   view.walking = walked > 1e-6;
   if (!view.walking) return;
@@ -175,7 +175,7 @@ function walkFrame(now: number, dt: number) {
     play('step', footing());
   }
   const after = playerTile(g);
-  if (screenAt(after.x, after.y) !== screen && !sliding) {
+  if (!sameRegion(before, after) && !sliding) {
     // the dominant way they were going
     const horizontal = Math.abs(push.x) >= Math.abs(push.y);
     sliding = { until: now + (view.calm ? 120 : SLIDE_MS), x: horizontal ? Math.sign(push.x) : 0, y: horizontal ? 0 : Math.sign(push.y) };
@@ -489,6 +489,7 @@ function frame(now: number) {
   walkFrame(now, dt);
   view.look = look();
   draw(ctx, g, view, now, SCALE);
+  if (view.walking) renderActionTag(g); // the view moves with the farmer, so the tag keeps to its tile
   const portrait = g.modal === 'farmer' ? document.getElementById('farmer-preview') as HTMLCanvasElement | null : null;
   if (portrait) drawPortrait(portrait, view.look, now, calm);
   ambience({ active: farming(), day: sunUp(g), season: (g.season - 1) % 4 });

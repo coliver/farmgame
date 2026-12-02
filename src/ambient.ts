@@ -496,6 +496,11 @@ export function drawLights(ctx: CanvasRenderingContext2D, a: Ambience) {
       }
     }
   }
+  drawDawn(ctx, a);
+}
+
+/** After a night's sleep the day fades in from blue-black. Every screen of the farm shares it. */
+export function drawDawn(ctx: CanvasRenderingContext2D, a: Ambience) {
   if (a.dawnAt !== undefined) {
     const k = (a.t - a.dawnAt) / DAWN_MS;
     if (k >= 0 && k < 1) {

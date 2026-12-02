@@ -1,7 +1,7 @@
 // Canvas renderer: woodcut / almanac look, everything drawn procedurally.
 import { ACT_MS, CROPS, LAND, type ActKind, type CropId, type Family, type FixtureId, type LandId, type WorkId } from './data';
 import { drawFestival, drawPennants, drawWorkLights, drawWorkStill, drawWorks, gateAt, paintWork } from './works';
-import { CHIMNEY, WINDOWS, drawAir, drawAirElsewhere, pondPath, drawLights, drawWorld, drawWorldElsewhere, wind, type Ambience, type Season } from './ambient';
+import { CHIMNEY, WINDOWS, drawAir, drawDawn, drawAirElsewhere, pondPath, drawLights, drawWorld, drawWorldElsewhere, wind, type Ambience, type Season } from './ambient';
 import { drawCottage, drawFountain, drawSign, drawStore, drawTownLights } from './town';
 import {
   FIELD, H, LANE_Y, SCREENS, W, facingTile, playerTile, screenAt, sunUp, STORE, type Screen, feastShowing, fixtureAt, isDormant, landAt, plotAt,
@@ -145,7 +145,7 @@ function buildBackground(scale: number, season: number, land: readonly LandId[],
     }
   }
 
-  if (screen.id !== 'road') { // the road is a winding trail, not the straight lane
+  if (screen.id !== 'road' && screen.tiles.some((t, i) => t === 'path' && i >= LANE_Y * W && i < (LANE_Y + 1) * W)) { // the road is a winding trail, not the straight lane
     // the lane: worn wheel ruts, and grass nibbling at its edges so it reads as trodden, not ruled
     const laneTiles = Array.from({ length: W }, (_, x) => x).filter(x => screen.tiles[LANE_Y * W + x] === 'path');
     const ly0 = LANE_Y * TILE, ly1 = (LANE_Y + 1) * TILE;
@@ -1450,13 +1450,13 @@ function drawBees(ctx: CanvasRenderingContext2D, px: number, py: number, t: numb
 }
 
 /** Lit lanterns at dusk: the glass turns amber and a pool of light spreads around it. */
-function drawLanternGlow(ctx: CanvasRenderingContext2D, g: Game, day: number, t: number, calm: boolean) {
+function drawLanternGlow(ctx: CanvasRenderingContext2D, fixtures: Game['fixtures'], wx: number, wy: number, day: number, t: number, calm: boolean) {
   const dusk = lampsAt(day);
   if (dusk < 0.005) return;
   const flick = calm ? 1 : 0.92 + 0.08 * Math.sin(t / 80) * Math.sin(t / 210);
-  for (const f of g.fixtures) {
+  for (const f of fixtures) {
     if (f.id !== 'lantern') continue;
-    const x = f.x * TILE + 27, y = f.y * TILE + 8;
+    const x = (f.x - wx) * TILE + 27, y = (f.y - wy) * TILE + 8;
     ctx.save(); ctx.globalCompositeOperation = 'lighter';
     const grd = ctx.createRadialGradient(x, y + 8, 2, x, y + 8, 64);
     grd.addColorStop(0, `rgba(255,170,70,${0.5 * dusk * flick})`);
@@ -1961,31 +1961,45 @@ export interface View {
   dawnAt?: number;
   crowsAt?: number;
   weather?: { id: string; at: number };
-  /** The camera: it holds one screen and slides to the next when the farmer crosses an edge. */
-  cam?: { fx: number; fy: number; tx: number; ty: number; at: number; day: number };
+  /**
+   * The camera. On the road and in town it holds one screen. On the farm it follows the farmer
+   * across its four screens. Between regions it slides: `fx, fy` is where the slide began, `px, py` where the last frame was.
+   */
+  cam?: { fx: number; fy: number; px: number; py: number; at: number; day: number; region: string };
 }
 
-/** How long the view takes to slide from one screen to the next. */
+/** How long the view takes to slide from one region to the next. */
 export const SLIDE_MS = 260;
 
-function camPos(c: NonNullable<View['cam']>, t: number) {
-  const k = ease(Math.min(1, Math.max(0, (t - c.at) / SLIDE_MS)));
-  return { x: c.fx + (c.tx - c.fx) * k, y: c.fy + (c.ty - c.fy) * k };
+const clampTo = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+
+/** Where the camera wants to be, in world pixels: the screen's own corner, or on the farm, centred on the farmer. */
+function camTarget(g: Game) {
+  const at = playerTile(g);
+  const s = screenAt(at.x, at.y) ?? SCREENS[0];
+  if (s.region !== 'farm') return { x: s.sx * CW, y: s.sy * CH, region: s.region };
+  const farm = SCREENS.filter(sc => sc.region === 'farm');
+  const x1 = Math.max(...farm.map(sc => sc.sx)) * CW, y1 = Math.max(...farm.map(sc => sc.sy)) * CH; // the farthest corner a view can start at
+  return {
+    x: clampTo((g.player.x + 0.5) * TILE - CW / 2, 0, x1),
+    y: clampTo((g.player.y + 0.5) * TILE - CH / 2, 0, y1),
+    region: s.region,
+  };
 }
 
 /** Where the view is, in world pixels. A new day starts on the farm at once, with no slide. */
 export function camera(g: Game, view: View, t: number) {
-  const at = playerTile(g);
-  const s = screenAt(at.x, at.y) ?? SCREENS[0];
-  const tx = s.sx * CW, ty = s.sy * CH;
+  const target = camTarget(g);
   let c = view.cam;
-  if (!c || c.day !== g.dayCount) { c = view.cam = { fx: tx, fy: ty, tx, ty, at: -1e9, day: g.dayCount }; }
-  else if (c.tx !== tx || c.ty !== ty) {
-    const now = camPos(c, t);
-    c.fx = now.x; c.fy = now.y; c.tx = tx; c.ty = ty; c.at = view.calm ? -1e9 : t;
-  }
-  return camPos(c, t);
+  if (!c || c.day !== g.dayCount) c = view.cam = { fx: target.x, fy: target.y, px: target.x, py: target.y, at: -1e9, day: g.dayCount, region: target.region };
+  else if (c.region !== target.region) { c.fx = c.px; c.fy = c.py; c.region = target.region; c.at = view.calm ? -1e9 : t; }
+  const k = ease(Math.min(1, Math.max(0, (t - c.at) / SLIDE_MS)));
+  c.px = c.fx + (target.x - c.fx) * k; c.py = c.fy + (target.y - c.fy) * k;
+  return { x: c.px, y: c.py };
 }
+
+/** Where the view was in the last frame, in world pixels, for anything laid over the canvas. */
+export const viewAt = { x: 0, y: 0 };
 
 /**
  * Paint one frame in map coordinates (CW × CH). `scale` is the backing-store multiple of the
@@ -1994,23 +2008,31 @@ export function camera(g: Game, view: View, t: number) {
  */
 export function draw(ctx: CanvasRenderingContext2D, g: Game, view: View, t: number, scale = 1) {
   const cam = camera(g, view, t);
+  viewAt.x = cam.x; viewAt.y = cam.y;
   ctx.setTransform(scale, 0, 0, scale, 0, 0);
   ctx.fillStyle = C.parchment; ctx.fillRect(0, 0, CW, CH);
   for (const s of SCREENS) {
-    const ox = s.sx * CW - cam.x, oy = s.sy * CH - cam.y;
+    // whole device pixels, so neighbouring screens meet without a hairline between them
+    const ox = Math.round((s.sx * CW - cam.x) * scale) / scale, oy = Math.round((s.sy * CH - cam.y) * scale) / scale;
     if (ox >= CW || ox <= -CW || oy >= CH || oy <= -CH) continue;
     ctx.save();
     ctx.translate(ox, oy);
     ctx.beginPath(); ctx.rect(0, 0, CW, CH); ctx.clip();
-    drawScreen(ctx, g, view, t, scale, s);
+    drawScreen(ctx, g, view, t, scale, s, cam);
     ctx.restore();
   }
+  // the vignette darkens the edges of the view, not of each screen in it
+  const grd = ctx.createRadialGradient(CW / 2, CH / 2, CH * 0.45, CW / 2, CH / 2, CW * 0.65);
+  grd.addColorStop(0, 'rgba(90,60,30,0)');
+  grd.addColorStop(1, 'rgba(90,60,30,0.28)');
+  ctx.fillStyle = grd; ctx.fillRect(0, 0, CW, CH);
 }
 
 /** One screen, in its own coordinates (its top-left is 0, 0). The farmer is drawn where they stand. */
-function drawScreen(ctx: CanvasRenderingContext2D, g: Game, view: View, t: number, scale: number, screen: Screen) {
+function drawScreen(ctx: CanvasRenderingContext2D, g: Game, view: View, t: number, scale: number, screen: Screen, cam: { x: number; y: number }) {
   const season = (g.season - 1) % 4;
-  const farm = screen.id === 'farm';
+  const farm = screen.id === 'farm';        // the home screen: house, pond, field, works
+  const farmish = screen.region === 'farm'; // any of the four farm screens
   const built = `${[...g.land].sort().join()}|${JSON.stringify(g.works)}`;
   let bg = plates.get(screen.id);
   if (!bg || bg.scale !== scale || bg.season !== season || bg.built !== built) {
@@ -2047,14 +2069,16 @@ function drawScreen(ctx: CanvasRenderingContext2D, g: Game, view: View, t: numbe
     drawSoilEdge(ctx, x * TILE, y * TILE, joins(x, y));
     ctx.restore();
   }
+  // what has been placed on this screen
+  const here = farmish ? g.fixtures.filter(f => f.x >= wx && f.x < wx + W && f.y >= wy && f.y < wy + H) : [];
   const day = sunUp(g);
   const sky = g.phase === 'intro' ? undefined : g.weather;
   // the sun's shadows: the plate's own casters, what has been placed, and the farmer
   if (shadowLayer) {
     const fx = (g.player.x - wx) * TILE, fy = (g.player.y - wy) * TILE;
     const casters: Caster[] = bg.casters.concat(
-      (farm ? g.fixtures : []).filter(f => (FIXTURE_H[f.id] ?? 18) > 0)
-        .map(f => ({ kind: 'round' as const, x: f.x * TILE + TILE / 2, y: f.y * TILE + TILE - 5, r: 10, h: FIXTURE_H[f.id] ?? 18 })),
+      here.filter(f => (FIXTURE_H[f.id] ?? 18) > 0)
+        .map(f => ({ kind: 'round' as const, x: (f.x - wx) * TILE + TILE / 2, y: (f.y - wy) * TILE + TILE - 5, r: 10, h: FIXTURE_H[f.id] ?? 18 })),
       [{ kind: 'round', x: fx + TILE / 2, y: fy + TILE - 4, r: 7, h: 30 }],
     );
     // growing crops, taller as they come on
@@ -2090,8 +2114,7 @@ function drawScreen(ctx: CanvasRenderingContext2D, g: Game, view: View, t: numbe
 
   // stepping stones lie flat, under everything else
   const scene: FixtureScene = { season, t, calm: !!view.calm, day: sunUp(g) };
-  const here = farm ? g.fixtures : [];
-  for (const f of here) if (f.id === 'stones') drawFixture(ctx, f.id, f.x * TILE, f.y * TILE, scene);
+  for (const f of here) if (f.id === 'stones') drawFixture(ctx, f.id, (f.x - wx) * TILE, (f.y - wy) * TILE, scene);
 
   // crops, over the soil and its shadows
   for (let y = FIELD.y0; y < rows; y++) for (let x = 0; x < W; x++) {
@@ -2107,10 +2130,10 @@ function drawScreen(ctx: CanvasRenderingContext2D, g: Game, view: View, t: numbe
   for (const f of standing) {
     const link = f.id === 'fence'
       ? { l: fenceAt(f.x - 1, f.y), r: fenceAt(f.x + 1, f.y), u: fenceAt(f.x, f.y - 1), d: fenceAt(f.x, f.y + 1) } : undefined;
-    drawFixture(ctx, f.id, f.x * TILE, f.y * TILE, { ...scene, link });
+    drawFixture(ctx, f.id, (f.x - wx) * TILE, (f.y - wy) * TILE, { ...scene, link });
   }
   if (season < 3 && sunUp(g) < 0.85) {
-    for (const f of standing) if (f.id === 'skep') drawBees(ctx, f.x * TILE, f.y * TILE, t, !!view.calm);
+    for (const f of standing) if (f.id === 'skep') drawBees(ctx, (f.x - wx) * TILE, (f.y - wy) * TILE, t, !!view.calm);
   }
 
   // facing marker
@@ -2141,17 +2164,13 @@ function drawScreen(ctx: CanvasRenderingContext2D, g: Game, view: View, t: numbe
 
   // the colour of the hour: dawn haze, plain day, golden hour, rose, then blue dusk
   const f = day;
-  drawGrade(ctx, f, CW, CH, sky);
+  // the grade's haze and sun wash are laid across the view, not each screen in it
+  drawGrade(ctx, f, CW, CH, sky, { x: cam.x - screen.sx * CW, y: cam.y - screen.sy * CH, w: CW, h: CH });
 
+  if (farmish) drawLanternGlow(ctx, here, wx, wy, f, t, !!view.calm);
   if (farm) {
-    drawLanternGlow(ctx, g, f, t, !!view.calm);
     drawWorkLights(ctx, g.works, f, t, !!view.calm, decked);
     drawLights(ctx, amb);
-  } else if (screen.id === 'town') drawTownLights(ctx, lampsAt(f), t, !!view.calm);
-
-  // vignette
-  const grd = ctx.createRadialGradient(CW / 2, CH / 2, CH * 0.45, CW / 2, CH / 2, CW * 0.65);
-  grd.addColorStop(0, 'rgba(90,60,30,0)');
-  grd.addColorStop(1, 'rgba(90,60,30,0.28)');
-  ctx.fillStyle = grd; ctx.fillRect(0, 0, CW, CH);
+  } else if (farmish) drawDawn(ctx, amb);
+  else if (screen.id === 'town') drawTownLights(ctx, lampsAt(f), t, !!view.calm);
 }

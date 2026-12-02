@@ -97,6 +97,7 @@ const BIN: XY = [6, 3];
 /** The well, and two tiles of the pond. */
 const WATER: XY[] = [[16, 3], [14, 2], [17, 2]];
 
+// The sim farms as the home screen used to be walled, east and south included: there is nothing to do on the farm's other screens yet.
 /** The world's tiles are keyed along one row: the screens run west of the farm, so x starts negative. */
 const MIN_X = Math.min(...SCREENS.map(s => s.sx)) * W, WORLD_W = (Math.max(...SCREENS.map(s => s.sx)) + 1) * W - MIN_X;
 const keyOf = (x: number, y: number) => y * WORLD_W + (x - MIN_X);
@@ -110,7 +111,7 @@ function paths(g: Game) {
     const c = queue[head]; const [cx, cy] = unkey(c);
     for (const [dir, [dx, dy]] of DIRS) {
       const nx = cx + dx, ny = cy + dy, k = keyOf(nx, ny);
-      if (nx < MIN_X || ny < 0 || nx >= MIN_X + WORLD_W || ny >= H || seen.has(k) || !walkable(g, nx, ny)) continue;
+      if (nx < MIN_X || ny < 0 || nx >= W - 1 || ny >= H - 1 || seen.has(k) || !walkable(g, nx, ny)) continue;
       seen.set(k, { d: seen.get(c)!.d + 1, prev: c, dir }); queue.push(k);
     }
   }

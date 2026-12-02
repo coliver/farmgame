@@ -26,18 +26,35 @@ export type Tile = 'grass' | 'field' | 'path' | 'tree' | 'house' | 'door' | 'bin
 export const FIELD = { x0: 4, x1: 15, y0: 6, y1: 11 };
 export const SPAWN = { x: 3, y: 4 };
 
-/** A blank screen: grass ringed by trees. */
-function blank(): Tile[] {
+/** The sides of a screen that are walled by trees; the others are open to the screen beside. */
+interface Walls { n?: boolean; e?: boolean; s?: boolean; w?: boolean }
+const ALL_WALLS: Walls = { n: true, e: true, s: true, w: true };
+/** A blank screen: grass ringed by trees, except on the open sides. */
+function blank(walls: Walls = ALL_WALLS): Tile[] {
   const m: Tile[] = new Array(W * H).fill('grass');
-  for (let x = 0; x < W; x++) { m[x] = 'tree'; m[(H - 1) * W + x] = 'tree'; }
-  for (let y = 0; y < H; y++) { m[y * W] = 'tree'; m[y * W + W - 1] = 'tree'; }
+  if (walls.n) for (let x = 0; x < W; x++) m[x] = 'tree';
+  if (walls.s) for (let x = 0; x < W; x++) m[(H - 1) * W + x] = 'tree';
+  if (walls.w) for (let y = 0; y < H; y++) m[y * W] = 'tree';
+  if (walls.e) for (let y = 0; y < H; y++) m[y * W + W - 1] = 'tree';
+  return m;
+}
+/**
+ * One of the farm's outer screens: open grass where it joins the farm, a ring of woods where it
+ * does not, with trees scattered thinly in from the walls. It has no field or buildings yet.
+ */
+function buildFarmOuter(walls: Walls, sx: number, sy: number): Tile[] {
+  const m = blank(walls);
+  for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+    const inWood = (walls.n && y <= 3) || (walls.s && y >= H - 4) || (walls.w && x <= 3) || (walls.e && x >= W - 4);
+    if (inWood && (x * 7 + y * 13 + sx * 31 + sy * 17) % 5 === 0) m[y * W + x] = 'tree';
+  }
   return m;
 }
 /** The lane's row, which runs on through every screen. */
 export const LANE_Y = 4;
 
 function buildFarm(): Tile[] {
-  const m = blank();
+  const m = blank({ n: true, w: true }); // open to the east and south, where the farm goes on
   const set = (x: number, y: number, t: Tile) => { m[y * W + x] = t; };
   for (let x = 1; x <= 4; x++) for (let y = 1; y <= 3; y++) set(x, y, 'house');
   set(3, 3, 'door');
@@ -134,13 +151,16 @@ export const STORE = { x0: 7, x1: 12, y0: 1, y1: 3, door: { x: 9, y: 3 } };
 /** Cottages along the town's south side, as top-left tiles. */
 const COTTAGES: [number, number][] = [[2, 6], [15, 5]];
 
-export type ScreenId = 'farm' | 'road' | 'town';
+export type ScreenId = 'farm' | 'farmE' | 'farmS' | 'farmSE' | 'road' | 'town';
 /** One screen of the world: W × H tiles, at screen position (sx, sy). The farm is (0, 0). */
-export interface Screen { id: ScreenId; name: string; sx: number; sy: number; tiles: Tile[] }
+export interface Screen { id: ScreenId; name: string; sx: number; sy: number; tiles: Tile[]; region: 'farm' | ScreenId }
 export const SCREENS: Screen[] = [
-  { id: 'farm', name: 'The farm', sx: 0, sy: 0, tiles: MAP },
-  { id: 'road', name: 'The road to town', sx: -1, sy: 0, tiles: buildRoad() },
-  { id: 'town', name: 'Town', sx: -2, sy: 0, tiles: buildTown() },
+  { id: 'farm', name: 'The farm', sx: 0, sy: 0, tiles: MAP, region: 'farm' },
+  { id: 'farmE', name: 'The east farm', sx: 1, sy: 0, tiles: buildFarmOuter({ n: true, e: true }, 1, 0), region: 'farm' },
+  { id: 'farmS', name: 'The south farm', sx: 0, sy: 1, tiles: buildFarmOuter({ w: true, s: true }, 0, 1), region: 'farm' },
+  { id: 'farmSE', name: 'The far corner of the farm', sx: 1, sy: 1, tiles: buildFarmOuter({ e: true, s: true }, 1, 1), region: 'farm' },
+  { id: 'road', name: 'The road to town', sx: -1, sy: 0, tiles: buildRoad(), region: 'road' },
+  { id: 'town', name: 'Town', sx: -2, sy: 0, tiles: buildTown(), region: 'town' },
 ];
 /** The screen a world tile is on, if any. */
 export function screenAt(x: number, y: number): Screen | null {
@@ -148,8 +168,11 @@ export function screenAt(x: number, y: number): Screen | null {
   return SCREENS.find(s => s.sx === sx && s.sy === sy) ?? null;
 }
 export const screenById = (id: ScreenId) => SCREENS.find(s => s.id === id)!;
-/** On the farm, where things can be grown and placed. */
-export const onFarm = (x: number, y: number) => x >= 0 && y >= 0 && x < W && y < H;
+/** On the farm, where things can be grown and placed: any of its four screens. */
+export const onFarm = (x: number, y: number) => x >= 0 && y >= 0 && x < FARM_COLS && y < FARM_ROWS;
+/** Do two world tiles lie in the same region? The view scrolls within one and slides between them. */
+export const sameRegion = (a: { x: number; y: number }, b: { x: number; y: number }) =>
+  screenAt(a.x, a.y)?.region === screenAt(b.x, b.y)?.region;
 
 /** The world as it was first laid out, before any land was cleared. Off every screen is woods. */
 export function tileAt(x: number, y: number): Tile {
