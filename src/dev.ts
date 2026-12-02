@@ -1,6 +1,5 @@
-// The dev menu: cheats for testing. Off for players; `?dev` in the address turns it on and
-// remembers it in this browser, `?dev=0` turns it off. It lives apart from the game's own panels,
-// and its keys never reach the game.
+// The dev menu: cheats for testing. Off for players; it shows only while `?dev` is in the address.
+// It lives apart from the game's own panels, and its keys never reach the game.
 import './dev.css';
 import {
   CROPS, EDITION_TEXT, FEASTS, FEAST_ORDER, FIXTURES, FORECASTS, HEIRLOOMS, WEATHER, LAND_ORDER, SEASON_NAMES, SHED_ORDER, TUNING, WORKS, WORK_ORDER, inSeason, seasonList,
