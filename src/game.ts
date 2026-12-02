@@ -289,9 +289,18 @@ export const plotAt = (g: Game, x: number, y: number): Plot | null =>
 export const fixtureAt = (g: Game, x: number, y: number) => g.fixtures.find(f => f.x === x && f.y === y) ?? null;
 /** The lane and stepping stones: quicker underfoot. */
 export const onPath = (g: Game, x: number, y: number) => tileAt(x, y) === 'path' || fixtureAt(g, x, y)?.id === 'stones';
+/**
+ * The farmer is at (x, y): the top-left of a figure one tile big, and free to stand anywhere, not
+ * only on whole tiles. What bumps into things is their feet, a small box low in the figure.
+ */
+export const FEET = { x0: 0.2, x1: 0.8, y0: 0.6, y1: 0.95 };
+/** The tile a position's feet are standing on. */
+export const feetTile = (p: { x: number; y: number }) => ({ x: Math.floor(p.x + 0.5), y: Math.floor(p.y + (FEET.y0 + FEET.y1) / 2) });
+export const playerTile = (g: Game) => feetTile(g.player);
+/** The tile the farmer faces: the one beside the tile their feet are on. */
 export function facingTile(g: Game) {
-  const { x, y, facing } = g.player;
-  const d = DIRS[facing];
+  const { x, y } = playerTile(g);
+  const d = DIRS[g.player.facing];
   return { x: x + d.dx, y: y + d.dy };
 }
 const DIRS: Record<Dir, { dx: number; dy: number }> = {
@@ -308,7 +317,11 @@ export function buildable(g: Game, x: number, y: number) {
   const t = groundAt(g, x, y);
   if (t !== 'grass' && t !== 'field') return false;
   if (t === 'field' && plotAt(g, x, y)!.tilled) return false;
-  return !fixtureAt(g, x, y) && !(g.player.x === x && g.player.y === y);
+  return !fixtureAt(g, x, y) && !underFeet(g.player.x, g.player.y, x, y);
+}
+/** Do feet at (px, py) reach into tile (x, y)? */
+function underFeet(px: number, py: number, x: number, y: number) {
+  return px + FEET.x1 > x && px + FEET.x0 < x + 1 && py + FEET.y1 > y && py + FEET.y0 < y + 1;
 }
 
 // ---------------------------------------------------------------- messages
@@ -444,10 +457,15 @@ function spend(g: Game, effect: () => void) {
 
 // ---------------------------------------------------------------- actions: movement
 
+/**
+ * Hop one whole tile, standing square on it. The farmer's own walking is `walkBy`; this is for
+ * placing them, and for the simulated player, which plans its walks tile by tile.
+ */
 export function move(g: Game, dir: Dir): boolean {
   g.player.facing = dir;
   const d = DIRS[dir];
-  const nx = g.player.x + d.dx, ny = g.player.y + d.dy;
+  const t = playerTile(g);
+  const nx = t.x + d.dx, ny = t.y + d.dy;
   if (!walkable(g, nx, ny)) return false;
   spend(g, () => {
     g.player.x = nx; g.player.y = ny;
@@ -456,8 +474,87 @@ export function move(g: Game, dir: Dir): boolean {
   return true;
 }
 
-/** Real ms a step onto this tile takes. */
-export const stepMs = (g: Game, x: number, y: number) => (onPath(g, x, y) ? TUNING.pathStepMs : TUNING.stepMs);
+/** How fast the farmer walks where they stand, in tiles a second. */
+export function walkSpeed(g: Game) {
+  const t = playerTile(g);
+  return TUNING.walkSpeed * (onPath(g, t.x, t.y) ? TUNING.pathBoost : 1);
+}
+
+/** Would feet at (x, y) be standing in anything solid? */
+function blockedAt(g: Game, x: number, y: number) {
+  // touching a tile's edge is not being in it
+  const e = 1e-6;
+  for (let ty = Math.floor(y + FEET.y0 + e); ty <= Math.floor(y + FEET.y1 - e); ty++) {
+    for (let tx = Math.floor(x + FEET.x0 + e); tx <= Math.floor(x + FEET.x1 - e); tx++) {
+      if (!walkable(g, tx, ty)) return true;
+    }
+  }
+  return false;
+}
+
+/** The farthest the farmer moves in one small step, so nothing is walked through. */
+const SUBSTEP = 0.1;
+/** How far off a gap's middle the farmer may be and still be nudged into it. */
+const NUDGE = 0.34;
+
+/**
+ * Walk in the direction (vx, vy) for `ms` of real time, at the farmer's walking speed whatever
+ * the push (a diagonal is no quicker). They slide along walls, and are nudged into a gap whose
+ * edge they just clip, as at a door. They turn to face the way they go. Returns the distance
+ * walked, in tiles, which is less than the speed allows when something is in the way.
+ */
+export function walkBy(g: Game, vx: number, vy: number, ms: number): number {
+  const len = Math.hypot(vx, vy);
+  if (!len || ms <= 0) return 0;
+  const ux = vx / len, uy = vy / len;
+  const p = g.player;
+  if (Math.abs(ux) > Math.abs(uy) + 1e-6) p.facing = ux < 0 ? 'left' : 'right';
+  else if (Math.abs(uy) > Math.abs(ux) + 1e-6) p.facing = uy < 0 ? 'up' : 'down';
+  else if (p.facing !== (ux < 0 ? 'left' : 'right') && p.facing !== (uy < 0 ? 'up' : 'down')) p.facing = ux < 0 ? 'left' : 'right';
+
+  let left = walkSpeed(g) * ms / 1000, walked = 0;
+  while (left > 1e-9) {
+    const s = Math.min(SUBSTEP, left);
+    left -= s;
+    const x0 = p.x, y0 = p.y;
+    if (ux) {
+      if (!slide(g, 'x', ux * s) && !uy) nudge(g, 'y', s, ux);
+    }
+    if (uy) {
+      if (!slide(g, 'y', uy * s) && !ux) nudge(g, 'x', s, uy);
+    }
+    walked += Math.hypot(p.x - x0, p.y - y0);
+  }
+  return walked;
+}
+
+/**
+ * Move along one axis by `d`, or as far as is clear, so they stop against a wall, not short of it.
+ * Returns whether they moved at all.
+ */
+function slide(g: Game, axis: 'x' | 'y', d: number): boolean {
+  const p = g.player;
+  for (let k = 0; k < 6; k++, d /= 2) {
+    const x = axis === 'x' ? p.x + d : p.x, y = axis === 'y' ? p.y + d : p.y;
+    if (!blockedAt(g, x, y)) { p.x = x; p.y = y; return true; }
+  }
+  return false;
+}
+
+/** Blocked going along one axis, with a gap just to one side: slide towards its middle. */
+function nudge(g: Game, axis: 'x' | 'y', s: number, dir: number) {
+  const p = g.player;
+  const here = axis === 'x' ? p.x : p.y;
+  const edge = Math.round(here); // the tile line the figure is nearest
+  const off = edge - here;
+  if (Math.abs(off) > NUDGE || Math.abs(off) < 1e-6) return;
+  const step = Math.sign(off) * Math.min(s, Math.abs(off));
+  const tx = axis === 'x' ? p.x + step : p.x, ty = axis === 'y' ? p.y + step : p.y;
+  // only if, squared up, the way ahead is clear
+  const ax = axis === 'x' ? edge : p.x, ay = axis === 'y' ? edge : p.y;
+  const ahead = axis === 'x' ? blockedAt(g, ax, p.y + dir * s) : blockedAt(g, p.x + dir * s, ay);
+  if (!blockedAt(g, tx, ty) && !ahead) { p.x = tx; p.y = ty; }
+}
 
 // ---------------------------------------------------------------- actions: farming
 

@@ -4,7 +4,7 @@ import { drawFestival, drawPennants, drawWorkLights, drawWorkStill, drawWorks, g
 import { CHIMNEY, WINDOWS, drawAir, drawAirElsewhere, pondPath, drawLights, drawWorld, drawWorldElsewhere, wind, type Ambience, type Season } from './ambient';
 import { drawCottage, drawFountain, drawSign, drawStore, drawTownLights } from './town';
 import {
-  FIELD, H, LANE_Y, SCREENS, W, facingTile, screenAt, sunUp, STORE, type Screen, feastShowing, fixtureAt, isDormant, landAt, plotAt,
+  FIELD, H, LANE_Y, SCREENS, W, facingTile, playerTile, screenAt, sunUp, STORE, type Screen, feastShowing, fixtureAt, isDormant, landAt, plotAt,
   type Cue, type Dir, type Game, type Growing, type Tile,
 } from './game';
 import { DEFAULT_LOOK, colorOf, type Look } from './farmer';
@@ -1939,9 +1939,14 @@ function drawEffects(ctx: CanvasRenderingContext2D, act: Act, p: number, reach: 
 // ---------------------------------------------------------------- frame
 
 export interface View {
-  px: number; py: number; fromX: number; fromY: number; movedAt: number;
-  /** Steps taken, so alternate steps lead with alternate legs. */
+  px?: number; py?: number;
+  /** Where the farmer's last footfall was (as a position) and when, for its puff of dust. */
+  fromX: number; fromY: number; movedAt: number;
+  /** Strides taken, so alternate strides lead with alternate legs. */
   strides?: number;
+  /** The farmer is walking, and how far through the stride (0 to 1) they are. */
+  walking?: boolean;
+  walkPhase?: number;
   /** The action pose playing now, if any. */
   act?: Act | null;
   /** Reduced motion: poses still play, but no particles, dust or idle breathing. */
@@ -1967,7 +1972,8 @@ function camPos(c: NonNullable<View['cam']>, t: number) {
 
 /** Where the view is, in world pixels. A new day starts on the farm at once, with no slide. */
 export function camera(g: Game, view: View, t: number) {
-  const s = screenAt(g.player.x, g.player.y) ?? SCREENS[0];
+  const at = playerTile(g);
+  const s = screenAt(at.x, at.y) ?? SCREENS[0];
   const tx = s.sx * CW, ty = s.sy * CH;
   let c = view.cam;
   if (!c || c.day !== g.dayCount) { c = view.cam = { fx: tx, fy: ty, tx, ty, at: -1e9, day: g.dayCount }; }
@@ -2042,8 +2048,7 @@ function drawScreen(ctx: CanvasRenderingContext2D, g: Game, view: View, t: numbe
   const sky = g.phase === 'intro' ? undefined : g.weather;
   // the sun's shadows: the plate's own casters, what has been placed, and the farmer
   if (shadowLayer) {
-    const k0 = Math.min(1, (t - view.movedAt) / 110);
-    const fx = (view.fromX + (g.player.x - view.fromX) * ease(k0) - wx) * TILE, fy = (view.fromY + (g.player.y - view.fromY) * ease(k0) - wy) * TILE;
+    const fx = (g.player.x - wx) * TILE, fy = (g.player.y - wy) * TILE;
     const casters: Caster[] = bg.casters.concat(
       (farm ? g.fixtures : []).filter(f => (FIXTURE_H[f.id] ?? 18) > 0)
         .map(f => ({ kind: 'round' as const, x: f.x * TILE + TILE / 2, y: f.y * TILE + TILE - 5, r: 10, h: FIXTURE_H[f.id] ?? 18 })),
@@ -2117,17 +2122,17 @@ function drawScreen(ctx: CanvasRenderingContext2D, g: Game, view: View, t: numbe
     ctx.restore();
   }
 
-  // player: an eased slide between tiles, a puff of dust left behind, then any action pose
-  const k = Math.min(1, (t - view.movedAt) / 110);
-  const px = (view.fromX + (g.player.x - view.fromX) * ease(k) - wx) * TILE;
-  const py = (view.fromY + (g.player.y - view.fromY) * ease(k) - wy) * TILE;
+  // player: where they stand, a puff of dust at each footfall, then any action pose
+  const px = (g.player.x - wx) * TILE;
+  const py = (g.player.y - wy) * TILE;
   const since = t - view.movedAt;
   if (!view.calm && since >= 0 && since < DUST_MS) {
     dust(ctx, (view.fromX - wx) * TILE + TILE / 2, (view.fromY - wy) * TILE + TILE - 4, since / DUST_MS);
   }
   const lead = (view.strides ?? 0) % 2 ? -1 : 1;
   const pose = act ? { kind: act.kind, p: ap! } : null;
-  const reach = drawPlayer(ctx, px, py, g.player.facing, k < 1 ? k : 0, lead, pose, t, !!view.calm, view.look);
+  const stride = view.walking ? Math.max(0.02, view.walkPhase ?? 0) : 0;
+  const reach = drawPlayer(ctx, px, py, g.player.facing, stride, lead, pose, t, !!view.calm, view.look);
   if (act && !view.calm && farm) drawEffects(ctx, act, ap!, reach);
   if (farm) drawAir(ctx, amb); else drawAirElsewhere(ctx, amb);
 
