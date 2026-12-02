@@ -118,7 +118,7 @@ On any panel, `Tab` moves between its buttons and cards, and `Enter` or `Space` 
 
 18 crops across four seasons · 6 kinds of weather · the harvest fair · 4 kinds of order · 10 Heirlooms · 6 Forecasts · 4 seed editions · 5 meadows to clear · 8 things to place · 4 works of 3 stages each · the harvest feast in 3 sizes · the 90-entry Almanac and its 6 keepsakes · the Cart · synthesised sound and music · autosave.
 
-Open questions are in [GDD.md](GDD.md) §12.5. Prices were set with a simulated player; works and feasts take the coins left after the second year, until income outgrows them around year 6.
+Open questions are in [GDD.md](GDD.md) §12.5. Prices were set with a simulated player; the three large meadows take the coins of years 3 and 4, works the coins after that, and income outgrows the Grand feast around year 8.
 
 ## Code map
 
@@ -148,7 +148,7 @@ Runs are driven by a seeded random generator (`newRun(seed)`), so tests are repr
 
 [sim/](sim/) holds a bot that farms through the real rules, used to set prices and to measure how fast the Almanac fills. It walks, waters, fills orders and shops, so its figures follow any change to the game. It is greedy and simple: it buys as soon as it can and never decorates, so compare one setting with another more than you trust any figure as what a person will do. The same farms are played on every run. To try a price or a rule, change it in [src/data.ts](src/data.ts) and run it again.
 
-`npm run sim -- --help` lists the options, such as `--farms`, `--weeks`, `--order sprinklers` (buy Sprinklers before land), `--idle` (buy nothing), `--no-works` (stop at the lasting purchases) and `--water-cap` (stop planting when too much needs watering). `--weeks 72` plays six years, long enough for most farms to fill the book. The work is shared across the processor's cores. `npx tsc -p sim --noEmit` typechecks it.
+`npm run sim -- --help` lists the options, such as `--farms`, `--weeks`, `--order sprinklers` (buy Sprinklers before land), `--idle` (buy nothing), `--no-works` (stop at the lasting purchases) and `--water-cap` (stop planting when too much needs watering). `--weeks 72` plays six years, long enough for most farms to fill the book. The simulated player walks all four screens, so a 96-week run of 200 farms takes about half an hour on 12 cores; `--farms 60` is a quicker check. The work is shared across the processor's cores. `npx tsc -p sim --noEmit` typechecks it.
 
 ## Tests
 

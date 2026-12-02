@@ -2,7 +2,7 @@
 
 *A cozy, walkable farming game where your seeds are a deck of cards.*
 
-Version 0.14.0 · 2026-12-02
+Version 0.14.1 · 2026-12-02
 
 A section marked **Built** describes how the game plays now. A new design is marked **Planned** until it is built, or **Proposed** while it waits for approval; there are none at present. Numbers in Built sections match [src/data.ts](src/data.ts), [src/orders.ts](src/orders.ts) and [src/almanac.ts](src/almanac.ts); if they disagree, the code wins and this document should be corrected.
 
@@ -202,7 +202,7 @@ At each fair you may host one feast. It earns nothing, and skipping it costs not
 
 Every feast leaves a pennant under the farmhouse eave, coloured by its size; the newest twelve show. On the fair screen, `Q` `W` `E` host one on a second press, and a click or tap hosts at once. Hosting sets off a shower of leaves.
 
-**Measured** (same run): hosting the largest feast it can once every work is built, the simulated player's first is at the week 72 fair, and its first Grand feast at week 84.
+**Measured** (`npm run sim -- --weeks 96`, 200 farms, with the large meadows bought first): hosting the largest feast it can once every work is built, the simulated player's first is at the week 96 fair on 141 of 200 farms, and a Grand feast is still beyond it. (Before the large meadows were on offer they were weeks 72 and 84.)
 
 ## 7. Seed editions and Forecasts · Built
 
@@ -237,7 +237,7 @@ The Cart clears them in a fixed order, one on offer at a time:
 | South | $4,500 | 70 | Silver |
 | Corner | $6,500 | 70 | Silver |
 
-Cleared, a meadow is field like the rest, and the field's double rule widens to take in the small ones; each large meadow gets a rule of its own. The large meadows start as Silver-grade soil, a reason to walk out to them (a plot can still be enriched to Gold). The large prices are first guesses, to be set with the simulator.
+Cleared, a meadow is field like the rest, and the field's double rule widens to take in the small ones; each large meadow gets a rule of its own. The large meadows start as Silver-grade soil, a reason to walk out to them (a plot can still be enriched to Gold). The large prices were set with the simulator (§11): it buys them in weeks 29, 38 and 48, after the small meadows and every Sprinkler and before the works, so they are the coin sink between the two.
 
 ### 8.2 Things to place
 Bought things wait in **the shed**, shown as small pictures in the side panel with how many are left. `R` places the chosen kind on the grass or untilled field you face, if nothing stands there and it is not the lane; `T` (or a click) chooses another kind. `U` lifts a placed thing back into the shed. Placing and lifting hold nothing up, so a layout can be changed freely.
@@ -269,7 +269,7 @@ Great improvements to the farm, bought at the Cart a stage at a time, from the f
 
 - The Cart's third row, **Works**, shows the next stage of each. Keys `Q` `W` `E` `R` buy them, on a second press, since two of those keys also walk and act on the farm. A click or tap buys at once.
 - The woodland edge's blossom trees and the owl's stump are solid, since along the farm's open east and south edges no real tree stands under them.
-- All twelve cost $34,000. **Measured** (`npm run sim -- --weeks 96`, 200 farms): the simulated player builds the cheapest stage it can once everything lasting is owned. Median weeks: every first stage by 27, every second by 41, every third by 66 (63–69 for four farms in five).
+- All twelve cost $34,000. **Measured** (`npm run sim -- --weeks 96`, 200 farms): the simulated player builds the cheapest stage it can once everything lasting is owned. Median weeks, with the $14,000 of large meadows bought first: four stages built by week 54, eight by 67, every work by 91 (on 162 of 200 farms). Before the large meadows, every third stage was done by week 66.
 
 ## 9. Heirlooms · Built
 
@@ -361,6 +361,7 @@ A new farm starts a new book. A farm saved before the Almanac gets one begun fro
 - Buying Sprinklers before the meadows instead (`--order sprinklers --no-works`) places all 12 by week 16, owns every heirloom by week 13, and ends year 2 with $3,516.
 - In week 1 nothing lasting is affordable (the player has about $80): the first Cart is for packs and decoration.
 - **Meadows earn nothing by themselves.** The extra ground spreads the same seed hand and working time thinner, and the simulated player earned slightly less with it ($6–13 a week). With Sprinklers on every plot it earned $9 a week more. They are bought for room, not return.
+- **The large meadows** (the simulated player now walks the whole farm, and refills at the east pond): bought in weeks 29, 38 and 48, ahead of the works. On a new farm they add about $105 a week (±8) for $14,000, a payback of 134 weeks; on a farm that has everything else, taking them away raised a 12-week income by $62 (±18), because the walk out to them costs more daylight than their Silver soil returns. They are a place to put coins and room to decorate, not a way to earn, which is what the prices are for. Year 2 income is unchanged at $5,589 (was $5,555), and later years are $7,531, $8,245 and $8,919.
 - **Value of each heirloom**, in extra income a week, on a new farm and on a fully developed one: Horn of Plenty $20 and $38; Lucky Clover $22 and $38; Big Basket $15 and $36; Sweet Tooth $12 and $26; Golden Hoe $6 and $11; Kitchen Garden $4 and $7. At these prices most pay for themselves in 5–25 weeks. The slowest are Kitchen Garden (30–54), Golden Hoe (25–44), Threshing Floor on a new farm (33) and the Copper Can once Sprinklers are down (45). These figures, and the others in this section, are from before seeds stopped being drawn at random (2026-12-01). The simulated player now buys packets, plants the seed that pays most a day, stops at 28 crops needing hand watering, and builds every work at about week 84 (before week 72), so treat them as needing a re-run.
 - Without Step 6, every lasting purchase is made by about week 21, and a median of about $39,000 has gathered after six years.
 - **Measured** (real-time day, 2026-12-02): `npm run sim` on 200 farms, 14-minute day. Year 1 median income $3,485 (was $2,884 with spent daylight), year 2 $6,127 (was $5,089). First heirloom in week 2 (was 3), east meadow week 18 (was 20), 12 Sprinklers by week 22 on 185 of 200 farms (was week 24 on 70). Days of 3, 5, 8, 10 and 14 minutes gave identical results: the simulated player, with a quarter-second pause per action, never runs out of day. Only a 1-minute day binds.
@@ -393,7 +394,7 @@ Built as proposed: see §10. Left out: pages for weather, seed editions and deco
 Built as planned: see §8.3 and §6.3. One change: the keys ask for a second press. It answers what coins buy once everything lasting is owned. An orchard was set aside, because fruit would earn and make coins gather faster. The Almanac then had 90 entries; the Seed Tin's removal made it 89.
 
 ### 12.5 Open questions
-- Are the large meadows' prices ($3,000, $4,500, $6,500) right? The simulator stays on the home screen, so it cannot yet measure what a meadow on the other screens adds; they are set by guess.
+- Should a large meadow earn more than it costs the walk? At $14,000 they pay back in about 134 weeks, and on a farm with everything the walk out costs more than the Silver soil brings. If they should feel worth the trip, they need better soil, a Sprinkler discount, or a crop only they grow.
 - Are the large meadows' starting Silver soil and their distance enough of a reason to clear them, or should each screen have more to it?
 - Walking is quick, so the three screens cost about 20 seconds a day in town trips; the day does not run short. Should the farmer walk slower, the field grow, or the world grow past the town?
 - What else is in town (a place to sell, a noticeboard for orders, a tool shop), and what lies past the road in other directions?
