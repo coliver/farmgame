@@ -70,10 +70,10 @@ small { font-size: 0.85em; color: var(--ink-2); }
  * can, the purse and four small icon buttons. Numbers carry it; words wait in the hover cards.
  */
 #hud {
-  display: grid; grid-template-columns: auto minmax(220px, 300px) 1fr auto; align-items: center; gap: 28px;
+  display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 28px;
   color: var(--parch); padding: 0 4px;
 }
-.brand { font-family: var(--display); font-size: 32px; letter-spacing: 3px; line-height: 1; }
+.brand { font-family: var(--display); font-size: 28px; letter-spacing: 3px; line-height: 1; }
 
 /* The week's order board: a swatch, what is wanted, what it pays. Filled ones fade with a tick. */
 #hud .board { min-width: 0; }
@@ -94,8 +94,8 @@ small { font-size: 0.85em; color: var(--ink-2); }
 .order .dot { display: block; width: 12px; height: 12px; border-radius: 50%; border: 1px solid rgba(0, 0, 0, 0.35); }
 
 .clock { justify-self: center; text-align: center; min-width: 220px; }
-.clock .time { font-size: 24px; font-weight: 500; line-height: 1.1; }
-.daybar { height: 6px; margin: 4px auto; max-width: 340px; border-radius: 3px; background: rgba(214, 194, 150, 0.18); overflow: hidden; }
+.clock .time { font-size: 22px; font-weight: 500; line-height: 1.1; }
+.daybar { height: 5px; margin: 3px auto; max-width: 340px; border-radius: 3px; background: rgba(214, 194, 150, 0.18); overflow: hidden; }
 .daybar i { display: block; height: 100%; background: linear-gradient(90deg, var(--madder), var(--ochre)); transition: width .15s; }
 .clock .days { display: flex; justify-content: center; gap: 6px; }
 .clock .days i { width: 7px; height: 7px; border-radius: 50%; border: 1px solid var(--parch-3); opacity: 0.55; }
@@ -133,18 +133,37 @@ small { font-size: 0.85em; color: var(--ink-2); }
 /* ---------------------------------------------------------------- layout */
 #main { display: grid; grid-template-columns: minmax(0, 1fr) 216px; gap: 14px; min-height: 0; }
 #right { min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--parch-3) transparent; }
+/*
+ * The field takes the whole height the HUD leaves it. The seed hand floats over its foot, as a
+ * game's toolbar does, and fades while the farmer walks behind it.
+ */
 #center {
   container-type: size; min-width: 0; min-height: 0;
-  display: flex; flex-direction: column; align-items: center; gap: 10px;
-  /* Unregistered, so the cq units resolve in the children, against #center. 16px is the frame. */
-  --stage-w: min(100cqw, (100cqh - var(--tray-h) - 10px - 16px) * 20 / 13 + 16px, 1316px);
+  display: grid; justify-items: center; align-content: center;
+  /* Unregistered, so the cq units resolve in the children, against #center. 16px is the frame;
+     1616px is as wide as the canvas is drawn. */
+  --stage-w: min(100cqw, (100cqh - 10px - 16px) * 20 / 13 + 16px, 1616px);
 }
+#stage, html:not(.touch) #tray { grid-area: 1 / 1; }
+html:not(.touch) #tray {
+  align-self: end; z-index: 2; height: auto; width: calc(var(--stage-w) - 10px);
+  padding: 0 14px 14px; pointer-events: none; transition: opacity .25s;
+}
+html:not(.touch) #tray .hand > * { pointer-events: auto; }
+html:not(.touch) #tray .cards { filter: drop-shadow(0 4px 5px rgba(20, 14, 9, 0.35)); }
+html:not(.touch) #tray.behind { opacity: 0.3; }
+html:not(.touch) #tray.behind:hover, html:not(.touch) #tray:focus-within { opacity: 1; }
 #stage {
   position: relative; width: calc(var(--stage-w) - 10px); margin-top: 5px;
   border: 3px solid var(--ink); outline: 2px solid var(--parch-3); outline-offset: 3px; background: var(--parch);
 }
 #stage canvas { display: block; width: 100%; height: auto; }
 #tray { width: var(--stage-w); height: var(--tray-h); flex: none; }
+/* Over the field, the first day's hint rides on a scrap of parchment so the grass can't swallow it. */
+html:not(.touch) #tray .hint {
+  align-self: flex-end; color: var(--ink-2); background: var(--parch); border: 1px solid var(--ink);
+  border-radius: 2px; padding: 3px 9px; box-shadow: 2px 2px 0 rgba(43, 33, 24, 0.35);
+}
 /* Toasts sit over the tree line at the top, clear of the plots you are working. */
 #toasts { position: absolute; left: 0; right: 0; top: 8px; display: flex; flex-direction: column; align-items: center; gap: 4px; pointer-events: none; z-index: 4; }
 
@@ -666,21 +685,10 @@ button.book-item.keepsake, button.book-item.keepsake:hover:not(:disabled) { widt
 .keepsake.earned .progress b { color: var(--sage-ink); font-size: 17px; }
 .almanac .caption { margin: 8px 0 0; font-size: 14px; line-height: 1.3; }
 
-/* Too short to fit: let the page scroll again, with the canvas sized from the width alone. */
-@media (max-height: 679px), (max-width: 1100px) {
-  #app { height: auto; }
-  #main { align-items: start; }
-  #right { overflow: visible; }
-  #center { container-type: inline-size; --stage-w: min(100cqw, 1316px); }
-}
+/* Narrower windows keep the same layout, with a slimmer right column; only the panels stack. */
 @media (max-width: 1100px) {
-  #main { grid-template-columns: 1fr; }
-  #right { flex-direction: row; flex-wrap: wrap; gap: 20px; }
-  #right > * { flex: 1 1 200px; }
-  #hud { grid-template-columns: 1fr; text-align: center; }
-  .res { justify-content: center; }
-  #tray { height: auto; }
-  #tray .cards { flex-wrap: wrap; }
+  #main { grid-template-columns: minmax(0, 1fr) 196px; gap: 10px; }
+  .brand { font-size: 24px; letter-spacing: 2px; }
   .ship-grid, .modal .cols { grid-template-columns: 1fr; }
 }
 
@@ -692,7 +700,13 @@ button.book-item.keepsake, button.book-item.keepsake:hover:not(:disabled) { widt
   position: fixed; top: 0; left: 0; right: 0; z-index: 11; /* above any panel's backdrop */
 }
 @media (max-width: 899px) {
-  html:not(.touch) #app { grid-template-rows: auto; padding-top: 96px; }
+  html:not(.touch) #app { grid-template-rows: auto; padding-top: 96px; height: auto; }
+  /* Too narrow to play: one column that scrolls, the field sized from the width alone. */
+  html:not(.touch) #main { grid-template-columns: 1fr; }
+  html:not(.touch) #center { container-type: inline-size; --stage-w: min(100cqw, 1616px); }
+  html:not(.touch) #hud { grid-template-columns: 1fr; text-align: center; }
+  html:not(.touch) .brand { display: none; }
+  html:not(.touch) .res { justify-content: center; flex-wrap: wrap; }
   html:not(.touch) #small-screen { display: block; }
   html:not(.touch) #overlay { padding-top: 96px; }
 }

@@ -106,9 +106,9 @@ describe('panels', () => {
   it('shows the order board, tallies, hand, empty basket and empty forecast slots', () => {
     const g = farm();
     renderAll(g);
-    expect(text('#hud .board')).toContain('Week I · Spring');
-    expect(text('#hud .board .earned')).toBe('+$0');
-    expect($$('#hud .order-list .order')).toHaveLength(g.orders.length);
+    expect(text('#right .board')).toContain('Week I · Spring');
+    expect(text('#right .board .earned')).toBe('+$0');
+    expect($$('#right .order-list .order')).toHaveLength(g.orders.length);
     expect($$('#tray .hand .card.mini')).toHaveLength(g.hand.length);
     expect($('#tray .hand .card.mini .count')!.textContent).toMatch(/^×\d/);
     expect(text('#right .basket')).toContain('Empty');
@@ -119,7 +119,30 @@ describe('panels', () => {
     g.week = 14; // beyond the roman numeral table
     g.season = 2;
     renderAll(g);
-    expect(text('#hud .board')).toContain('Week 14 · Summer');
+    expect(text('#right .board')).toContain('Week 14 · Summer');
+  });
+
+  it('keeps the orders in the slim HUD line on a touch screen, and atop the right column otherwise', () => {
+    const g = farm();
+    document.documentElement.classList.add('touch');
+    try {
+      renderAll(g);
+      expect($$('#hud .order-list .order')).toHaveLength(g.orders.length);
+      expect($('#right .board')).toBeNull();
+    } finally { document.documentElement.classList.remove('touch'); }
+    renderAll(g);
+    expect($('#hud .board')).toBeNull();
+    expect($('#right .board')).not.toBeNull();
+  });
+
+  it('fades the seed hand while the farmer walks behind it at the foot of the view', () => {
+    const g = farm();
+    g.player.y = 12;
+    renderAll(g);
+    expect($('#tray')!.classList.contains('behind')).toBe(true);
+    g.player.y = 5;
+    renderAll(g);
+    expect($('#tray')!.classList.contains('behind')).toBe(false);
   });
 
   it('lists each order with its swatch and pay, ticks off filled ones, and marks a seed reward', () => {
@@ -127,7 +150,7 @@ describe('panels', () => {
     board(g);
     g.weekEarned = 52;
     renderAll(g);
-    const rows = $$('#hud .order-list .order');
+    const rows = $$('#right .order-list .order');
     expect(rows.map(r => r.textContent!.replace(/\s+/g, ' ').trim())).toEqual([
       '2 Kale $16', '3 Roots, Silver or better ✿ $40', 'Three Sisters ✓', '4 different crops $30',
     ]);
@@ -136,7 +159,7 @@ describe('panels', () => {
     expect(rows[2].querySelector<HTMLElement>('.dot')!.getAttribute('style')).toContain('conic-gradient');
     expect(rows[1].dataset.tip).toBe('Exactly 3 produce from the Root family, any crops. All Silver quality or better. Pays $40 and a Carrot seed. Fill it at the Shipping Bin.');
     expect(rows[2].dataset.tip).toContain('Filled.');
-    expect(text('#hud .earned')).toBe('+$52');
+    expect(text('#right .earned')).toBe('+$52');
   });
 
   it('teaches the controls on the first day only', () => {
