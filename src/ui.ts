@@ -516,7 +516,18 @@ function helpModal() {
 
 const cropOrder = Object.keys(CROPS);
 
-/** The Pouch: this season's seeds first, then the ones waiting for their season, dimmed. */
+/** Seeds of one crop and edition, as one stack. */
+function stacks(seeds: Seed[]) {
+  const out = new Map<string, { seed: Seed; count: number }>();
+  for (const s of seeds) {
+    const k = `${s.crop}:${s.edition}`;
+    const st = out.get(k);
+    if (st) st.count++; else out.set(k, { seed: s, count: 1 });
+  }
+  return [...out.values()];
+}
+
+/** The Pouch: this season's seeds first, then the ones waiting for their season, dimmed. Like seeds stack. */
 function pouchModal(g: Game) {
   const order = cropOrder;
   const now = seasonIdx(g);
@@ -525,8 +536,8 @@ function pouchModal(g: Game) {
   return `<div class="modal pouch">
     <div class="kicker">Your Seed Pouch · ${g.pouch.length} seeds</div>
     <h2>Your Seed Pouch</h2>
-    <div class="cards wrap">${awake.map((s, i) => seedCard(s, i)).join('')}
-      ${asleep.length ? `<h4 class="asleep-head">Waiting for their season · ${asleep.length}</h4>${asleep.map((s, i) => seedCard(s, i, { asleep: true })).join('')}` : ''}</div>
+    <div class="cards wrap">${stacks(awake).map((st, i) => seedCard(st.seed, i, { count: st.count })).join('')}
+      ${asleep.length ? `<h4 class="asleep-head">Waiting for their season · ${asleep.length}</h4>${stacks(asleep).map((st, i) => seedCard(st.seed, i, { asleep: true, count: st.count })).join('')}` : ''}</div>
     <div class="actions"><button class="primary" data-act="close">Close <kbd>Esc</kbd></button></div>
   </div>`;
 }
