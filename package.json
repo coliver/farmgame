@@ -10,7 +10,8 @@
     "build:single": "tsc --noEmit && vite build --mode single",
     "test": "vitest run",
     "coverage": "vitest run --coverage",
-    "sim": "vite-node --script sim/run.ts"
+    "sim": "vite-node --script sim/run.ts",
+    "perf": "node tools/perf.mjs"
   },
   "devDependencies": {
     "@types/node": "^24.19.4",
