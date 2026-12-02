@@ -2,7 +2,7 @@
 
 *A cozy, walkable farming game where your seeds are a deck of cards.*
 
-Version 0.13.0 · 2026-12-02
+Version 0.14.0 · 2026-12-02
 
 A section marked **Built** describes how the game plays now. A new design is marked **Planned** until it is built, or **Proposed** while it waits for approval; there are none at present. Numbers in Built sections match [src/data.ts](src/data.ts), [src/orders.ts](src/orders.ts) and [src/almanac.ts](src/almanac.ts); if they disagree, the code wins and this document should be corrected.
 
@@ -51,11 +51,11 @@ The cozy direction keeps the walkable farm, the seed cards and the folk-almanac 
 ### 3.3 The world · Built
 The world is made of screens 20 × 13 tiles each, as in the early Zelda games. The road and the town are single screens with no scrolling: walking off an edge where the lane leaves slides the view to the next screen (a cut with reduced motion), and the farmer waits for it. The farm is a block of four screens, 40 × 26 tiles, and the view follows the farmer across it, stopping at its edges. From the east:
 
-- **The farm.** Home, with the field, the bin, the compost heap, the well and the pond, in the north-west corner of the block. Its lane runs out of the west edge. The home screen is open to the east and the south, where the **east farm**, the **south farm** and the **far corner** lie, walled outside by woods. They are open grass for now, with nothing to clear or grow yet.
+- **The farm.** Home, with the field, the bin, the compost heap, the well and the pond, in the north-west corner of the block. Its lane runs out of the west edge. The home screen is open to the east and the south, where the **east farm**, the **south farm** and the **far corner** lie, walled outside by woods. Each has a large bramble meadow for the Cart to clear (§8.1) and a landmark of its own: a **pond** on the east farm (four tiles by two, under the northern woods; it refills the can like the home pond, and freezes in Winter), an **orchard** of eight apple trees on the south farm (blossom, green apples, ripe fruit, then bare boughs; for looking at, it bears nothing to pick), and a **fallen stone shed** on the far corner, overgrown with ivy. All of them are solid, and none earns anything.
 - **The road.** A trail winding through thick woods, with a signpost. The trees are solid and close, so the only way across is the long way round: four long legs up and down the screen, about 45 tiles to cross a screen 20 wide, about 10 seconds' walk. Nothing is done here; it is the walk, and a place for later things.
 - **Town.** The lane runs on past the **store**, three cottages' worth of town and a fountain. The lane ends in woods at the west edge.
 
-The farm's four screens are the only ones where things can be placed (only the home screen has a field so far). A new day always starts on the farm. Each screen is lit by the same hour and weather as the rest.
+The farm's four screens are the only ones where things can be placed (only the home screen has a field until the Cart clears the meadows on the others). A new day always starts on the farm. Each screen is lit by the same hour and weather as the rest.
 
 ### 3.4 The store · Built
 The door of the store faces the lane in town; `E` opens it and the clock stops. It is open all day and sells:
@@ -268,6 +268,7 @@ Great improvements to the farm, bought at the Cart a stage at a time, from the f
 | Woodland edge | Blossom and autumn colour | Owl and nesting birds | Old oak with a rope swing |
 
 - The Cart's third row, **Works**, shows the next stage of each. Keys `Q` `W` `E` `R` buy them, on a second press, since two of those keys also walk and act on the farm. A click or tap buys at once.
+- The woodland edge's blossom trees and the owl's stump are solid, since along the farm's open east and south edges no real tree stands under them.
 - All twelve cost $34,000. **Measured** (`npm run sim -- --weeks 96`, 200 farms): the simulated player builds the cheapest stage it can once everything lasting is owned. Median weeks: every first stage by 27, every second by 41, every third by 66 (63–69 for four farms in five).
 
 ## 9. Heirlooms · Built
