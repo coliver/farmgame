@@ -256,6 +256,44 @@ const MOTE = [
   { n: 40, fill: '#fbf6ea', fall: 0.03, size: 1.8 },   // winter: snow
 ];
 
+/**
+ * A round dot drawn once and stamped from then on. A hundred snowflakes drawn as fresh paths each
+ * frame tip Firefox's accelerated canvas over into drawing in software, and the frame rate falls.
+ */
+const dots = new Map<string, HTMLCanvasElement | null>();
+function dotSprite(fill: string): HTMLCanvasElement | null {
+  if (dots.has(fill)) return dots.get(fill)!;
+  let c: HTMLCanvasElement | null = null;
+  try {
+    c = document.createElement('canvas');
+    c.width = c.height = 16;
+    const d = c.getContext('2d');
+    if (d) { d.fillStyle = fill; d.beginPath(); d.arc(8, 8, 7.5, 0, Math.PI * 2); d.fill(); } else c = null;
+  } catch { c = null; }
+  dots.set(fill, c);
+  return c;
+}
+
+/** A petal or leaf, inked round its edge, drawn once at four times its size and stamped from then on. */
+function leafSprite(fill: string, size: number): HTMLCanvasElement | null {
+  const key = `${fill} ${size}`;
+  if (dots.has(key)) return dots.get(key)!;
+  let c: HTMLCanvasElement | null = null;
+  try {
+    const k = 4, w = size * 1.4 + 1, h = size * 0.7 + 1;
+    c = document.createElement('canvas');
+    c.width = Math.ceil(2 * w * k); c.height = Math.ceil(2 * h * k);
+    const d = c.getContext('2d');
+    if (d) {
+      d.scale(c.width / (2 * w), c.height / (2 * h)); d.translate(w, h);
+      d.fillStyle = fill; d.strokeStyle = 'rgba(43,33,24,0.45)'; d.lineWidth = 0.8;
+      d.beginPath(); d.ellipse(0, 0, size * 1.4, size * 0.7, 0, 0, Math.PI * 2); d.fill(); d.stroke();
+    } else c = null;
+  } catch { c = null; }
+  dots.set(key, c);
+  return c;
+}
+
 function drawMotes(ctx: CanvasRenderingContext2D, a: Ambience) {
   if (a.calm) return;
   const m = MOTE[a.season];
@@ -272,10 +310,17 @@ function drawMotes(ctx: CanvasRenderingContext2D, a: Ambience) {
     if (a.season === 0 || a.season === 2) {
       // petals and leaves tumble
       ctx.save(); ctx.translate(x, y); ctx.rotate(a.t / 500 * sp + i);
-      ctx.beginPath(); ctx.ellipse(0, 0, m.size * 1.4, m.size * 0.7, 0, 0, Math.PI * 2);
-      ctx.fill(); ctx.stroke(); ctx.restore();
+      const leaf = leafSprite(m.fill, m.size), w = m.size * 1.4 + 1, h = m.size * 0.7 + 1;
+      if (leaf) ctx.drawImage(leaf, -w, -h, 2 * w, 2 * h);
+      else {
+        ctx.beginPath(); ctx.ellipse(0, 0, m.size * 1.4, m.size * 0.7, 0, 0, Math.PI * 2);
+        ctx.fill(); ctx.stroke();
+      }
+      ctx.restore();
     } else {
-      ctx.beginPath(); ctx.arc(x, y, m.size * (0.7 + hash(i, 24) * 0.6), 0, Math.PI * 2); ctx.fill();
+      const r = m.size * (0.7 + hash(i, 24) * 0.6), dot = dotSprite(m.fill);
+      if (dot) ctx.drawImage(dot, x - r, y - r, 2 * r, 2 * r);
+      else { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); }
     }
   }
   ctx.restore();
