@@ -128,9 +128,9 @@ describe('main', () => {
     frame(16);
     const strides = view().strides ?? 0;
     key('ArrowLeft');
-    for (let i = 0; i < 6; i++) frame(100);
+    for (let i = 0; i < 7; i++) frame(100);
     keyUp('ArrowLeft');
-    // 0.6 s at 4.7 tiles a second is 2.8 tiles, 3.5 strides of 0.8
+    // 0.7 s at 4 tiles a second is 2.8 tiles, 3.5 strides of 0.8
     expect((view().strides ?? 0) - strides).toBe(3);
     expect(view().movedAt).toBeGreaterThan(0);
   });

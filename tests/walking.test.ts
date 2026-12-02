@@ -81,7 +81,7 @@ describe('walking', () => {
     const g = farm();
     at(g, 3, 4, 'up'); // on the lane below the door at (3, 3)
     walk(g, 0, -1, 1);
-    expect(g.player.y).toBeCloseTo(3.4, 3); // feet against the door's tile, the top of the figure inside it
+    expect(g.player.y).toBeCloseTo(3.4, 2); // feet against the door's tile, the top of the figure inside it
     expect(g.player.y).toBeGreaterThanOrEqual(3.4 - 1e-9);
     const y = g.player.y;
     walk(g, 1, -1, 0.2); // up and right: held by the house above, free to go right

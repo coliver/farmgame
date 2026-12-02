@@ -2,7 +2,7 @@
 
 *A cozy, walkable farming game where your seeds are a deck of cards.*
 
-Version 0.9 · 2026-12-01
+Version 0.10.1 · 2026-12-02
 
 A section marked **Built** describes how the game plays now. A new design is marked **Planned** until it is built, or **Proposed** while it waits for approval; there are none at present. Numbers in Built sections match [src/data.ts](src/data.ts), [src/orders.ts](src/orders.ts) and [src/almanac.ts](src/almanac.ts); if they disagree, the code wins and this document should be corrected.
 
@@ -52,7 +52,7 @@ The cozy direction keeps the walkable farm, the seed cards and the folk-almanac 
 The world is a row of single screens, each as large as the farm (20 × 13 tiles), as in the early Zelda games: no scrolling. Walking off an edge where the lane leaves slides the view to the next screen (a cut with reduced motion), and the farmer waits for it. From the east:
 
 - **The farm.** Home, with the field, the bin, the compost heap, the well and the pond. Its lane runs out of the west edge.
-- **The road.** A trail winding through thick woods, with a signpost. The trees are solid and close, so the only way across is the long way round: four long legs up and down the screen, about 45 tiles to cross a screen 20 wide, 9 seconds' walk. Nothing is done here; it is the walk, and a place for later things.
+- **The road.** A trail winding through thick woods, with a signpost. The trees are solid and close, so the only way across is the long way round: four long legs up and down the screen, about 45 tiles to cross a screen 20 wide, about 10 seconds' walk. Nothing is done here; it is the walk, and a place for later things.
 - **Town.** The lane runs on past the **store**, three cottages' worth of town and a fountain. The lane ends in woods at the west edge.
 
 The farm is the only screen where things can be grown or placed. A new day always starts on the farm. Each screen is lit by the same hour and weather as the rest.
@@ -68,7 +68,7 @@ The Shipping Bin only sells produce and fills orders. The Traveling Cart brings 
 ### 3.5 Walking · Built
 The farmer walks freely, not tile by tile, as in Stardew Valley. They can stand anywhere; what bumps into things is their feet, a small box low in the figure (0.6 of a tile wide), so they slide along walls and fences, and are nudged into a gap their feet just clip, as at the lane out of the farm.
 
-- **Speed.** 4.7 tiles a second, which is Stardew Valley's 5 pixels a frame on 64-pixel tiles at 60 frames (the wiki's figure; the conversion is ours). The lane and stepping stones are 15% quicker. A diagonal is no quicker than a straight line. It is one constant, `TUNING.walkSpeed`.
+- **Speed.** 4 tiles a second. Stardew Valley's 5 pixels a frame is 4.7 tiles a second on 64-pixel tiles at 60 frames (the wiki's figure; the conversion is ours), and that felt too quick, so the farmer is a little slower. The lane and stepping stones are 15% quicker. A diagonal is no quicker than a straight line. It is one constant, `TUNING.walkSpeed`.
 - **Facing.** The farmer faces the way they walk, and acts on the tile their feet are on, one step that way. Plots, crops and placed things stay on the grid.
 - **Between screens.** When the farmer's feet cross an edge the view slides, and they walk on by themselves for the quarter of a second it takes, so they are fully on the new screen; keys are not heard until it stops.
 - **While working.** Each farming action holds the farmer for its moment; walking waits for it, and walking off ends any pose.
@@ -397,7 +397,7 @@ Built as planned: see §8.3 and §6.3. One change: the keys ask for a second pre
 - Should the Almanac have more pages once these are full?
 - Income outgrows the Grand feast from about year 6. Is a larger feast, or more works, worth having?
 - Should works and feasts be recorded in the Almanac?
-- With free walking at Stardew's speed, is 4.7 tiles a second right for screens this size? It is one constant to change.
+- With free walking at Stardew's speed, is 4 tiles a second right for screens this size? It is one constant to change.
 - With a real-time day, time rarely runs short, so Early Riser, Long days, the Long Day forecast, stepping stones and the Golden Hoe's tilling save something that is seldom scarce. Should they do something else?
 - Is 14 minutes right for a farm this size, or should the clock run faster? A person is slower than the simulated player, so playtesting should decide.
 
