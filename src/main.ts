@@ -14,7 +14,7 @@ import { devWanted } from './dev-flag';
 import { setSortMode, type SortMode } from './sort';
 import { ACT_MS, CROPS, HOLDS, WORK_ORDER, type CropId, type FixtureId } from './data';
 import {
-  FEAST_KEYS, WORK_KEYS, armFrost, askSellAll, askWork, workAsked, frostArmed, initTips, openBook, pickEntry, renderAll, renderToasts, sellAllAsked, turnPage, turnTo,
+  FEAST_KEYS, WORK_KEYS, armFrost, askSellAll, askWork, workAsked, frostArmed, initTips, openBook, pickEntry, renderActionTag, renderAll, renderToasts, sellAllAsked, turnPage, turnTo,
 } from './ui';
 import type { Steer } from './touch';
 
@@ -489,6 +489,7 @@ function frame(now: number) {
   walkFrame(now, dt);
   view.look = look();
   draw(ctx, g, view, now, SCALE);
+  if (view.walking) renderActionTag(g); // the view moves with the farmer, so the tag keeps to its tile
   const portrait = g.modal === 'farmer' ? document.getElementById('farmer-preview') as HTMLCanvasElement | null : null;
   if (portrait) drawPortrait(portrait, view.look, now, calm);
   ambience({ active: farming(), day: sunUp(g), season: (g.season - 1) % 4 });

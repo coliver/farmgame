@@ -294,7 +294,7 @@ function renderRight(g: Game) {
  * A tag at the facing tile saying what E will do. It sits above the tile, or below it when the
  * player faces down and stands above it.
  */
-function renderActionTag(g: Game) {
+export function renderActionTag(g: Game) {
   const el = $('action-tag');
   const a = g.phase === 'farm' && !g.modal ? previewAction(g) : null;
   el.hidden = !a;
@@ -306,7 +306,8 @@ function renderActionTag(g: Game) {
   el.className = `${a.kind} ${below ? 'below' : 'above'}`;
   el.style.left = `${Math.min(88, Math.max(12, ((x + 0.5) / W) * 100))}%`;
   el.style.top = `${(Math.min(H, Math.max(0, below ? y + 1 : y)) / H) * 100}%`;
-  el.innerHTML = `<kbd>E</kbd> ${a.label}`;
+  const html = `<kbd>E</kbd> ${a.label}`;
+  if (el.innerHTML !== html) el.innerHTML = html;
 }
 
 /**
