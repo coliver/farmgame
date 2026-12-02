@@ -165,7 +165,7 @@ export function drawStore(ctx: Ctx) {
   ctx.fillStyle = '#c08a2e'; ctx.beginPath(); ctx.arc(dx + dw / 2 - 3, sill - 12, 1.3, 0, Math.PI * 2); ctx.arc(dx + dw / 2 + 3, sill - 12, 1.3, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = '#c9bea6'; ctx.lineWidth = 1.2; ctx.fillRect(dx - 1, sill, dw + 2, 6); ctx.strokeRect(dx - 1, sill, dw + 2, 6);
   // the striped awning over the door
-  const ax0 = dx - 14, ax1 = dx + dw + 14, ay = dtop - 6;
+  const ax0 = dx - 14, ax1 = dx + dw + 14, ay = dtop - 1;
   for (let i = 0; i < 8; i++) {
     const x = ax0 + i * ((ax1 - ax0) / 8), w = (ax1 - ax0) / 8;
     ctx.fillStyle = i % 2 ? '#efe3c8' : '#9c3b2a'; ctx.lineWidth = 1; ctx.strokeStyle = INK;
@@ -194,8 +194,11 @@ export function drawStore(ctx: Ctx) {
   ctx.fillRect(sx, eave + 16, 18, 15); ctx.strokeRect(sx, eave + 16, 18, 15);
   ctx.fillStyle = '#6f8350'; ctx.beginPath(); ctx.ellipse(sx + 9, eave + 24, 3, 4.5, 0.5, 0, Math.PI * 2); ctx.fill(); ctx.lineWidth = 0.8; ctx.stroke();
   // the name along the fascia
-  ctx.fillStyle = INK; ctx.font = '10px "IM Fell English SC", serif'; ctx.textAlign = 'center';
-  ctx.fillText('SEEDS & SUNDRIES', (L + R) / 2 - 6, eave + 11);
+  ctx.font = '10px "IM Fell English SC", serif'; ctx.textAlign = 'center';
+  const name = 'SEEDS & SUNDRIES', mid = (L + R) / 2 - 6, half = ctx.measureText(name).width / 2 + 6;
+  ctx.fillStyle = '#f3e7c8'; ctx.strokeStyle = INK; ctx.lineWidth = 1;
+  ctx.fillRect(mid - half, eave + 1, half * 2, 13); ctx.strokeRect(mid - half, eave + 1, half * 2, 13);
+  ctx.fillStyle = INK; ctx.fillText(name, mid, eave + 10.5);
 }
 
 /** The lit windows of the store and the cottages, glowing through the dusk. */
