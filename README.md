@@ -4,7 +4,7 @@ A cozy, walkable farming game where your seeds are a deck of cards. Plant, tend 
 
 **[Play it in your browser](https://coliver.github.io/farmgame/)**
 
-![The farm in the second week of summer: strawberries, corn, tomatoes, melons and sunflowers in the field and the cleared west meadow, with Sprinklers, a scarecrow, stepping stones, a fence, flower beds, a bee skep, a bench and a lantern; bramble still covering the east meadow; the week's three orders (one ticked off), the clock, the buttons for the Almanac, help, farmer, sound and music, the heirlooms, Forecasts, shed and basket around it, and a hand of seed cards below.](docs/screenshot.webp)
+![The farm at ten to three on a summer afternoon, in the second week: tomatoes, corn, melons, beans and sunflowers in joined, furrowed beds across the field and the cleared west meadow, two Sprinklers among them; short afternoon shadows under the trees, house and scarecrow; flower beds, a bench, a bee skep, stepping stones, a fence and a lantern about the yard; bramble still covering the east meadow; the week's three orders (one ticked off), the clock, the buttons for the Almanac, help, farmer, sound and music, two heirlooms, Forecasts and the basket around it, and the tray of summer seeds below](docs/screenshot.webp)
 
 Design, roadmap and the reasons Yield moved from a roguelike to a cozy game: [GDD.md](GDD.md). This repository holds the playable prototype.
 

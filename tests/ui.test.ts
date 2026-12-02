@@ -440,7 +440,10 @@ describe('other modals', () => {
     expect(text('.modal')).toContain('Almanac');
     expect(text('.modal')).toContain('Redraw your hand');
     open(g, 'pouch');
-    expect($$('.modal .card.seed')).toHaveLength(g.pouch.length);
+    // like seeds stack: one card per crop and edition, its count on it
+    expect($$('.modal .card.seed')).toHaveLength(new Set(g.pouch.map(s => `${s.crop}:${s.edition}`)).size);
+    const counted = $$('.modal .card.seed').map(c => Number(c.querySelector('.count')?.textContent?.slice(1) ?? 1));
+    expect(counted.reduce((x, y) => x + y, 0)).toBe(g.pouch.length);
   });
 });
 

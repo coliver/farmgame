@@ -220,6 +220,12 @@ let sellAllWaiting = false;
 export const sellAllAsked = () => sellAllWaiting;
 export function askSellAll(on: boolean) { sellAllWaiting = on; }
 
+/** A basket row's picture: the ripe crop where it can be drawn, else its coloured dot. */
+const tallyPic = (id: CropId) => {
+  const url = cropIcon(id);
+  return url ? `<i class="dot art" style="background-image:url(${url})"></i>` : '<i class="dot"></i>';
+};
+
 /** The basket grouped by crop, most plentiful first: the counts are what orders ask for. */
 function basketTally(g: Game) {
   const groups = new Map<CropId, Produce[]>();
@@ -234,7 +240,7 @@ function basketTally(g: Game) {
     const c = CROPS[r[0].crop];
     const q = r.filter(p => p.quality).sort((a, b) => b.quality - a.quality)
       .map(p => `<span class="q${p.quality}" title="${QUALITY_NAME[p.quality]}">${stars(p.quality)}</span>`).join(' ');
-    return `<li style="--c:${c.color}" ${tip(c.name, `${c.family} family. Sells for $${c.price} at Normal quality.`)}><i class="dot"></i><span class="nm">${c.name}</span><b>×${r.length}</b><span class="stars">${q}</span></li>`;
+    return `<li style="--c:${c.color}" ${tip(c.name, `${c.family} family. Sells for $${c.price} at Normal quality.`)}>${tallyPic(c.id)}<span class="nm">${c.name}</span><b>×${r.length}</b><span class="stars">${q}</span></li>`;
   }).join('')}</ul>`;
 }
 
@@ -360,7 +366,7 @@ function seedRow(g: Game, id: CropId) {
   const c = CROPS[id], price = packetPrice(id);
   const held = g.pouch.filter(s => s.crop === id).length;
   return `<li style="--c:${c.color}" ${tip(c.name, `${c.family} family. Ripe in ${c.days} day${c.days > 1 ? 's' : ''}${c.regrow ? `, then regrows every ${c.regrow}` : ''}. Sells for $${c.price}.`)}>
-    <i class="dot"></i><span class="nm">${c.name}</span><b>×${held}</b>
+    ${tallyPic(c.id)}<span class="nm">${c.name}</span><b>×${held}</b>
     <button type="button" data-act="buySeeds" data-crop="${id}" aria-label="Buy a packet of ${c.name} seed for $${price}" ${g.money >= price ? '' : 'disabled'}>$${price}</button></li>`;
 }
 
@@ -516,7 +522,18 @@ function helpModal() {
 
 const cropOrder = Object.keys(CROPS);
 
-/** The Pouch: this season's seeds first, then the ones waiting for their season, dimmed. */
+/** Seeds of one crop and edition, as one stack. */
+function stacks(seeds: Seed[]) {
+  const out = new Map<string, { seed: Seed; count: number }>();
+  for (const s of seeds) {
+    const k = `${s.crop}:${s.edition}`;
+    const st = out.get(k);
+    if (st) st.count++; else out.set(k, { seed: s, count: 1 });
+  }
+  return [...out.values()];
+}
+
+/** The Pouch: this season's seeds first, then the ones waiting for their season, dimmed. Like seeds stack. */
 function pouchModal(g: Game) {
   const order = cropOrder;
   const now = seasonIdx(g);
@@ -525,8 +542,8 @@ function pouchModal(g: Game) {
   return `<div class="modal pouch">
     <div class="kicker">Your Seed Pouch · ${g.pouch.length} seeds</div>
     <h2>Your Seed Pouch</h2>
-    <div class="cards wrap">${awake.map((s, i) => seedCard(s, i)).join('')}
-      ${asleep.length ? `<h4 class="asleep-head">Waiting for their season · ${asleep.length}</h4>${asleep.map((s, i) => seedCard(s, i, { asleep: true })).join('')}` : ''}</div>
+    <div class="cards wrap">${stacks(awake).map((st, i) => seedCard(st.seed, i, { count: st.count })).join('')}
+      ${asleep.length ? `<h4 class="asleep-head">Waiting for their season · ${asleep.length}</h4>${stacks(asleep).map((st, i) => seedCard(st.seed, i, { asleep: true, count: st.count })).join('')}` : ''}</div>
     <div class="actions"><button class="primary" data-act="close">Close <kbd>Esc</kbd></button></div>
   </div>`;
 }
