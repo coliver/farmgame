@@ -207,7 +207,17 @@ function buildBackground(scale: number, season: number, land: readonly LandId[],
       casters.push({ kind: 'box', x0: x * TILE + 4, x1: (x + 3) * TILE - 4, y: (y + 2) * TILE - 4, depth: 46, h: 46 });
     }
   }
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+  // A ring of the neighbours' trees too, drawn as they draw them, so canopies run on over the
+  // edge between two screens instead of being cut off on both sides of it.
+  for (let y = -1; y <= H; y++) for (let x = -1; x <= W; x++) {
+    const inside = x >= 0 && y >= 0 && x < W && y < H;
+    const n = inside ? null : neighbourTree(screen, x, y, works);
+    if (n) {
+      drawTree(ctx, x * TILE, y * TILE, n.x, n.y, pal.leaves, season);
+      const c = treeCaster(n.x, n.y);
+      if (c.kind === 'round') casters.push({ ...c, x: c.x + (x - n.x) * TILE, y: c.y + (y - n.y) * TILE });
+    }
+    if (!inside) continue;
     const t = ground(x, y);
     if (t === 'tree' && !gateAt(works, x, y)) {
       drawTree(ctx, x * TILE, y * TILE, x, y, pal.leaves, season);
@@ -227,6 +237,19 @@ function buildBackground(scale: number, season: number, land: readonly LandId[],
   }
   if (farm) drawWorkStill(ctx, works, season);
   return { ground: c, props, casters };
+}
+
+/**
+ * The tree, if any, on the tile at `x, y` in a screen's own coordinates when that tile lies just
+ * past its edge: in the screen next door, or the woods where there is none. Returns the tile in
+ * that screen's coordinates, which is what its tree's shape hangs on.
+ */
+function neighbourTree(screen: Screen, x: number, y: number, works: Game['works']) {
+  const wx = screen.sx * W + x, wy = screen.sy * H + y;
+  const next = screenAt(wx, wy);
+  const lx = ((wx % W) + W) % W, ly = ((wy % H) + H) % H;
+  const tree = !next || (next.tiles[ly * W + lx] === 'tree' && !(next.id === 'farm' && gateAt(works, lx, ly)));
+  return tree ? { x: lx, y: ly } : null;
 }
 
 /** Circles as one path, for a canopy that fills and clips as a single shape. */
@@ -2016,8 +2039,12 @@ export function camera(g: Game, view: View, t: number) {
 /** Where the view was in the last frame, in world pixels, for anything laid over the canvas. */
 export const viewAt = { x: 0, y: 0 };
 
-/** Past the world's edge the woods go on: one plate of trees, drawn wherever no screen is. */
-const WOODS = { id: 'woods', name: 'The woods', sx: 0, sy: 0, tiles: new Array<Tile>(W * H).fill('tree'), region: 'woods' } as unknown as Screen;
+/**
+ * Past the world's edge the woods go on: a plate of trees wherever no screen is. Each place has
+ * its own, as the trees along its edges are its neighbours'.
+ */
+const woodsAt = (sx: number, sy: number) =>
+  ({ id: `woods:${sx},${sy}`, name: 'The woods', sx, sy, tiles: new Array<Tile>(W * H).fill('tree'), region: 'woods' }) as unknown as Screen;
 
 /**
  * Paint one frame. The view is `viewSize` world pixels, scaled to fill the canvas, so the canvas
@@ -2037,10 +2064,13 @@ export function draw(ctx: CanvasRenderingContext2D, g: Game, view: View, t: numb
     for (let sx = Math.floor(cam.x / CW); sx * CW < cam.x + vw; sx++) {
       const s = SCREENS.find(sc => sc.sx === sx && sc.sy === sy);
       // whole device pixels, so neighbouring screens meet without a hairline between them
-      const ox = Math.round((sx * CW - cam.x) * scale) / scale, oy = Math.round((sy * CH - cam.y) * scale) / scale;
+      const px = (v: number) => Math.round(v * scale) / scale;
+      const ox = px(sx * CW - cam.x), oy = px(sy * CH - cam.y);
+      // and its far edges too, so the clip never ends partway across a pixel and lets a seam show
+      const cw = px((sx + 1) * CW - cam.x) - ox, ch = px((sy + 1) * CH - cam.y) - oy;
       ctx.save();
       ctx.translate(ox, oy);
-      ctx.beginPath(); ctx.rect(0, 0, CW, CH); ctx.clip();
+      ctx.beginPath(); ctx.rect(0, 0, cw, ch); ctx.clip();
       if (s) drawScreen(ctx, g, view, t, scale, plate, s, cam);
       else drawWoods(ctx, g, scale, plate, sx, sy, cam);
       ctx.restore();
@@ -2056,10 +2086,11 @@ export function draw(ctx: CanvasRenderingContext2D, g: Game, view: View, t: numb
 /** The woods beyond the world: trees on grass, in the hour's light. Nothing moves there. */
 function drawWoods(ctx: CanvasRenderingContext2D, g: Game, scale: number, plate: number, sx: number, sy: number, cam: { x: number; y: number }) {
   const season = (g.season - 1) % 4;
-  let bg = plates.get(WOODS.id);
+  const woods = woodsAt(sx, sy);
+  let bg = plates.get(woods.id);
   if (!bg || bg.scale !== plate || bg.season !== season) {
-    bg = { ...buildBackground(plate, season, g.land, g.works, WOODS), scale: plate, season, built: '' };
-    plates.set(WOODS.id, bg);
+    bg = { ...buildBackground(plate, season, g.land, g.works, woods), scale: plate, season, built: '' };
+    plates.set(woods.id, bg);
   }
   const sky = g.phase === 'intro' ? undefined : g.weather;
   ctx.drawImage(bg.ground, 0, 0, CW, CH);

@@ -378,7 +378,7 @@ function drawShowers(ctx: CanvasRenderingContext2D, a: Ambience) {
   ctx.globalAlpha = 1;
 }
 
-function drawSky(ctx: CanvasRenderingContext2D, a: Ambience) {
+function drawSky(ctx: CanvasRenderingContext2D, a: Ambience, home = false) {
   ctx.save();
   switch (a.sky) {
     case 'showers': {
@@ -409,6 +409,7 @@ function drawSky(ctx: CanvasRenderingContext2D, a: Ambience) {
       ctx.fillStyle = 'rgba(255,214,107,0.07)'; ctx.fillRect(0, 0, a.w, a.h);
       break;
     case 'market': {
+      if (!home) break; // the bunting is tied to the farmhouse, so it hangs on its screen alone
       // two swags of pennants, tied at the farmhouse eave, the top of the SHIP signpost and the oak's trunk
       const swags: [number, number, number, number][] = [[192, 100, 277, 121], [277, 121, 459, 104]];
       const colors = ['#9c3b2a', '#c08a2e', '#34466b', '#7d8f5a', '#efe3c8'];
@@ -445,7 +446,7 @@ export function drawAir(ctx: CanvasRenderingContext2D, a: Ambience) {
   drawSmoke(ctx, a);
   drawSteam(ctx, a);
   drawMotes(ctx, a);
-  drawSky(ctx, a);
+  drawSky(ctx, a, true);
   drawRain(ctx, a);
   drawWeather(ctx, a);
   drawCrows(ctx, a);
