@@ -186,16 +186,16 @@ const COTTAGES: [number, number][] = [[2, 6], [15, 5]];
  * (the back wall three tiles tall), and past them is nothing. The doorway is in the front wall.
  */
 export const ROOM = {
-  x0: 5, x1: 14, y0: 1, y1: 9, // the walls' outer edge
-  floor: { x0: 6, x1: 13, y0: 4, y1: 8 },
-  doorway: { x: 10, y: 9 },
-  hearth: { x: 6, y: 4 }, // two wide, under the chimney breast
-  chair: { x: 8, y: 4 },
-  bed: { x: 12, y: 4 },   // two wide and two long, its head to the back wall
-  table: { x: 7, y: 7 },  // two wide, a chair at each end
-  window: { x: 8 },       // in the back wall over the armchair, as are the two below
+  x0: 3, x1: 16, y0: 1, y1: 10, // the walls' outer edge
+  floor: { x0: 4, x1: 15, y0: 4, y1: 9 },
+  doorway: { x: 10, y: 10 },
+  hearth: { x: 4, y: 4 }, // two wide, under the chimney breast
+  chair: { x: 7, y: 4 },
+  bed: { x: 14, y: 4 },   // two wide and two long, its head to the back wall
+  table: { x: 7, y: 8 },  // two wide, a chair at each end
+  window: { x: 7 },       // in the back wall over the armchair, as are the two below
   rosettes: { x: 9 },     // a board with a rosette for each harvest fair
-  shelf: { x: 10 },       // two wide: shelves with the keepsakes on them
+  shelf: { x: 11 },       // two wide: shelves with the keepsakes on them
 };
 function buildHouse(): Tile[] {
   const m: Tile[] = new Array(W * H).fill('wall');

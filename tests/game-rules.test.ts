@@ -174,7 +174,7 @@ describe('movement and the clock', () => {
     g.almanac.keepsakes = ['sundial', 'birdbath'];
     interact(g);
     expect(g.log.at(-1)!.text).toBe('On the shelf: Sundial and Birdbath. 4 more to earn in the Almanac.');
-    g.player = { x: wall.x - 1, y: wall.y, facing: 'up' }; // under the rosette board
+    g.player = { x: wall.x + ROOM.rosettes.x - ROOM.shelf.x, y: wall.y, facing: 'up' }; // under the rosette board
     expect(previewAction(g)!.label).toBe('No rosettes yet');
     g.fairs = [{ year: 1, best: null }, { year: 2, best: { crop: 'pumpkin', quality: 2 } }];
     expect(previewAction(g)!.label).toBe('Fair rosettes, 2');

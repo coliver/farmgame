@@ -93,7 +93,7 @@ function backWall(ctx: Ctx) {
   ctx.fillStyle = 'rgba(160,130,90,0.12)';
   for (let i = 0; i < 40; i++) ctx.fillRect(F.x0 + hash(i, 1) * (F.x1 - F.x0), y0 + hash(i, 2) * (y1 - y0), 3, 1.5);
   ctx.fillStyle = BEAM;
-  for (const x of [F.x0 + 240, F.x1 - 4]) { ctx.fillRect(x - 2, y0, 6, y1 - y0); ctx.lineWidth = 1; ctx.strokeRect(x - 2, y0, 6, y1 - y0); }
+  for (const x of [ROOM.bed.x * T, F.x1 - 4]) { ctx.fillRect(x - 2, y0, 6, y1 - y0); ctx.lineWidth = 1; ctx.strokeRect(x - 2, y0, 6, y1 - y0); }
   rect(ctx, F.x0, y0, F.x1 - F.x0, 9, BEAM, 1.2);
   rect(ctx, F.x0, y1 - 6, F.x1 - F.x0, 6, '#7a5636', 1);
   // the floor meets the wall in shadow
@@ -128,7 +128,7 @@ function sideAndFrontWalls(ctx: Ctx) {
 
 /** A round rag rug before the hearth, in rings of madder, ochre and indigo. */
 function rug(ctx: Ctx) {
-  const x = HEARTH.x + 52, y = F.y0 + 62;
+  const x = HEARTH.x + 2 * T, y = F.y0 + 62;
   shadow(ctx, x + 2, y + 3, 60, 20, 0.15);
   const rings = ['#9c3b2a', '#c08a2e', '#efe3c8', '#34466b', '#c08a2e', '#9c3b2a'];
   rings.forEach((col, i) => {
