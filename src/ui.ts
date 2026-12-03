@@ -429,7 +429,7 @@ function shipModal(g: Game) {
   return `<div class="modal ship">
     <div class="kicker">The Shipping Bin</div>
     <h2>Sell, or fill an order</h2>
-    <p class="muted">Pick produce to sell it for coins, or pick exactly what an order asks for: orders pay more.${sellBonus(g) ? ` <b>Market week:</b> everything sells for $${sellBonus(g)} more.` : ''}</p>
+    <p class="muted">Orders pay more.${sellBonus(g) ? ` <b>Market week:</b> +$${sellBonus(g)} on everything.` : ''}</p>
     <div class="ship-grid">
       <div>
         ${g.basket.length > 1 ? sortBar() : '<div class="sorts"></div>'}
@@ -462,14 +462,12 @@ function storeModal(g: Game) {
     <div class="tally-row"><div class="purse">Purse <b>$${g.money}</b></div></div>
     <div class="ship-grid">
       <div>
-        <h4>For the farm</h4>
-        <p class="muted">Take them home to the shed, then place them with <kbd>R</kbd>.</p>
+        <h4>For the farm <small class="keys-only">place with <kbd>R</kbd></small></h4>
         <div class="cards homestead">${storeStock().map(it => wareCard(g, it.id, it.cost)).join('')}</div>
       </div>
       <div class="side">
         <div class="label">Seed shelf · packets of ${TUNING.packet}</div>
         <ul class="shelf">${seasonCrops(seasonIdx(g)).map(c => seedRow(g, c)).join('')}</ul>
-        <p class="muted">A packet fetches about half what its seeds would grow into.</p>
       </div>
     </div>
     <div class="actions"><button data-act="close" class="primary">Leave <kbd>Esc</kbd></button></div>
@@ -480,12 +478,12 @@ function compostModal(g: Game) {
   return `<div class="modal compost">
     <div class="kicker">The Compost Heap</div>
     <h2>Rot is a kind of wealth</h2>
-    <p class="muted">Charges left this week <b>${g.compostLeft}</b>. Each seed or produce you compost becomes one fertiliser, and is gone. Or save a seed from produce, for no charge: one produce, one seed.</p>
-    <h4>Seeds</h4>
+    <p class="muted">One thing in, one fertiliser out. <b>${g.compostLeft}</b> left this week.</p>
+    <h4>Compost a seed</h4>
     <div class="cards">${g.hand.map((s, i) => seedCard(s, i, { act: 'compostSeed', count: heldOf(g, s) })).join('') || '<span class="muted">No seeds.</span>'}</div>
-    <h4>Basket, to compost</h4>
+    <h4>Compost produce</h4>
     <div class="cards">${g.basket.map(p => produceCard(p, priceOf(g, p), { act: 'compostProduce' })).join('') || '<span class="muted">Empty.</span>'}</div>
-    <h4>Basket, to save as a seed</h4>
+    <h4>Save a seed <small>free, one produce for one seed</small></h4>
     <div class="cards">${g.basket.map(p => produceCard(p, priceOf(g, p), { act: 'saveSeed' })).join('') || '<span class="muted">Empty.</span>'}</div>
     <div class="actions"><button data-act="close">Done <kbd>Esc</kbd></button></div>
   </div>`;
@@ -499,7 +497,7 @@ function sleepModal(g: Game) {
     <div class="kicker">The Farmhouse</div>
     <h2>${last ? 'Sleep, and meet the Cart' : 'End the day?'}</h2>
     ${dry ? `<p>${dry} unwatered crop${dry > 1 ? 's' : ''} will not grow tonight.</p>` : ''}
-    ${last && open ? `<p class="muted">${open} order${open > 1 ? 's' : ''} still open. Unfilled orders lapse quietly; a new board comes with the week.</p>` : ''}
+    ${last && open ? `<p class="muted">${open} order${open > 1 ? 's' : ''} still open. No harm if they lapse.</p>` : ''}
     <div class="actions"><button class="primary" data-act="sleep">Sleep <kbd>Enter</kbd></button><button data-act="close">Stay up <kbd>Esc</kbd></button></div>
   </div>`;
 }
@@ -539,25 +537,29 @@ function farmerModal() {
   </div>`;
 }
 
+/** Help, one card a topic: a glyph, a name, a line. */
+const HELP_TOPICS: [string, string, string][] = [
+  ['✿', 'Seeds', 'Plant from your Pouch. Buy more in town.'],
+  ['$', 'Selling', 'Anything, at the Shipping Bin. Better quality fetches more.'],
+  ['✉', 'Orders', 'Pay more than selling. Unfilled ones simply lapse.'],
+  ['☀', 'The day', '6 am to 2 am. Sleep early at the farmhouse door.'],
+  ['❀', 'Seasons', `New crops every ${TUNING.weeksPerSeason} weeks. Out-of-season crops sleep.`],
+  ['☂', 'Weather', 'Changes each week, and never does harm.'],
+  ['❧', 'Compost', 'Turns spares into fertiliser, for Silver and Gold produce.'],
+  ['⌂', 'Town', 'West along the lane. Seeds and things for the farm.'],
+  ['◈', 'The Cart', 'Weekends. Heirlooms, land and Works.'],
+  ['❦', 'Almanac', 'Records all you grow. Finish a set for a keepsake.'],
+  ['✪', 'The fair', 'Closes each year with a prize. Then the farm carries on.'],
+  ['⇄', 'Placing', 'Put things on grass or field, and lift them any time.'],
+];
+
 function helpModal() {
   return `<div class="modal help">
-    <div class="kicker">How to play</div>
-    <h2>The Almanac's Instructions</h2>
+    <div class="kicker">The Almanac</div>
+    <h2>How the farm works</h2>
     <div class="cols">
-      <div>
-        <p><b>Seeds</b> live in your Pouch, and the tray offers every kind that grows this season, with how many you hold. Planting uses one. Buy more by the packet at the store in town, a walk west along the lane, or save a seed from produce at the compost heap. Water what you plant daily, and harvest when ripe.</p>
-        <p><b>Sell anything</b> at the Shipping Bin. Better quality fetches more.</p>
-        <p><b>Orders</b> come with each week: a few requests, such as three Carrots or the Three Sisters. Fill one at the bin for more than the produce would sell for. Unfilled orders simply lapse.</p>
-        <p><b>The clock runs</b> from 6 am to 2 am, about 14 real minutes, and stops while a panel is open. The sun sets at 8 pm and the lamps come on. At 2 am you head home to sleep, or go to bed early at the farmhouse door.</p>
-        <p><b>Seasons</b> turn every ${TUNING.weeksPerSeason} weeks, each with its own crops. You draw only seeds in season; the rest wait in your Pouch. A crop caught out of season sleeps in the ground until its season returns, and each new season brings a bundle of its seeds.</p>
-        <p><b>Weather</b> changes with the week: showers that water for you, warm spells, long days, market weeks. None of it does harm.</p>
-        <p>Each year ends with the <b>harvest fair</b>, a look back at the year and a prize. Then the farm carries on. At the fair you may also host a feast, which decks the farm and earns nothing.</p>
-        <p><b>Compost</b> spare seeds or produce for fertiliser. Fertilised soil grows Silver, then Gold, produce.</p>
-        <p>The <b>Almanac</b> records every crop at every quality, every kind of order you fill and every heirloom. Complete a set and a keepsake for the farm waits in your shed.</p>
-        <p>The <b>store</b> in town, west along the lane past the road, sells seeds by the packet and things for the farm: Sprinklers, stepping stones, fences, flowers. Each weekend the <b>Traveling Cart</b> calls with Heirlooms to keep and seed and forecast packs. It can clear the bramble meadows, too, on the farm's four screens, and build <b>Works</b>: improvements to the farm that earn nothing.</p>
-        <p><b>Place</b> what you buy on grass or untilled field, and lift it again whenever you like. Nothing is spent.</p>
-        <p class="keys-only"><b>Hover</b> any card, heirloom, number or button to read what it does.</p>
-      </div>
+      <div class="topics">${HELP_TOPICS.map(([glyph, name, text]) =>
+        `<div class="topic"><span class="glyph" aria-hidden="true">${glyph}</span><b>${name}</b><span>${text}</span></div>`).join('')}</div>
       <table class="keys touch-only">
         <tr><td>Drag on the left</td><td>Walk. A small push only turns you to face a tile.</td></tr>
         <tr><td>Big button</td><td>Till, plant, water, harvest, use. It names what it will do.</td></tr>
