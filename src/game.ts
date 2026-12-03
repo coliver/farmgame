@@ -627,7 +627,7 @@ export function move(g: Game, dir: Dir): boolean {
 }
 
 /** Step in at the farmhouse door, facing into the room. */
-export function goInside(g: Game) {
+function goInside(g: Game) {
   g.player = { ...INDOORS, facing: 'up' };
   cue(g, 'open');
 }

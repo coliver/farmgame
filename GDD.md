@@ -2,7 +2,7 @@
 
 *A cozy, walkable farming game where your seeds are a deck of cards.*
 
-Version 0.14.4 · 2026-12-03
+Version 0.15.0 · 2026-12-03
 
 A section marked **Built** describes how the game plays now. A new design is marked **Planned** until it is built, or **Proposed** while it waits for approval; there are none at present. Numbers in Built sections match [src/data.ts](src/data.ts), [src/orders.ts](src/orders.ts) and [src/almanac.ts](src/almanac.ts); if they disagree, the code wins and this document should be corrected.
 
@@ -44,7 +44,7 @@ The cozy direction keeps the walkable farm, the seed cards and the folk-almanac 
 - **A neighbour's packet:** with no seeds to plant, no crop growing, an empty basket and too little for the cheapest packet, the next morning brings a free packet of the cheapest seed in season, so a farm can never run dry for good.
 - **History:** the morning draw of 7 seeds with a free redraw (`Q`) and the Seed Tin heirloom were replaced on 2026-12-01, first by picking from every seed in season, then by seed stock. A farm that owned the Seed Tin gets its $150 back.
 - **The clock** runs in real time while you farm, shown in ten-minute steps. It stops while any panel is open (the bin, compost heap, Almanac, help, the Cart) and when the tab is hidden. Actions cost no clock time, but each farming action holds the farmer for its moment (about a third to half a second) before the next. Walking is in §3.5.
-- **Midnight** brings a reminder. **At 2 am** you head home to bed and the day ends. You can also sleep early at the farmhouse door.
+- **Midnight** brings a reminder. **At 2 am** you head home to bed and the day ends. You can also sleep early in the farmhouse.
 - **History:** until 2026-12-02 the clock only moved when you acted: 14 hours of daylight, spent at 5 minutes a step and 10–20 an action. The simulated player ran out of daylight on 25–67% of days. In real time, even a 3-minute day never runs out for it, and its income rose about a fifth (§11).
 - **Night:** watered crops grow one day (two in a Warm spell), every plot dries out, then each Sprinkler waters the plots beside it ready for the morning. Sleeping crops do not grow.
 
@@ -54,8 +54,9 @@ The world is made of screens 20 × 13 tiles each, as in the early Zelda games. T
 - **The farm.** Home, with the field, the bin, the compost heap, the well and the pond, in the north-west corner of the block. Its lane runs out of the west edge. The home screen is open to the east and the south, where the **east farm**, the **south farm** and the **far corner** lie, walled outside by woods. Each has a large bramble meadow for the Cart to clear (§8.1) and a landmark of its own: a **pond** on the east farm (four tiles by two, under the northern woods; it refills the can like the home pond, and freezes in Winter), an **orchard** of eight apple trees on the south farm (blossom, green apples, ripe fruit, then bare boughs; for looking at, it bears nothing to pick), and a **fallen stone shed** on the far corner, overgrown with ivy. All of them are solid, and none earns anything.
 - **The road.** A trail winding through thick woods, with a signpost. The trees are solid and close, so the only way across is the long way round: four long legs up and down the screen, about 45 tiles to cross a screen 20 wide, about 10 seconds' walk. Nothing is done here; it is the walk, and a place for later things.
 - **Town.** The lane runs on past the **store**, three cottages' worth of town and a fountain. The lane ends in woods at the west edge.
+- **The farmhouse.** One room, eight tiles by five inside its walls, with darkness around it. `E` at the farmhouse door, or walking on into it, goes in; walking down through the doorway in the front wall comes out onto the lane, in front of the door. The view cuts and fades up from dark each way. Inside are a hearth with a fire, an armchair, a rag rug, a table with a chair at each end, a window and the **bed**: `E` at the bed asks whether to sleep. The window shows the hour's sky, rain or snow; daylight falls through it onto the floor, and at night the room darkens but for the fire and a candle on the table. The clock runs indoors.
 
-The farm's four screens are the only ones where things can be placed (only the home screen has a field until the Cart clears the meadows on the others). A new day always starts on the farm. Each screen is lit by the same hour and weather as the rest.
+The farm's four screens are the only ones where things can be placed (only the home screen has a field until the Cart clears the meadows on the others). A new day starts in the farmhouse, by the bed (the very first morning starts outside, at the door). Each screen is lit by the same hour and weather as the rest.
 
 ### 3.4 The store · Built
 The door of the store faces the lane in town; `E` opens it and the clock stops. It is open all day and sells:
@@ -84,7 +85,7 @@ The context action (`E` / `Space`) acts on the tile you face:
 - Sleeping → says which season it wakes in. Nothing is spent.
 - Ripe → **harvest** into the Basket (10 produce; 14 with Big Basket).
 - Bramble → says the Cart can clear it (§8.1). A placed thing → names it.
-- Around the farm: the farmhouse door → **sleep**; the Shipping Bin → **sell** (§5); the compost heap → **compost** (§5.3); the well or pond → **refill** the can.
+- Around the farm: the farmhouse door → **go inside** (§3.2); the bed → **sleep**; the Shipping Bin → **sell** (§5); the compost heap → **compost** (§5.3); the well or pond → **refill** the can.
 - `F` **fertilises** the tilled plot you face. `R` **places** the chosen thing from the shed (§8.2), and `T` chooses another. `U` **lifts** a placed thing back into the shed, **un-tills** an empty plot back to grass (its richness is kept for when it is tilled again), or **pulls up** a sleeping crop for free, leaving the plot tilled. The seed was never spent, so nothing is lost.
 
 ## 4. Crops and produce · Built

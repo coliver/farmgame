@@ -4,6 +4,7 @@ import { ACT_MS, LAND, type ActKind, type LandId } from './data';
 import { drawFestival, drawPennants, drawWorkLights, drawWorkStill, drawWorks, gateAt } from './works';
 import { drawAir, drawDawn, drawAirElsewhere, drawLights, drawWorld, drawWorldElsewhere, type Ambience, type Season } from './ambient';
 import { drawRuin } from './landmarks';
+import { ROOM_VOID, drawRoom, drawRoomLight, drawRoomLive, type RoomScene } from './interior';
 import { drawCottage, drawFountain, drawSign, drawStore, drawTownLights } from './town';
 import { C, TILE, hash, line, SEASON_PAL } from './pen';
 import {
@@ -287,7 +288,12 @@ export interface View {
    * across its four screens. Between regions it slides: `fx, fy` is where the slide began, `px, py` where the last frame was.
    */
   cam?: { fx: number; fy: number; px: number; py: number; at: number; day: number; region: string };
+  /** When the farmer last went in or out of the farmhouse door: the view cuts, and fades up from dark. */
+  doorAt?: number;
 }
+
+/** How long the view takes to come up from dark through the farmhouse door. */
+const DOOR_MS = 240;
 
 /** How long the view takes to slide from one region to the next. */
 export const SLIDE_MS = 260;
@@ -328,7 +334,12 @@ export function camera(g: Game, view: View, t: number) {
   const target = camTarget(g);
   let c = view.cam;
   if (!c || c.day !== g.dayCount) c = view.cam = { fx: target.x, fy: target.y, px: target.x, py: target.y, at: -1e9, day: g.dayCount, region: target.region };
-  else if (c.region !== target.region) { c.fx = c.px; c.fy = c.py; c.region = target.region; c.at = view.calm ? -1e9 : t; }
+  else if (c.region !== target.region) {
+    // through the farmhouse door the view cuts, as it is not beside anything
+    const door = c.region === 'house' || target.region === 'house';
+    c.fx = c.px; c.fy = c.py; c.region = target.region; c.at = view.calm || door ? -1e9 : t;
+    if (door && !view.calm) view.doorAt = t;
+  }
   const k = ease(Math.min(1, Math.max(0, (t - c.at) / SLIDE_MS)));
   c.px = c.fx + (target.x - c.fx) * k; c.py = c.fy + (target.y - c.fy) * k;
   return { x: c.px, y: c.py };
@@ -358,9 +369,12 @@ export function draw(ctx: CanvasRenderingContext2D, g: Game, view: View, t: numb
   viewAt.x = cam.x; viewAt.y = cam.y;
   ctx.setTransform(scale, 0, 0, scale, 0, 0);
   ctx.fillStyle = C.parchment; ctx.fillRect(0, 0, vw, vh);
+  // Indoors, the room is all there is: dark past its walls. Outdoors the house is just more woods.
+  const indoors = view.cam?.region === 'house';
   for (let sy = Math.floor(cam.y / CH); sy * CH < cam.y + vh; sy++) {
     for (let sx = Math.floor(cam.x / CW); sx * CW < cam.x + vw; sx++) {
-      const s = SCREENS.find(sc => sc.sx === sx && sc.sy === sy);
+      const found = SCREENS.find(sc => sc.sx === sx && sc.sy === sy);
+      const s = found && (found.region === 'house') === indoors ? found : null;
       // whole device pixels, so neighbouring screens meet without a hairline between them
       const px = (v: number) => Math.round(v * scale) / scale;
       const ox = px(sx * CW - cam.x), oy = px(sy * CH - cam.y);
@@ -370,6 +384,7 @@ export function draw(ctx: CanvasRenderingContext2D, g: Game, view: View, t: numb
       ctx.translate(ox, oy);
       ctx.beginPath(); ctx.rect(0, 0, cw, ch); ctx.clip();
       if (s) drawScreen(ctx, g, view, t, scale, plate, s, cam);
+      else if (indoors) { ctx.fillStyle = ROOM_VOID; ctx.fillRect(0, 0, cw, ch); }
       else drawWoods(ctx, g, scale, plate, sx, sy, cam);
       ctx.restore();
     }
@@ -381,6 +396,8 @@ export function draw(ctx: CanvasRenderingContext2D, g: Game, view: View, t: numb
   grd.addColorStop(0, 'rgba(90,60,30,0)');
   grd.addColorStop(1, 'rgba(90,60,30,0.28)');
   ctx.fillStyle = grd; ctx.fillRect(0, 0, vw, vh);
+  const door = view.doorAt === undefined ? 1 : (t - view.doorAt) / DOOR_MS;
+  if (door >= 0 && door < 1) { ctx.fillStyle = `rgba(29,24,19,${1 - ease(door)})`; ctx.fillRect(0, 0, vw, vh); }
 }
 
 /** The woods beyond the world: trees on grass, in the hour's light. Nothing moves there. */
@@ -403,6 +420,7 @@ function drawWoods(ctx: CanvasRenderingContext2D, g: Game, scale: number, plate:
 
 /** One screen, in its own coordinates (its top-left is 0, 0). The farmer is drawn where they stand. */
 function drawScreen(ctx: CanvasRenderingContext2D, g: Game, view: View, t: number, scale: number, plate: number, screen: Screen, cam: { x: number; y: number }) {
+  if (screen.id === 'house') { drawIndoors(ctx, g, view, t, plate, screen); return; }
   const season = (g.season - 1) % 4;
   const farm = screen.id === 'farm';        // the home screen: house, pond, field, works
   const farmish = screen.region === 'farm'; // any of the four farm screens
@@ -510,29 +528,8 @@ function drawScreen(ctx: CanvasRenderingContext2D, g: Game, view: View, t: numbe
     for (const f of standing) if (f.id === 'skep') drawBees(ctx, (f.x - wx) * TILE, (f.y - wy) * TILE, t, !!view.calm);
   }
 
-  // facing marker
-  const ft = facingTile(g);
-  if (g.phase === 'farm' && !g.modal && screenAt(ft.x, ft.y) === screen) {
-    const fp = plotAt(g, ft.x, ft.y);
-    if (fp) drawPlotDetail(ctx, ft.x * TILE, ft.y * TILE, fp.tilled ? fp.richness : 0, fp.crop, !!fp.crop && isDormant(g, fp.crop));
-    ctx.save();
-    ctx.strokeStyle = C.madder; ctx.lineWidth = 2; ctx.setLineDash([5, 4]);
-    ctx.lineDashOffset = -t / 60;
-    ctx.strokeRect((ft.x - wx) * TILE + 1, (ft.y - wy) * TILE + 1, TILE - 2, TILE - 2);
-    ctx.restore();
-  }
-
-  // player: where they stand, a puff of dust at each footfall, then any action pose
-  const px = (g.player.x - wx) * TILE;
-  const py = (g.player.y - wy) * TILE;
-  const since = t - view.movedAt;
-  if (!view.calm && since >= 0 && since < DUST_MS) {
-    dust(ctx, (view.fromX - wx) * TILE + TILE / 2, (view.fromY - wy) * TILE + TILE - 4, since / DUST_MS);
-  }
-  const lead = (view.strides ?? 0) % 2 ? -1 : 1;
-  const pose = act ? { kind: act.kind, p: ap! } : null;
-  const stride = view.walking ? Math.max(0.02, view.walkPhase ?? 0) : 0;
-  const reach = drawPlayer(ctx, px, py, g.player.facing, stride, lead, pose, t, !!view.calm, view.look);
+  drawFacing(ctx, g, t, screen);
+  const reach = drawFarmer(ctx, g, view, t, screen, act ? { kind: act.kind, p: ap! } : null);
   if (act && !view.calm && farm) drawEffects(ctx, act, ap!, reach);
   if (farm) drawAir(ctx, amb); else drawAirElsewhere(ctx, amb);
 
@@ -547,4 +544,43 @@ function drawScreen(ctx: CanvasRenderingContext2D, g: Game, view: View, t: numbe
     drawLights(ctx, amb);
   } else if (farmish) drawDawn(ctx, amb);
   else if (screen.id === 'town') drawTownLights(ctx, lampsAt(f), t, !!view.calm);
+}
+
+/** The dashed square on the tile the farmer faces, and what a faced plot holds. */
+function drawFacing(ctx: CanvasRenderingContext2D, g: Game, t: number, screen: Screen) {
+  const ft = facingTile(g);
+  if (g.phase !== 'farm' || g.modal || screenAt(ft.x, ft.y) !== screen) return;
+  const wx = screen.sx * W, wy = screen.sy * H;
+  const fp = plotAt(g, ft.x, ft.y);
+  if (fp) drawPlotDetail(ctx, ft.x * TILE, ft.y * TILE, fp.tilled ? fp.richness : 0, fp.crop, !!fp.crop && isDormant(g, fp.crop));
+  ctx.save();
+  ctx.strokeStyle = C.madder; ctx.lineWidth = 2; ctx.setLineDash([5, 4]);
+  ctx.lineDashOffset = -t / 60;
+  ctx.strokeRect((ft.x - wx) * TILE + 1, (ft.y - wy) * TILE + 1, TILE - 2, TILE - 2);
+  ctx.restore();
+}
+
+/** The farmer where they stand, a puff of dust at each footfall, then any action pose. Returns where the hands reach. */
+function drawFarmer(ctx: CanvasRenderingContext2D, g: Game, view: View, t: number, screen: Screen, pose: { kind: ActKind; p: number } | null) {
+  const wx = screen.sx * W, wy = screen.sy * H;
+  const px = (g.player.x - wx) * TILE;
+  const py = (g.player.y - wy) * TILE;
+  const since = t - view.movedAt;
+  if (!view.calm && since >= 0 && since < DUST_MS) {
+    dust(ctx, (view.fromX - wx) * TILE + TILE / 2, (view.fromY - wy) * TILE + TILE - 4, since / DUST_MS);
+  }
+  const lead = (view.strides ?? 0) % 2 ? -1 : 1;
+  const stride = view.walking ? Math.max(0.02, view.walkPhase ?? 0) : 0;
+  return drawPlayer(ctx, px, py, g.player.facing, stride, lead, pose, t, !!view.calm, view.look);
+}
+
+/** Inside the farmhouse: the room, its fire and window, the farmer, then the light of the hour. */
+function drawIndoors(ctx: CanvasRenderingContext2D, g: Game, view: View, t: number, plate: number, screen: Screen) {
+  const scene: RoomScene = { day: sunUp(g), sky: g.weather === 'showers' || g.weather === 'snow' ? g.weather : undefined, t, calm: !!view.calm, season: (g.season - 1) % 4 };
+  drawRoom(ctx, plate);
+  drawRoomLive(ctx, scene);
+  drawFacing(ctx, g, t, screen);
+  drawFarmer(ctx, g, view, t, screen, null);
+  drawRoomLight(ctx, scene);
+  drawDawn(ctx, { t, season: scene.season as Season, day: scene.day, calm: scene.calm, w: CW, h: CH, dawnAt: view.dawnAt });
 }

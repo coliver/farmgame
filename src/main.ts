@@ -4,7 +4,7 @@ import { ambience, play, toggleMusic, toggleMuted } from './audio';
 import {
   buy, buyFixture, buyHomestead, buyWork, buySeeds, choosePack, choosePlacing, compostProduce, compostSeed, cyclePlacing, fertilise, fillOrder, fillable, hostFeast, interact,
   leaveFair, leaveShop, newRun, nextStage, onPath, placeFixture, saveSeed, say, selectSeed, sellAll, sellSelected, skipPack,
-  clockText, facingTile, feastHosted, playerTile, sameRegion, sunUp, tick, walkBy, plotAt, seeAlmanac, sleep, toggleShip, untill, useForecast, walkable, type Dir, type Game,
+  clockText, facingTile, inHouse, feastHosted, playerTile, sameRegion, sunUp, tick, walkBy, plotAt, seeAlmanac, sleep, toggleShip, untill, useForecast, walkable, type Dir, type Game,
 } from './game';
 import { PAGE_IDS, type PageId } from './almanac';
 import { CH, CW, SLIDE_MS, draw, type View } from './render';
@@ -193,7 +193,9 @@ function walkFrame(now: number, dt: number) {
     play('step', footing());
   }
   const after = playerTile(g);
-  if (!sameRegion(before, after) && !sliding) {
+  // through the farmhouse door the view cuts, so there is nothing to walk on into
+  const door = inHouse(before.x, before.y) !== inHouse(after.x, after.y);
+  if (!sameRegion(before, after) && !sliding && !door) {
     // the dominant way they were going
     const horizontal = Math.abs(push.x) >= Math.abs(push.y);
     sliding = { until: now + (view.calm ? 120 : SLIDE_MS), x: horizontal ? Math.sign(push.x) : 0, y: horizontal ? 0 : Math.sign(push.y) };
