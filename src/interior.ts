@@ -19,7 +19,7 @@ const OUT = { x0: ROOM.x0 * T, x1: (ROOM.x1 + 1) * T, y1: (ROOM.y1 + 1) * T };
 /** The walls are drawn a little in from their tiles' outer edge: this is the room as drawn, walls and all. */
 const BOX = { x0: OUT.x0 + 18, x1: OUT.x1 - 18, y0: WALL_TOP - 8, y1: F.y1 + 14 };
 const HEARTH = { x: ROOM.hearth.x * T, open: { x0: ROOM.hearth.x * T + 14, x1: ROOM.hearth.x * T + 66, y0: F.y0 - 40, y1: F.y0 } };
-const WIN = { x0: ROOM.window.x * T + 6, x1: ROOM.window.x * T + 34, y0: F.y0 - 70, y1: F.y0 - 22 };
+const WIN = { x0: ROOM.window.x * T + 2, x1: ROOM.window.x * T + 38, y0: F.y0 - 76, y1: F.y0 - 24 };
 /** The rosette board: two across, four down, the newest at the top left. */
 const BOARD = { x0: ROOM.rosettes.x * T + 2, x1: ROOM.rosettes.x * T + 38, y0: F.y0 - 108, y1: F.y0 - 14 };
 const ROSETTE_ROWS = 4;
@@ -158,17 +158,6 @@ function hearth(ctx: Ctx) {
 function windowFrame(ctx: Ctx) {
   const w = WIN;
   ctx.strokeStyle = INK; ctx.lineWidth = 2.4; ctx.strokeRect(w.x0, w.y0, w.x1 - w.x0, w.y1 - w.y0);
-  // curtains gathered back each side
-  ctx.fillStyle = '#9c3b2a';
-  for (const [x, d] of [[w.x0 - 10, 1], [w.x1 + 10, -1]] as const) {
-    ctx.beginPath(); ctx.moveTo(x, w.y0 - 6); ctx.lineTo(x + d * 16, w.y0 - 6);
-    ctx.quadraticCurveTo(x + d * 4, w.y0 + 20, x + d * 6, w.y1 + 6); ctx.lineTo(x, w.y1 + 6); ctx.closePath();
-    ctx.fill(); ctx.lineWidth = 1.2; ctx.stroke();
-    ctx.strokeStyle = 'rgba(43,33,24,0.4)'; ctx.lineWidth = 0.7;
-    line(ctx, x + d * 4, w.y0 - 4, x + d * 3, w.y1 + 4); line(ctx, x + d * 8, w.y0 - 4, x + d * 5, w.y1 + 4);
-    ctx.strokeStyle = INK;
-  }
-  rect(ctx, w.x0 - 14, w.y0 - 9, w.x1 - w.x0 + 28, 5, BEAM, 1);
   rect(ctx, w.x0 - 6, w.y1, w.x1 - w.x0 + 12, 6, '#7a5636', 1.2);
 }
 
@@ -244,6 +233,34 @@ export function drawRoom(ctx: Ctx, scale: number) {
   ctx.drawImage(plate(scale), 0, 0, 20 * T, 13 * T);
 }
 
+/** The curtains and their rod, painted after the glass so they hang in front of it. */
+function curtains(ctx: Ctx) {
+  const w = WIN;
+  // curtains hung from the rod, over the edges of the glass, and tied back
+  const cx = (w.x0 + w.x1) / 2, top = w.y0 - 3, bottom = w.y1 + 4, tie = w.y0 + (w.y1 - w.y0) * 0.58;
+  for (const d of [1, -1]) {
+    ctx.save();
+    ctx.translate(cx, 0); ctx.scale(d, 1); ctx.translate(-cx, 0); // the right one is the left mirrored
+    const xo = w.x0 - 12, xi = w.x0 + 8, xt = w.x0 - 3;
+    ctx.fillStyle = '#9c3b2a'; ctx.strokeStyle = INK; ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.moveTo(xo, top); ctx.lineTo(xi, top);
+    ctx.quadraticCurveTo(xi, tie - 12, xt, tie);
+    ctx.quadraticCurveTo(xt + 4, tie + 8, xt + 7, bottom);
+    ctx.lineTo(xo, bottom); ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    // folds, gathered into the tie
+    ctx.strokeStyle = 'rgba(43,33,24,0.4)'; ctx.lineWidth = 0.7;
+    for (const k of [0.3, 0.65]) {
+      ctx.beginPath(); ctx.moveTo(xo + (xi - xo) * k, top + 1); ctx.quadraticCurveTo(xo + (xt - xo) * k + 2, tie - 10, xo + (xt - xo) * k, tie);
+      ctx.lineTo(xo + (xt + 6 - xo) * k, bottom - 1); ctx.stroke();
+    }
+    rect(ctx, xo - 1, tie - 2, xt - xo + 3, 4, '#c08a2e', 0.9);
+    ctx.restore();
+  }
+  rect(ctx, w.x0 - 16, w.y0 - 5, w.x1 - w.x0 + 32, 4, BEAM, 1);
+}
+
 /** Before the farmer: the sky in the window, the fire, and daylight on the floor. */
 export function drawRoomLive(ctx: Ctx, s: RoomScene) {
   const night = lampsAt(s.day);
@@ -274,6 +291,7 @@ export function drawRoomLive(ctx: Ctx, s: RoomScene) {
   ctx.strokeStyle = INK; ctx.lineWidth = 1.2;
   line(ctx, (w.x0 + w.x1) / 2, w.y0, (w.x0 + w.x1) / 2, w.y1); line(ctx, w.x0, (w.y0 + w.y1) / 2, w.x1, (w.y0 + w.y1) / 2);
   ctx.lineWidth = 2.4; ctx.strokeRect(w.x0, w.y0, w.x1 - w.x0, w.y1 - w.y0);
+  curtains(ctx);
   // daylight falls through the window onto the floor
   const day = (1 - night) * (s.sky ? 0.5 : 1);
   if (day > 0.02) {
