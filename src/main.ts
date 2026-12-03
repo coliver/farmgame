@@ -98,9 +98,10 @@ function openFarmer() {
 
 function closePanel() {
   if (g.modal === 'almanac') seeAlmanac(g); // read: nothing in it is new now
+  const store = g.modal === 'store';
   g.modal = null;
   askSellAll(false);
-  play('close');
+  play(store ? 'shopBell' : 'close'); // out of the store, past its bell again
 }
 
 function mute() {

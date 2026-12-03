@@ -189,8 +189,10 @@ describe('movement and the clock', () => {
     expect(move(g, 'up')).toBe(true); // into the door
     expect(g.player).toMatchObject({ ...INDOORS, facing: 'up' });
     expect(inHouse(g.player.x, g.player.y)).toBe(true);
+    expect(g.cues).toContain('doorIn');
     expect(move(g, 'down')).toBe(true); // onto the doorway, and out
     expect(g.player).toMatchObject({ ...SPAWN, facing: 'down' });
+    expect(g.cues).toContain('doorOut');
     expect(g.minutes).toBe(0);
   });
 
@@ -217,6 +219,7 @@ describe('movement and the clock', () => {
     g.minutes = 18 * 60 - 1; // 11:59 pm
     tick(g, 2 * msPerMinute(g));
     expect(g.log.some(l => l.text.startsWith('Midnight'))).toBe(true);
+    expect(g.cues).toContain('midnight');
     g.minutes = dayLength(g) - 1;
     g.player = { x: 10, y: 5, facing: 'right' };
     tick(g, msPerMinute(g));
