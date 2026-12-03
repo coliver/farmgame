@@ -4,7 +4,7 @@ import { drawFestival, drawPennants, drawWorkLights, drawWorkStill, drawWorks, g
 import { CHIMNEY, WINDOWS, drawAir, drawDawn, drawAirElsewhere, drawPondIce, pondPath, drawLights, drawWorld, drawWorldElsewhere, wind, type Ambience, type Season } from './ambient';
 import { drawOrchardFruit, drawRuin } from './landmarks';
 import { drawCottage, drawFountain, drawSign, drawStore, drawTownLights } from './town';
-import { INK, TILE, line } from './pen';
+import { C, TILE, hash, hatch, line } from './pen';
 import {
   EAST_POND, FIELD, H, LANE_Y, SCREENS, W, facingTile, playerTile, screenAt, sunUp, STORE, type Screen, feastShowing, fixtureAt, isDormant, landAt, plotAt,
   type Cue, type Dir, type Game, type Growing, type Tile,
@@ -16,30 +16,6 @@ export { ACT_MS, type ActKind };
 export { TILE };
 export const CW = W * TILE;
 export const CH = H * TILE;
-
-const C = {
-  parchment: '#efe3c8',
-  parchDark: '#e2d2ad',
-  grass: '#d9d3a4',
-  grassInk: '#7d8f5a',
-  path: '#eadbb6',
-  fieldGround: '#d6c79c',
-  soil: '#8a6a46',
-  soilWet: '#5b4330',
-  ink: INK,
-  inkSoft: 'rgba(43,33,24,0.35)',
-  ochre: '#c08a2e',
-  sage: '#7d8f5a',
-  madder: '#9c3b2a',
-  indigo: '#34466b',
-  pond: '#5d7393',
-};
-
-function hash(x: number, y: number, n = 0) {
-  let h = (x * 374761393 + y * 668265263 + n * 2147483647) | 0;
-  h = Math.imul(h ^ (h >>> 13), 1274126177);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-}
 
 /** Each season repaints the plate: grass, foliage and the wildflowers in it. */
 const SEASON_PAL = [
@@ -64,14 +40,6 @@ function shadowLayer(id: string): HTMLCanvasElement | null {
   let l = shadowLayers.get(id);
   if (!l) { l = document.createElement('canvas'); shadowLayers.set(id, l); }
   return l;
-}
-
-function hatch(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, gap: number, color: string) {
-  ctx.save();
-  ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
-  ctx.strokeStyle = color; ctx.lineWidth = 1;
-  for (let i = -h; i < w; i += gap) line(ctx, x + i, y + h, x + i + h, y);
-  ctx.restore();
 }
 
 /**
