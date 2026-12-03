@@ -182,6 +182,10 @@ function walkFrame(now: number, dt: number) {
   if (!push || busy(now)) { view.walking = false; return; }
   const before = playerTile(g);
   const walked = walkBy(g, push.x, push.y, dt);
+  const after = playerTile(g);
+  // through the farmhouse door the view cuts, so there is nothing to walk on into
+  const door = inHouse(before.x, before.y) !== inHouse(after.x, after.y);
+  if (g.cues.length) refresh(); // the door's sound, now, not at the clock's next minute
   view.walking = walked > 1e-6;
   if (!view.walking) return;
   view.act = null; // walking off ends any pose at once
@@ -191,11 +195,8 @@ function walkFrame(now: number, dt: number) {
   if (strides !== (view.strides ?? 0)) {
     view.strides = strides;
     view.fromX = g.player.x; view.fromY = g.player.y; view.movedAt = now;
-    play('step', footing());
+    if (!door) play('step', footing()); // the door is heard instead
   }
-  const after = playerTile(g);
-  // through the farmhouse door the view cuts, so there is nothing to walk on into
-  const door = inHouse(before.x, before.y) !== inHouse(after.x, after.y);
   if (!sameRegion(before, after) && !sliding && !door) {
     // the dominant way they were going
     const horizontal = Math.abs(push.x) >= Math.abs(push.y);

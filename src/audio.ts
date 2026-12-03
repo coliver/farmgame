@@ -28,8 +28,10 @@ const run = (freqs: number[], gap: number, dur: number, gain: number, at = 0, wa
 const latch = (at: number) => [tone('square', 1900, 0.025, 0.06, at), noise(3000, 0.03, 0.3, at, undefined, 3)];
 /** A wooden door: a light knock as it swings, then a heavier one as it shuts. Duh-dunk. */
 const door = (): Voice[] => [
-  tone('sine', 150, 0.1, 0.16, 0, 95), noise(700, 0.04, 0.18, 0, 400),
-  tone('sine', 105, 0.22, 0.28, 0.17, 50), noise(380, 0.08, 0.28, 0.17, 180), tone('triangle', 230, 0.05, 0.05, 0.17),
+  // duh: the door swings, a hollow wooden knock
+  tone('triangle', 330, 0.09, 0.14, 0, 260), noise(1400, 0.03, 0.3, 0, undefined, 3),
+  // dunk: it shuts in its frame, heavier and lower, with a rattle of the panel
+  tone('triangle', 220, 0.16, 0.2, 0.13, 170), tone('sine', 82, 0.22, 0.2, 0.13, 55), noise(1000, 0.05, 0.35, 0.13, undefined, 2.5),
 ];
 
 export const SOUNDS: Record<Sound, Voice[]> = {
