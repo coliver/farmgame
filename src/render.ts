@@ -15,7 +15,7 @@ import { drawGrade, drawShadows, lampsAt, sunAt, type Caster } from './light';
 import { type Act, DUST_MS, clamp01, ease, actProgress, drawPlayer, dust, drawEffects } from './figure';
 import { drawCrop, drawPlotDetail, type Joins, drawSoil, drawSoilEdge } from './crops';
 import { FIXTURE_H, type FixtureScene, drawFixture, drawBees, drawLanternGlow } from './fixtures';
-import { drawThicket, treeCaster, drawTree, drawPondBed, drawHouse, drawBin, drawCompost, drawWell } from './scenery';
+import { drawThicket, treeCaster, drawTree, drawPondBed, drawWildPond, drawHouse, drawBin, drawCompost, drawWell } from './scenery';
 export { ACT_MS, type ActKind };
 
 export { TILE };
@@ -165,9 +165,9 @@ function buildBackground(scale: number, season: number, land: readonly LandId[],
   }
 
   if (farm) drawPondBed(ctx, season);
-  if (screen.id === 'farmE') { // the east screen's pond is the home pond's bed, moved over to its own tiles
-    ctx.save(); ctx.translate((EAST_POND.x0 - 14) * TILE, (EAST_POND.y0 - 1) * TILE);
-    drawPondBed(ctx, season, true);
+  if (screen.id === 'farmE') { // the east screen's pond, a wilder one of its own
+    ctx.save(); ctx.translate(EAST_POND.x0 * TILE, EAST_POND.y0 * TILE);
+    drawWildPond(ctx, season);
     ctx.restore();
   }
   const props = document.createElement('canvas');

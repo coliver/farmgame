@@ -1,6 +1,6 @@
 // The farm's standing scenery: thickets, bramble, trees, the pond bed, the house, the bin, the compost heap and the well.
 import { LAND, type LandId } from './data';
-import { CHIMNEY, WINDOWS, drawPondIce, pondPath } from './ambient';
+import { CHIMNEY, WINDOWS, pondPath, shorePath } from './ambient';
 import { drawOrchardFruit } from './landmarks';
 import { C, TILE, hash, line, SEASON_PAL } from './pen';
 import { H, W } from './game';
@@ -230,9 +230,8 @@ export function drawTree(ctx: CanvasRenderingContext2D, px: number, py: number, 
   }
 }
 
-/** The pond: a muddy bank, deeper water in the middle, reeds, stones and lily pads. */
-/** The pond's bed. `still` is a pond that is never animated, so its winter ice is painted in the bed itself. */
-export function drawPondBed(ctx: CanvasRenderingContext2D, season: number, still = false) {
+/** The home pond's bed: a sandy bank, deeper water in the middle, reeds, stones and lily pads. */
+export function drawPondBed(ctx: CanvasRenderingContext2D, season: number) {
   ctx.save();
   pondPath(ctx, -5); ctx.fillStyle = C.ink; ctx.fill();
   pondPath(ctx, -3.5); ctx.fillStyle = '#a8946a'; ctx.fill();
@@ -240,10 +239,6 @@ export function drawPondBed(ctx: CanvasRenderingContext2D, season: number, still
   pondPath(ctx, 1); ctx.fillStyle = '#6f86a3'; ctx.fill();
   pondPath(ctx, 12); ctx.fillStyle = C.pond; ctx.fill();
   pondPath(ctx, 24); ctx.fillStyle = '#4e6383'; ctx.fill();
-  if (still && season === 3) { // skinned over with ice, scored with a few cracks, as the home pond is
-    pondPath(ctx, 1); ctx.clip();
-    drawPondIce(ctx);
-  }
   ctx.restore();
   // stones on the bank
   for (const [x, y, r] of [[568, 96, 4], [575, 104, 3], [706, 54, 3.5], [690, 113, 3]]) {
@@ -275,6 +270,87 @@ export function drawPondBed(ctx: CanvasRenderingContext2D, season: number, still
     ctx.beginPath(); ctx.ellipse(612 + Math.cos(a) * 2.5, 90 + Math.sin(a) * 1.6, 2.4, 1.3, a, 0, Math.PI * 2); ctx.fill();
   }
   ctx.fillStyle = '#ffd36b'; ctx.beginPath(); ctx.arc(612, 90, 1.3, 0, Math.PI * 2); ctx.fill();
+}
+
+/** The east pond's shore, in its own four-by-two tiles: a long kidney pinched in by a grassy point on the north. */
+const WILD_SHORE = [[8, 46], [14, 22], [38, 10], [62, 14], [78, 28], [96, 16], [126, 8], [150, 20], [154, 46], [140, 64], [110, 72], [80, 64], [50, 74], [20, 66]];
+const WILD_C = { x: 80, y: 42 };
+
+/**
+ * The east pond, drawn from its top-left tile and never animated: a wilder, weedier pool than the
+ * home pond, with a mossy bank, green water, a plank jetty, a fallen log, a boulder and irises.
+ */
+export function drawWildPond(ctx: CanvasRenderingContext2D, season: number) {
+  const path = (inset: number) => shorePath(ctx, WILD_SHORE, WILD_C, inset);
+  ctx.save();
+  path(-5); ctx.fillStyle = C.ink; ctx.fill();
+  path(-3.5); ctx.fillStyle = season === 3 ? '#9c9a84' : '#7f8656'; ctx.fill();
+  path(0); ctx.fillStyle = C.ink; ctx.fill();
+  path(1); ctx.fillStyle = '#7d9c88'; ctx.fill();
+  path(12); ctx.fillStyle = '#5c8174'; ctx.fill();
+  path(26); ctx.fillStyle = '#44665d'; ctx.fill();
+  path(1); ctx.clip();
+  if (season === 3) { // skinned over with ice, scored with cracks
+    ctx.fillStyle = 'rgba(226,238,240,0.74)'; ctx.fillRect(0, 0, 160, 80);
+    ctx.strokeStyle = 'rgba(120,146,160,0.8)'; ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(24, 30); ctx.lineTo(48, 44); ctx.lineTo(70, 40); ctx.lineTo(92, 54);
+    ctx.moveTo(48, 44); ctx.lineTo(40, 64);
+    ctx.moveTo(110, 22); ctx.lineTo(118, 42); ctx.lineTo(140, 48);
+    ctx.stroke();
+  } else {
+    // still water: pale streaks of reflected sky
+    ctx.strokeStyle = 'rgba(232,240,232,0.45)'; ctx.lineWidth = 1.2; ctx.lineCap = 'round';
+    for (const [x, y, w] of [[30, 30, 14], [44, 36, 8], [112, 28, 16], [124, 34, 9], [68, 56, 10]]) line(ctx, x, y, x + w, y);
+    // duckweed drifted into the western bay
+    ctx.fillStyle = season === 2 ? '#a59a4a' : '#9cb85a';
+    for (let i = 0; i < 26; i++) {
+      const a = hash(i, 3, 70) * Math.PI * 2, r = Math.sqrt(hash(i, 4, 70)) * 16;
+      ctx.beginPath(); ctx.arc(30 + Math.cos(a) * r * 1.4, 52 + Math.sin(a) * r * 0.7, 1 + hash(i, 5, 70) * 0.8, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  ctx.restore();
+  // a fallen log, half sunk off the western bank
+  ctx.save(); ctx.translate(26, 40); ctx.rotate(-0.35);
+  ctx.fillStyle = '#6e5236'; ctx.strokeStyle = C.ink; ctx.lineWidth = 1.2;
+  ctx.beginPath(); ctx.roundRect(-20, -4, 36, 8, 4); ctx.fill(); ctx.stroke();
+  ctx.strokeStyle = 'rgba(43,33,24,0.5)'; ctx.lineWidth = 0.8;
+  line(ctx, -14, -1, 6, -1); line(ctx, -8, 2, 10, 2);
+  ctx.fillStyle = '#c9a674'; ctx.strokeStyle = C.ink; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.ellipse(16, 0, 2.6, 4, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.strokeStyle = 'rgba(43,33,24,0.5)'; ctx.lineWidth = 0.6;
+  ctx.beginPath(); ctx.ellipse(16, 0, 1.2, 2, 0, 0, Math.PI * 2); ctx.stroke();
+  ctx.restore();
+  // a plank jetty out from the southern bank, on four posts
+  const jx = 96, top = 50, foot = 84, jw = 14;
+  ctx.fillStyle = 'rgba(30,44,40,0.28)'; ctx.fillRect(jx + 2, top + 3, jw, foot - top);
+  ctx.fillStyle = '#a77c4f'; ctx.strokeStyle = C.ink; ctx.lineWidth = 1.4;
+  ctx.fillRect(jx, top, jw, foot - top); ctx.strokeRect(jx, top, jw, foot - top);
+  ctx.strokeStyle = 'rgba(43,33,24,0.6)'; ctx.lineWidth = 0.8;
+  for (let y = top + 5; y < foot; y += 5) line(ctx, jx, y, jx + jw, y);
+  ctx.fillStyle = '#5b4128'; ctx.strokeStyle = C.ink; ctx.lineWidth = 1;
+  for (const [px, py] of [[jx - 1.5, top + 1], [jx + jw + 1.5, top + 1], [jx - 1.5, top + 20], [jx + jw + 1.5, top + 20]]) {
+    ctx.beginPath(); ctx.arc(px, py, 2.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  }
+  // a mossy boulder on the eastern bank
+  ctx.fillStyle = '#9a9483'; ctx.strokeStyle = C.ink; ctx.lineWidth = 1.2;
+  ctx.beginPath(); ctx.ellipse(150, 58, 9, 7, -0.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = season === 3 ? '#eef2f2' : '#7f9450';
+  ctx.beginPath(); ctx.ellipse(148, 53.5, 6, 2.6, -0.2, 0, Math.PI * 2); ctx.fill();
+  // irises in clumps on the bank: blades, with flowers in spring and summer
+  const blade = season === 3 ? '#a59a72' : season === 2 ? '#a08c48' : '#5a7a48';
+  for (const [rx, ry, n] of [[60, 16, 5], [136, 14, 4], [124, 70, 4]]) {
+    for (let i = 0; i < n; i++) {
+      const x = rx + (i - n / 2) * 2.6, h = 10 + hash(rx, i, 62) * 8, lean = (i - n / 2) * 1.6;
+      ctx.strokeStyle = blade; ctx.lineWidth = 1.8;
+      line(ctx, x, ry, x + lean, ry - h);
+      if (season < 2 && i % 2 === 1) {
+        ctx.fillStyle = '#7d6bb8';
+        ctx.beginPath(); ctx.ellipse(x + lean - 1.6, ry - h - 1, 2, 1.3, -0.5, 0, Math.PI * 2); ctx.ellipse(x + lean + 1.6, ry - h - 1, 2, 1.3, 0.5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#ffd36b'; ctx.beginPath(); ctx.arc(x + lean, ry - h - 0.5, 0.8, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+  }
 }
 
 /**
