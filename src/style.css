@@ -456,6 +456,16 @@ button.pouchbtn {
 .modal.intro .step .glyph.grow { color: var(--sage-ink); }
 .modal.intro .step b { font-size: 19px; }
 .modal.intro .step > span:last-child { font-size: 15px; color: var(--ink-2); line-height: 1.3; }
+.modal.help .topics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.modal.help .topic {
+  display: grid; grid-template-columns: 30px 1fr; column-gap: 10px; align-items: start; padding: 10px 12px;
+  background: linear-gradient(180deg, #f4e7cc, #e0caa0); border: 1px solid var(--ink); border-radius: 6px;
+  box-shadow: 0 3px 8px rgba(43, 33, 24, 0.14);
+}
+.modal.help .topic .glyph { grid-row: span 2; font-size: 22px; text-align: center; color: var(--madder); }
+.modal.help .topic b { font-size: 17px; }
+.modal.help .topic span:last-child { font-size: 15px; color: var(--ink-2); line-height: 1.3; }
+.modal h4 small { font-weight: normal; font-style: italic; color: var(--ink-2); margin-left: 6px; }
 .modal.intro .more { font-size: 14px; font-style: italic; color: var(--ink-2); margin: 10px 0 0; }
 
 /* The farmer panel: a portrait on a strip of grass, then a row of choices per part. */

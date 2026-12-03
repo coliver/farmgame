@@ -64,7 +64,7 @@ describe('panels and focus', () => {
     open(g, 'help');
     const modal = $('.modal')!;
     expect(modal.getAttribute('role')).toBe('dialog');
-    expect(modal.getAttribute('aria-label')).toBe("The Almanac's Instructions");
+    expect(modal.getAttribute('aria-label')).toBe('How the farm works');
     expect(document.activeElement).toBe(modal);
     expect($('#main')!.hasAttribute('inert')).toBe(true);
     open(g, null);
