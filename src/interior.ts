@@ -191,11 +191,6 @@ function windowFrame(ctx: Ctx) {
   }
   rect(ctx, w.x0 - 14, w.y0 - 9, w.x1 - w.x0 + 28, 5, BEAM, 1);
   rect(ctx, w.x0 - 6, w.y1, w.x1 - w.x0 + 12, 6, '#7a5636', 1.2);
-  // a pot of geraniums on the sill
-  rect(ctx, w.x1 - 18, w.y1 - 9, 10, 9, '#b0603a', 0.9);
-  for (const [dx, dy, col] of [[-2, -12, '#5f7446'], [3, -14, '#5f7446'], [-1, -15, '#d36b4a'], [4, -17, '#d36b4a']] as const) {
-    ctx.fillStyle = col; ctx.beginPath(); ctx.arc(w.x1 - 13 + dx, w.y1 + dy, 3, 0, Math.PI * 2); ctx.fill();
-  }
 }
 
 /** A board covered in green baize, in a frame, for the fair rosettes. */
