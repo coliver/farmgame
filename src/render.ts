@@ -1,9 +1,10 @@
 // Canvas renderer: woodcut / almanac look, everything drawn procedurally.
 import { ACT_MS, CROPS, LAND, type ActKind, type CropId, type Family, type FixtureId, type LandId, type WorkId } from './data';
 import { drawFestival, drawPennants, drawWorkLights, drawWorkStill, drawWorks, gateAt, paintWork } from './works';
-import { CHIMNEY, POND, WINDOWS, drawAir, drawDawn, drawAirElsewhere, pondPath, drawLights, drawWorld, drawWorldElsewhere, wind, type Ambience, type Season } from './ambient';
+import { CHIMNEY, WINDOWS, drawAir, drawDawn, drawAirElsewhere, drawPondIce, pondPath, drawLights, drawWorld, drawWorldElsewhere, wind, type Ambience, type Season } from './ambient';
 import { drawOrchardFruit, drawRuin } from './landmarks';
 import { drawCottage, drawFountain, drawSign, drawStore, drawTownLights } from './town';
+import { INK, TILE, line } from './pen';
 import {
   EAST_POND, FIELD, H, LANE_Y, SCREENS, W, facingTile, playerTile, screenAt, sunUp, STORE, type Screen, feastShowing, fixtureAt, isDormant, landAt, plotAt,
   type Cue, type Dir, type Game, type Growing, type Tile,
@@ -12,7 +13,7 @@ import { DEFAULT_LOOK, colorOf, type Look } from './farmer';
 import { drawGrade, drawShadows, lampsAt, sunAt, type Caster } from './light';
 export { ACT_MS, type ActKind };
 
-export const TILE = 40;
+export { TILE };
 export const CW = W * TILE;
 export const CH = H * TILE;
 
@@ -25,7 +26,7 @@ const C = {
   fieldGround: '#d6c79c',
   soil: '#8a6a46',
   soilWet: '#5b4330',
-  ink: '#2b2118',
+  ink: INK,
   inkSoft: 'rgba(43,33,24,0.35)',
   ochre: '#c08a2e',
   sage: '#7d8f5a',
@@ -63,10 +64,6 @@ function shadowLayer(id: string): HTMLCanvasElement | null {
   let l = shadowLayers.get(id);
   if (!l) { l = document.createElement('canvas'); shadowLayers.set(id, l); }
   return l;
-}
-
-function line(ctx: CanvasRenderingContext2D, x1: number, y1: number, x2: number, y2: number) {
-  ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
 }
 
 function hatch(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, gap: number, color: string) {
@@ -540,12 +537,7 @@ function drawPondBed(ctx: CanvasRenderingContext2D, season: number, still = fals
   pondPath(ctx, 24); ctx.fillStyle = '#4e6383'; ctx.fill();
   if (still && season === 3) { // skinned over with ice, scored with a few cracks, as the home pond is
     pondPath(ctx, 1); ctx.clip();
-    ctx.fillStyle = 'rgba(226,236,245,0.72)'; ctx.fillRect(POND.x, POND.y, POND.w, POND.h);
-    ctx.strokeStyle = 'rgba(52,70,107,0.5)'; ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(POND.x + 30, POND.y + 10); ctx.lineTo(POND.x + 52, POND.y + 34); ctx.lineTo(POND.x + 44, POND.y + 60);
-    ctx.moveTo(POND.x + 52, POND.y + 34); ctx.lineTo(POND.x + 90, POND.y + 42); ctx.lineTo(POND.x + 120, POND.y + 30);
-    ctx.stroke();
+    drawPondIce(ctx);
   }
   ctx.restore();
   // stones on the bank
@@ -959,28 +951,18 @@ function drawSoilEdge(ctx: CanvasRenderingContext2D, px: number, py: number, n: 
   ctx.restore();
 }
 
-const icons = new Map<CropId, string | null>();
 /**
  * A crop's ripe plant drawn once into a small image, for the cards: the hand shows what each seed
  * will grow into. Null where the canvas cannot be read back (the tests' fake DOM).
  */
 export function cropIcon(id: CropId): string | null {
-  if (icons.has(id)) return icons.get(id)!;
-  let url: string | null = null;
-  try {
-    const c = document.createElement('canvas');
-    c.width = 96; c.height = 96;
-    const ctx = c.getContext('2d')!;
+  return iconOf(`crop:${id}`, ctx => {
     ctx.fillStyle = 'rgba(91,67,48,0.85)'; ctx.strokeStyle = C.ink; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.ellipse(48, 84, 26, 7, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     ctx.translate(48, 84); ctx.scale(2.1, 2.1);
     const def = CROPS[id];
     drawPlant(ctx, def.family, def.id, def.color, true);
-    url = c.toDataURL?.() || null;
-    if (url && !url.startsWith('data:image/png')) url = null;
-  } catch { url = null; }
-  icons.set(id, url);
-  return url;
+  });
 }
 
 /** A small glyph with an ink outline, legible over any soil, grass or crop. */
@@ -1554,10 +1536,10 @@ function drawLanternGlow(ctx: CanvasRenderingContext2D, fixtures: Game['fixtures
   }
 }
 
-const fixtureIcons = new Map<string, string | null>();
+const iconCache = new Map<string, string | null>();
 /** A picture drawn once into a small image, for cards and tiles. Null where the canvas can't be read back. */
 function iconOf(key: string, paint: (ctx: CanvasRenderingContext2D) => void): string | null {
-  if (fixtureIcons.has(key)) return fixtureIcons.get(key)!;
+  if (iconCache.has(key)) return iconCache.get(key)!;
   let url: string | null = null;
   try {
     const c = document.createElement('canvas');
@@ -1567,7 +1549,7 @@ function iconOf(key: string, paint: (ctx: CanvasRenderingContext2D) => void): st
     url = c.toDataURL?.() || null;
     if (url && !url.startsWith('data:image/png')) url = null;
   } catch { url = null; }
-  fixtureIcons.set(key, url);
+  iconCache.set(key, url);
   return url;
 }
 /** A thing for the farm, as it stands on the ground, in summer. */

@@ -2,7 +2,7 @@
   "name": "yield-farm",
   "private": true,
   "license": "PolyForm-Noncommercial-1.0.0",
-  "version": "0.14.1",
+  "version": "0.14.2",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -11,12 +11,14 @@
     "test": "vitest run",
     "coverage": "vitest run --coverage",
     "sim": "vite-node --script sim/run.ts",
-    "perf": "node tools/perf.mjs"
+    "perf": "node tools/perf.mjs",
+    "knip": "knip"
   },
   "devDependencies": {
     "@types/node": "^24.19.4",
     "@vitest/coverage-v8": "^3.2.4",
     "jsdom": "^26.1.0",
+    "knip": "^5.88.1",
     "typescript": "^5.8.3",
     "vite": "^6.3.5",
     "vite-node": "^3.2.4",

@@ -4,7 +4,7 @@ import { ENTRY_COUNT, SETS } from '../src/almanac';
 import { priceOf, type Context, type Item, type Week } from './player';
 
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
-export const mean = (xs: number[]) => sum(xs) / xs.length;
+const mean = (xs: number[]) => sum(xs) / xs.length;
 export function median(xs: number[]) {
   const s = [...xs].sort((a, b) => a - b), mid = Math.floor(s.length / 2);
   return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;

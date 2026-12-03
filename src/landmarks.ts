@@ -1,8 +1,7 @@
 // The landmarks on the farm's outer screens, drawn in the same woodcut hand as the rest: fruit on
 // the orchard's trees, and the fallen stone shed in the far corner. Painted in map coordinates
 // over the static plate. Seasons: 0 Spring, 1 Summer, 2 Fall, 3 Winter.
-const INK = '#2b2118';
-const SNOW = '#fbf6ea';
+import { INK, SNOW } from './pen';
 type Ctx = CanvasRenderingContext2D;
 
 /** A steady 0..1 number for a place and a purpose, so the art never shimmers. */

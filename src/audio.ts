@@ -118,7 +118,7 @@ function noiseBuffer(ctx: BaseAudioContext) {
 }
 
 /** Schedule one voice on any audio context, starting `t0` seconds on its clock. */
-export function schedule(ctx: BaseAudioContext, out: AudioNode, v: Voice, t0: number, pitch = 1) {
+function schedule(ctx: BaseAudioContext, out: AudioNode, v: Voice, t0: number, pitch = 1) {
   const start = t0 + v.at, end = start + v.dur;
   const env = ctx.createGain();
   env.gain.setValueAtTime(0.0001, start);
