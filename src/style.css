@@ -444,10 +444,19 @@ button.pouchbtn {
 .modal .cols { display: grid; grid-template-columns: 1.4fr 1fr; gap: 24px; align-items: start; }
 .modal ul { padding-left: 18px; line-height: 1.5; }
 .modal.intro { text-align: center; max-width: 760px; }
-.modal.intro ul { text-align: left; }
-.omen-card { border: 1px solid var(--ink); outline: 1px solid var(--ink); outline-offset: -5px; padding: 14px; background: #e9d2bf; }
-.modal .omen-card .order-list { padding: 0; margin-top: 6px; text-align: left; }
-.omen-card .order-list b { color: var(--madder); }
+.modal.intro .steps { display: flex; flex-wrap: wrap; justify-content: center; gap: 16px; margin: 22px 0 6px; }
+.modal.intro .step {
+  width: 170px; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 16px 12px 14px;
+  background: linear-gradient(180deg, #f4e7cc, #e0caa0); border: 1px solid var(--ink); border-radius: 6px;
+  box-shadow: 0 4px 10px rgba(43, 33, 24, 0.18); animation: rise .5s ease-out backwards;
+}
+.modal.intro .step:nth-child(2) { animation-delay: .08s; }
+.modal.intro .step:nth-child(3) { animation-delay: .16s; }
+.modal.intro .step .glyph { font-size: 30px; line-height: 1; color: var(--madder); }
+.modal.intro .step .glyph.grow { color: var(--sage-ink); }
+.modal.intro .step b { font-size: 19px; }
+.modal.intro .step > span:last-child { font-size: 15px; color: var(--ink-2); line-height: 1.3; }
+.modal.intro .more { font-size: 14px; font-style: italic; color: var(--ink-2); margin: 10px 0 0; }
 
 /* The farmer panel: a portrait on a strip of grass, then a row of choices per part. */
 .modal.farmer { max-width: 560px; text-align: center; }

@@ -770,24 +770,17 @@ function almanacModal(g: Game) {
   </div>`;
 }
 
-function introScreen(g: Game) {
+function introScreen() {
   return `<div class="modal intro">
     <div class="kicker">Almanac for the Year</div>
     <h1>Yield</h1>
     <p class="lede">The field is yours. Grow what you like.</p>
-    <div class="cols">
-      <ul>
-        <li>Walk the farm, <b>till</b>, <b>plant</b>, <b>water</b>, and <b>harvest</b><span class="keys-only"> (E)</span>. The day runs from 6 am to 2 am.</li>
-        <li><b>Sell</b> anything at the Shipping Bin. Better soil grows better produce, and better produce fetches more.</li>
-        <li>Fill the week's <b>orders</b> for a little extra, and now and then a new seed.</li>
-        <li>Each <b>season</b> brings its own crops and weather, and each year ends with a harvest fair.</li>
-        <li>The <b>store</b> in town sells seeds and things for the farm. Each weekend the <b>Traveling Cart</b> calls with Heirlooms, packs and land.</li>
-      </ul>
-      <div class="omen-card">
-        <div class="kicker">This week's orders</div>
-        <ul class="order-list">${g.orders.map(o => `<li class="order" ${orderTip(o)}>${orderSwatch(o)}<span class="nm">${orderTitle(o)}</span> <b>$${o.reward}</b></li>`).join('')}</ul>
-      </div>
+    <div class="steps">
+      <div class="step"><span class="glyph grow">❧</span><b>Grow</b><span>Till, plant, water, pick<span class="keys-only"> with E</span></span></div>
+      <div class="step"><span class="glyph">$</span><b>Sell</b><span>Anything, at the Shipping Bin</span></div>
+      <div class="step"><span class="glyph">✉</span><b>Orders</b><span>A little extra each week</span></div>
     </div>
+    <p class="more">The rest is under Help<span class="keys-only"> (H)</span>.</p>
     <div class="actions"><button class="primary" data-act="begin">Begin the Spring <kbd>Enter</kbd></button><button data-act="farmer">Your farmer <kbd>C</kbd></button>${muteButton()}</div>
     <p class="version">Yield ${versionText()}</p>
   </div>`;
@@ -943,7 +936,7 @@ function keyboardFocused(el: Element) {
 function renderOverlay(g: Game) {
   let html = '';
   if (g.modal === 'farmer') html = farmerModal();
-  else if (g.phase === 'intro') html = introScreen(g);
+  else if (g.phase === 'intro') html = introScreen();
   else if (g.phase === 'fair') html = fairScreen(g);
   else if (g.phase === 'shop') html = g.pack ? packScreen(g) : shopScreen(g);
   else if (g.modal === 'ship') html = shipModal(g);
