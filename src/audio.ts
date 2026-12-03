@@ -26,10 +26,11 @@ const run = (freqs: number[], gap: number, dur: number, gain: number, at = 0, wa
   freqs.map((f, i) => tone(wave, f, dur, gain, at + i * gap));
 /** A door latch lifting: a short metal click. */
 const latch = (at: number) => [tone('square', 1900, 0.025, 0.06, at), noise(3000, 0.03, 0.3, at, undefined, 3)];
-/** A wooden hinge: a slow, rough glide. */
-const creak = (at: number, from: number, to: number): Voice => ({ ...tone('sawtooth', from, 0.32, 0.035, at, to), attack: 0.06 });
-/** A wooden door closing: a low thump with a knock on top. */
-const shut = (at: number) => [tone('sine', 95, 0.16, 0.26, at, 55), noise(400, 0.06, 0.3, at, 200)];
+/** A wooden door: a light knock as it swings, then a heavier one as it shuts. Duh-dunk. */
+const door = (): Voice[] => [
+  tone('sine', 150, 0.1, 0.16, 0, 95), noise(700, 0.04, 0.18, 0, 400),
+  tone('sine', 105, 0.22, 0.28, 0.17, 50), noise(380, 0.08, 0.28, 0.17, 180), tone('triangle', 230, 0.05, 0.05, 0.17),
+];
 
 export const SOUNDS: Record<Sound, Voice[]> = {
   // farm
@@ -80,9 +81,9 @@ export const SOUNDS: Record<Sound, Voice[]> = {
   // the shipping bin: produce thuds into the bin and coins ring; a filled order gets a fanfare
   sell: [tone('sine', 130, 0.18, 0.45, 0, 70), noise(500, 0.08, 0.35), tone('square', 988, 0.07, 0.1, 0.12), tone('square', 1319, 0.2, 0.1, 0.19)],
   order: [tone('sine', 130, 0.18, 0.4, 0, 70), ...run([523, 659, 784, 1047], 0.11, 0.4, 0.22, 0.15)],
-  // doors: the latch lifts, the hinge creaks, and the door shuts behind you
-  doorIn: [...latch(0), creak(0.05, 260, 380), ...shut(0.42), { ...tone('sine', 196, 0.6, 0.05, 0.5), attack: 0.15 }],
-  doorOut: [...latch(0), creak(0.05, 380, 270), { ...noise(1600, 0.7, 0.18, 0.15, 2400, 0.5), attack: 0.25 }, ...shut(0.5).map(v => ({ ...v, gain: v.gain * 0.5 }))],
+  // the farmhouse door, the same both ways
+  doorIn: door(),
+  doorOut: door(),
   // the store door: its latch, and the little bell above it
   shopBell: [...latch(0), ...[0, 0.09, 0.2, 0.33].map((at, i) => tone('sine', i % 2 ? 2637 : 2093, 0.55 - at, 0.07 - i * 0.012, 0.05 + at)), tone('sine', 4186, 0.25, 0.02, 0.05)],
   // the clock strikes midnight: two soft chimes, a warning that bed is near
