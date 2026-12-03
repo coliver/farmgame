@@ -29,7 +29,7 @@ const latch = (at: number) => [tone('square', 1900, 0.025, 0.06, at), noise(3000
 /** A wooden hinge: a slow, rough glide. */
 const creak = (at: number, from: number, to: number): Voice => ({ ...tone('sawtooth', from, 0.32, 0.035, at, to), attack: 0.06 });
 /** A wooden door closing: a low thump with a knock on top. */
-const shut = (at: number) => [tone('sine', 95, 0.16, 0.4, at, 55), noise(400, 0.06, 0.35, at, 200)];
+const shut = (at: number) => [tone('sine', 95, 0.16, 0.26, at, 55), noise(400, 0.06, 0.3, at, 200)];
 
 export const SOUNDS: Record<Sound, Voice[]> = {
   // farm
@@ -255,14 +255,14 @@ const snare = (at: number, g: number) => [noise(1500, 0.16, 0.2 * g, at, 900, 0.
 const hat = (at: number, g: number) => noise(5200, 0.035, 0.07 * g, at, undefined, 2);
 
 function beatBar(at: number, dusk: boolean): Voice[] {
-  const g = dusk ? 0.55 : 1;
+  const g = (dusk ? 0.55 : 1) * 0.55; // under the tune, not over it
   const b = (n: number) => at + n * BEAT + lazy();
   const out: Voice[] = [...kick(b(0), g), ...snare(b(1), g), ...kick(b(2), g), ...snare(b(3), g)];
   // now and then a late ghost kick, just before the third beat
   if (Math.random() < 0.4) out.push(...kick(b(1 + SWING), g * 0.6));
   if (!dusk) for (let n = 0; n < 4; n++) out.push(hat(b(n), 0.8), hat(b(n + SWING), 0.5));
   // vinyl: a few faint pops
-  for (let i = 0, k = 2 + Math.floor(Math.random() * 4); i < k; i++) out.push(noise(3500, 0.008, 0.06, at + Math.random() * BAR, undefined, 0.5));
+  for (let i = 0, k = 2 + Math.floor(Math.random() * 4); i < k; i++) out.push(noise(3500, 0.008, 0.04, at + Math.random() * BAR, undefined, 0.5));
   return out;
 }
 
