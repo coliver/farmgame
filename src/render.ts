@@ -576,7 +576,10 @@ function drawFarmer(ctx: CanvasRenderingContext2D, g: Game, view: View, t: numbe
 
 /** Inside the farmhouse: the room, its fire and window, the farmer, then the light of the hour. */
 function drawIndoors(ctx: CanvasRenderingContext2D, g: Game, view: View, t: number, plate: number, screen: Screen) {
-  const scene: RoomScene = { day: sunUp(g), sky: g.weather === 'showers' || g.weather === 'snow' ? g.weather : undefined, t, calm: !!view.calm, season: (g.season - 1) % 4 };
+  const scene: RoomScene = {
+    day: sunUp(g), sky: g.weather === 'showers' || g.weather === 'snow' ? g.weather : undefined, t, calm: !!view.calm, season: (g.season - 1) % 4,
+    keepsakes: g.almanac.keepsakes, fairs: g.fairs,
+  };
   drawRoom(ctx, plate);
   drawRoomLive(ctx, scene);
   drawFacing(ctx, g, t, screen);

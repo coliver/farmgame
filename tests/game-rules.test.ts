@@ -1,7 +1,7 @@
 // Branch-by-branch coverage of the rules in src/game.ts.
 import { describe, expect, it } from 'vitest';
 import {
-  BEDSIDE, FIELD, INDOORS, SPAWN, basketSize, inHouse, buy, choosePack, clockText, compostProduce, compostSeed,
+  BEDSIDE, FIELD, INDOORS, ROOM, SPAWN, basketSize, inHouse, buy, choosePack, clockText, compostProduce, compostSeed,
   dayLength, facingTile, fertilise, msPerMinute, sunUp, tick, fillOrder, fillable, fixtureAt, interact, buySeeds, saveSeed,
   leaveShop, move, newRun, placeFixture, plotAt, refreshHand, selectSeed, selectedProduce,
   sellSelected, previewAction, skipPack, sleep, tileAt, toggleShip, untill, useForecast, type Game,
@@ -161,6 +161,25 @@ describe('movement and the clock', () => {
     g.player = { x: 2, y: 4, facing: 'down' };
     expect(move(g, 'up')).toBe(false); // the farmhouse wall
     expect(move(g, 'down')).toBe(true);
+    expect(g.minutes).toBe(0);
+  });
+
+  it('reads the keepsake shelf and the rosette board in the farmhouse', () => {
+    const g = farm();
+    const wall = { x: INDOORS.x + ROOM.shelf.x - ROOM.doorway.x, y: INDOORS.y - (ROOM.doorway.y - ROOM.floor.y0) + 1 };
+    g.player = { ...wall, facing: 'up' }; // under the shelf, on the floor's back row
+    expect(previewAction(g)!.label).toBe('Keepsakes, 0 of 6');
+    interact(g);
+    expect(g.log.at(-1)!.text).toMatch(/^The keepsake shelf is empty/);
+    g.almanac.keepsakes = ['sundial', 'birdbath'];
+    interact(g);
+    expect(g.log.at(-1)!.text).toBe('On the shelf: Sundial and Birdbath. 4 more to earn in the Almanac.');
+    g.player = { x: wall.x - 1, y: wall.y, facing: 'up' }; // under the rosette board
+    expect(previewAction(g)!.label).toBe('No rosettes yet');
+    g.fairs = [{ year: 1, best: null }, { year: 2, best: { crop: 'pumpkin', quality: 2 } }];
+    expect(previewAction(g)!.label).toBe('Fair rosettes, 2');
+    interact(g);
+    expect(g.log.at(-1)!.text).toBe('Year 2: best in show, a Gold Pumpkin. Year 1: a rosette from the fair.');
     expect(g.minutes).toBe(0);
   });
 

@@ -68,7 +68,7 @@ The game uses [semantic versioning](https://semver.org): `MAJOR.MINOR.PATCH`, in
 
 ### Saving
 
-The farm saves automatically after every action, so you can close or reload the page and pick up where you left off. One farm is kept, in the browser's local storage. It belongs to that browser and address: another browser, or the dev server on a different port, starts its own. **New farm** (in Help, or the touch menu) starts over, with a blank Almanac. Farms saved before seasons carry on, with crops already in the ground sleeping if they're out of season. Farms saved with Charms keep them as Heirlooms (Seed Maker becomes the Horn of Plenty), and unplaced fixtures wait in the shed. A farm saved before the Almanac gets one begun from its heirlooms, Basket, this year's crops and this week's filled orders. Saves from the earlier quota version can't be read and start a new farm.
+The farm saves automatically after every action, so you can close or reload the page and pick up where you left off. One farm is kept, in the browser's local storage. It belongs to that browser and address: another browser, or the dev server on a different port, starts its own. **New farm** (in Help, or the touch menu) starts over, with a blank Almanac. Farms saved before seasons carry on, with crops already in the ground sleeping if they're out of season. Farms saved with Charms keep them as Heirlooms (Seed Maker becomes the Horn of Plenty), and unplaced fixtures wait in the shed. A farm saved before the Almanac gets one begun from its heirlooms, Basket, this year's crops and this week's filled orders. A farm saved before fairs were recorded gets a plain rosette for each fair it has held. Saves from the earlier quota version can't be read and start a new farm.
 
 ### Controls
 
