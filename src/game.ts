@@ -23,7 +23,8 @@ export const FARM_ROWS = 2 * H;
 export const plotIndex = (x: number, y: number) => y * FARM_COLS + x;
 /** `brush` is the bramble on land not yet cleared: field once it is. */
 export type Tile = 'grass' | 'field' | 'path' | 'tree' | 'house' | 'door' | 'bin' | 'compost' | 'well' | 'pond' | 'brush'
-  | 'store' | 'storeDoor' | 'sign' | 'fountain' | 'cottage' | 'orchard' | 'ruin';
+  | 'store' | 'storeDoor' | 'sign' | 'fountain' | 'cottage' | 'orchard' | 'ruin'
+  | 'wall' | 'floor' | 'doorway' | 'hearth' | 'bed' | 'table' | 'chair';
 export const FIELD = { x0: 4, x1: 15, y0: 6, y1: 11 };
 export const SPAWN = { x: 3, y: 4 };
 
@@ -180,7 +181,38 @@ export const STORE = { x0: 7, x1: 12, y0: 1, y1: 3, door: { x: 9, y: 3 } };
 /** Cottages along the town's south side, as top-left tiles. */
 const COTTAGES: [number, number][] = [[2, 6], [15, 5]];
 
-export type ScreenId = 'farm' | 'farmE' | 'farmS' | 'farmSE' | 'road' | 'town';
+/**
+ * Inside the farmhouse: one room, in the house screen's own coordinates. Walls ring the floor
+ * (the back wall two tiles tall), and past them is nothing. The doorway is in the front wall.
+ */
+export const ROOM = {
+  x0: 5, x1: 14, y0: 2, y1: 9, // the walls' outer edge
+  floor: { x0: 6, x1: 13, y0: 4, y1: 8 },
+  doorway: { x: 10, y: 9 },
+  hearth: { x: 6, y: 4 }, // two wide, under the chimney breast
+  chair: { x: 8, y: 4 },
+  bed: { x: 12, y: 4 },   // two wide and two long, its head to the back wall
+  table: { x: 7, y: 7 },  // two wide, a chair at each end
+  window: { x: 9 },       // two wide, in the back wall
+};
+function buildHouse(): Tile[] {
+  const m: Tile[] = new Array(W * H).fill('wall');
+  const set = (x: number, y: number, t: Tile) => { m[y * W + x] = t; };
+  const f = ROOM.floor;
+  for (let x = f.x0; x <= f.x1; x++) for (let y = f.y0; y <= f.y1; y++) set(x, y, 'floor');
+  set(ROOM.doorway.x, ROOM.doorway.y, 'doorway');
+  for (let dx = 0; dx < 2; dx++) {
+    set(ROOM.hearth.x + dx, ROOM.hearth.y, 'hearth');
+    set(ROOM.table.x + dx, ROOM.table.y, 'table');
+    for (let dy = 0; dy < 2; dy++) set(ROOM.bed.x + dx, ROOM.bed.y + dy, 'bed');
+  }
+  set(ROOM.table.x - 1, ROOM.table.y, 'chair');
+  set(ROOM.table.x + 2, ROOM.table.y, 'chair');
+  set(ROOM.chair.x, ROOM.chair.y, 'chair');
+  return m;
+}
+
+export type ScreenId = 'farm' | 'farmE' | 'farmS' | 'farmSE' | 'road' | 'town' | 'house';
 /** One screen of the world: W × H tiles, at screen position (sx, sy). The farm is (0, 0). */
 export interface Screen { id: ScreenId; name: string; sx: number; sy: number; tiles: Tile[]; region: 'farm' | ScreenId }
 export const SCREENS: Screen[] = [
@@ -190,7 +222,15 @@ export const SCREENS: Screen[] = [
   { id: 'farmSE', name: 'The far corner of the farm', sx: 1, sy: 1, tiles: buildFarmOuter({ e: true, s: true }, 1, 1), region: 'farm' },
   { id: 'road', name: 'The road to town', sx: -1, sy: 0, tiles: buildRoad(), region: 'road' },
   { id: 'town', name: 'Town', sx: -2, sy: 0, tiles: buildTown(), region: 'town' },
+  // Not beside anything: the farmhouse door leads in, and its doorway leads out.
+  { id: 'house', name: 'The farmhouse', sx: 4, sy: 0, tiles: buildHouse(), region: 'house' },
 ];
+const HOUSE = SCREENS.find(s => s.id === 'house')!;
+/** Where the farmer stands just inside the door, facing in; and where they wake, by the bed. */
+export const INDOORS = { x: HOUSE.sx * W + ROOM.doorway.x, y: HOUSE.sy * H + ROOM.doorway.y - 1 };
+export const BEDSIDE = { x: HOUSE.sx * W + ROOM.bed.x, y: HOUSE.sy * H + ROOM.bed.y + 2 };
+/** Is a world tile inside the farmhouse? */
+export const inHouse = (x: number, y: number) => screenAt(x, y) === HOUSE;
 /** The screen a world tile is on, if any. */
 export function screenAt(x: number, y: number): Screen | null {
   const sx = Math.floor(x / W), sy = Math.floor(y / H);
@@ -413,7 +453,8 @@ export function facingTile(g: Game) {
 const DIRS: Record<Dir, { dx: number; dy: number }> = {
   up: { dx: 0, dy: -1 }, down: { dx: 0, dy: 1 }, left: { dx: -1, dy: 0 }, right: { dx: 1, dy: 0 },
 };
-const SOLID: Tile[] = ['tree', 'house', 'door', 'bin', 'compost', 'well', 'pond', 'brush', 'store', 'storeDoor', 'sign', 'fountain', 'cottage', 'orchard', 'ruin'];
+const SOLID: Tile[] = ['tree', 'house', 'door', 'bin', 'compost', 'well', 'pond', 'brush', 'store', 'storeDoor', 'sign', 'fountain', 'cottage', 'orchard', 'ruin',
+  'wall', 'hearth', 'bed', 'table', 'chair'];
 export const walkable = (g: Game, x: number, y: number) => {
   const f = fixtureAt(g, x, y);
   return !SOLID.includes(groundAt(g, x, y)) && !(f && FIXTURES[f.id].solid) && !decorSolid(g.works, x, y);
@@ -464,6 +505,7 @@ export function newRun(seed = Date.now() >>> 0): Game {
   g.pouch = STARTING_POUCH.map(crop => newSeed(g, crop, 'none'));
   g.forecasts = ['rain'];
   startWeek(g);
+  g.player = { ...SPAWN, facing: 'down' }; // the very first morning starts outside, at the door
   return g;
 }
 function newSeed(g: Game, crop: CropId, edition: Edition): Seed {
@@ -510,7 +552,7 @@ const wetWeather = (g: Game) => g.weather === 'showers' || g.weather === 'snow';
 function morning(g: Game) {
   g.minutes = 0;
   g.extraDaylight = 0;
-  g.player = { ...SPAWN, facing: 'down' };
+  g.player = { ...BEDSIDE, facing: 'down' };
   if (wetWeather(g)) for (const p of g.plots) if (p.tilled) p.watered = true;
   refreshHand(g);
   lendSeeds(g);
@@ -574,11 +616,27 @@ export function move(g: Game, dir: Dir): boolean {
   const d = DIRS[dir];
   const t = playerTile(g);
   const nx = t.x + d.dx, ny = t.y + d.dy;
+  if (dir === 'up' && tileAt(nx, ny) === 'door') { goInside(g); return true; }
   if (!walkable(g, nx, ny)) return false;
   spend(g, () => {
     g.player.x = nx; g.player.y = ny;
     cue(g, 'step');
   });
+  throughDoorway(g);
+  return true;
+}
+
+/** Step in at the farmhouse door, facing into the room. */
+export function goInside(g: Game) {
+  g.player = { ...INDOORS, facing: 'up' };
+  cue(g, 'open');
+}
+/** Feet on the farmhouse doorway: out onto the lane in front of the door, facing away from it. */
+function throughDoorway(g: Game): boolean {
+  const at = playerTile(g);
+  if (tileAt(at.x, at.y) !== 'doorway') return false;
+  g.player = { ...SPAWN, facing: 'down' };
+  cue(g, 'open');
   return true;
 }
 
@@ -632,7 +690,11 @@ export function walkBy(g: Game, vx: number, vy: number, ms: number): number {
       if (!slide(g, 'y', uy * s) && !ux) nudge(g, 'x', s, uy);
     }
     walked += Math.hypot(p.x - x0, p.y - y0);
+    if (throughDoorway(g)) return walked; // out of the door: the walk ends there
   }
+  // pressing on into the farmhouse door opens it
+  const ahead = facingTile(g);
+  if (walked < 1e-3 && p.facing === 'up' && uy < 0 && tileAt(ahead.x, ahead.y) === 'door') goInside(g);
   return walked;
 }
 
@@ -672,7 +734,8 @@ const nextLand = (g: Game) => LAND_ORDER.find(l => !g.land.includes(l)) ?? null;
 export function interact(g: Game) {
   const { x, y } = facingTile(g);
   const t = tileAt(x, y);
-  if (t === 'door') { g.modal = 'sleep'; cue(g, 'open'); return; }
+  if (t === 'door') { goInside(g); return; }
+  if (t === 'bed') { g.modal = 'sleep'; cue(g, 'open'); return; }
   if (t === 'bin') { g.modal = 'ship'; g.shipSel = []; cue(g, 'open'); return; }
   if (t === 'storeDoor') { g.modal = 'store'; cue(g, 'open'); return; }
   if (t === 'compost') { g.modal = 'compost'; cue(g, 'open'); return; }
@@ -757,7 +820,8 @@ export function previewAction(g: Game): ActionPreview | null {
   const go = (label: string): ActionPreview => ({ label, kind: 'go' });
   const say = (label: string, kind: 'info' | 'blocked' = 'info'): ActionPreview => ({ label, kind });
 
-  if (t === 'door') return say('Sleep');
+  if (t === 'door') return say('Go inside');
+  if (t === 'bed') return say('Sleep');
   if (t === 'bin') return say('Sell produce');
   if (t === 'storeDoor') return say('Go into the store');
   if (t === 'compost') return say('Compost');

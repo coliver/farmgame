@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { TUNING } from '../src/data';
 import {
-  FEET, LANE_Y, ROAD_COURSE, SPAWN, W, buildable, facingTile, feetTile, newRun, onFarm, playerTile, screenAt, walkBy, walkSpeed, type Game,
+  FEET, INDOORS, inHouse, LANE_Y, ROAD_COURSE, SPAWN, W, buildable, facingTile, feetTile, newRun, onFarm, playerTile, screenAt, walkBy, walkSpeed, type Game,
 } from '../src/game';
 
 function farm(): Game {
@@ -79,14 +79,26 @@ describe('walking', () => {
 
   it('stops against a wall, and slides along it', () => {
     const g = farm();
-    at(g, 3, 4, 'up'); // on the lane below the door at (3, 3)
+    at(g, 2, 4, 'up'); // on the lane below the farmhouse wall at (2, 3)
     walk(g, 0, -1, 1);
-    expect(g.player.y).toBeCloseTo(3.4, 2); // feet against the door's tile, the top of the figure inside it
+    expect(g.player.y).toBeCloseTo(3.4, 2); // feet against the wall's tile, the top of the figure inside it
     expect(g.player.y).toBeGreaterThanOrEqual(3.4 - 1e-9);
     const y = g.player.y;
     walk(g, 1, -1, 0.2); // up and right: held by the house above, free to go right
     expect(g.player.y).toBeCloseTo(y, 2);
-    expect(g.player.x).toBeGreaterThan(3.5);
+    expect(g.player.x).toBeGreaterThan(2.5);
+  });
+
+  it('goes in by pressing on into the farmhouse door, and out by walking down through the doorway', () => {
+    const g = farm();
+    at(g, 3, 4, 'up');
+    walk(g, 0, -1, 0.5); // up against the door, and on through it into the room
+    expect(g.player).toMatchObject({ x: INDOORS.x, facing: 'up' });
+    expect(g.player.y).toBeLessThan(INDOORS.y);
+    expect(g.player.y).toBeGreaterThan(INDOORS.y - 2);
+    let frames = 0;
+    while (inHouse(g.player.x, g.player.y) && frames++ < 60) walkBy(g, 0, 1, 1000 / 60);
+    expect(g.player).toMatchObject({ ...SPAWN, facing: 'down' }); // out on the lane, in front of the door
   });
 
   it('cannot walk through trees at the edge of the world, or off it', () => {

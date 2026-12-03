@@ -3,7 +3,7 @@
 // it can, never decorates, and buys the seed that pays most a day and plants it. Read its results as
 // comparisons between settings more than as predictions of what a person will do.
 import {
-  EAST_POND, FARM_COLS, FARM_ROWS, W, STORE, SCREENS, clearLand, basketSize, buy, buyFixture, buyHomestead, canSize, choosePack, compostSeed, dayLength, fertilise, fillOrder, fixtureAt, msPerMinute, tick, walkSpeed,
+  BEDSIDE, EAST_POND, FARM_COLS, FARM_ROWS, INDOORS, SPAWN, W, inHouse, STORE, SCREENS, clearLand, basketSize, buy, buyFixture, buyHomestead, canSize, choosePack, compostSeed, dayLength, fertilise, fillOrder, fixtureAt, msPerMinute, tick, walkSpeed,
   buySeeds, buyWork, homestead, hostFeast, interact, nextStage, isDormant, leaveFair, leaveShop, move, newRun, placeFixture, plotAt,
   sellSelected, skipPack, sleep, untill, useForecast, walkable,
   type Dir, type Game, type Phase, type Seed,
@@ -116,7 +116,7 @@ function paths(g: Game, target?: XY) {
     if (seen.get(c)!.d >= near) break;
     for (const [dir, [dx, dy]] of DIRS) {
       const nx = cx + dx, ny = cy + dy, k = keyOf(nx, ny);
-      if (nx < MIN_X || ny < 0 || nx >= FARM_COLS - 1 || ny >= FARM_ROWS - 1 || seen.has(k) || !walkable(g, nx, ny)) continue;
+      if (nx < MIN_X || ny < 0 || nx >= MIN_X + WORLD_W || ny >= FARM_ROWS - 1 || seen.has(k) || !walkable(g, nx, ny)) continue;
       seen.set(k, { d: seen.get(c)!.d + 1, prev: c, dir }); queue.push(k);
       if (goals?.has(k)) near = Math.min(near, seen.get(k)!.d);
     }
@@ -206,8 +206,20 @@ function townTrip(g: Game, opts: Options, empties: number, spend: Spend): boolea
   g.modal = null;
   return g.dayCount === day && g.phase === 'farm' && goFace(g, SPAWN_LANE[0], SPAWN_LANE[1]);
 }
+/** The farmhouse door, from the lane, and the bed beside where the farmer wakes. */
+const DOOR: XY = [SPAWN.x, SPAWN.y - 1];
+const BED: XY = [BEDSIDE.x, BEDSIDE.y - 1];
+/** Out of the house in the morning: down through the doorway, below where they step in. */
+function goOut(g: Game) { goFace(g, INDOORS.x, INDOORS.y + 2); }
+/** In at the door and over to the bed, then sleep; if the day ends on the way, it ends there anyway. */
+function goToBed(g: Game) {
+  const day = g.dayCount;
+  if (!inHouse(g.player.x, g.player.y) && goFace(g, ...DOOR)) interact(g);
+  if (g.dayCount === day && inHouse(g.player.x, g.player.y) && goFace(g, ...BED)) interact(g);
+  if (g.dayCount === day && g.phase === 'farm') sleep(g);
+}
 /** Back on the farm's lane, by the house: where the day starts. */
-const SPAWN_LANE: XY = [3, 4];
+const SPAWN_LANE: XY = [SPAWN.x, SPAWN.y];
 
 /** Does the farm need a trip to town: nothing to sow with, or Sprinklers waiting to be bought? */
 function wantsTown(g: Game, opts: Options, empties: number): boolean {
@@ -258,6 +270,7 @@ function farmDay(g: Game, opts: Options, t: Tally, spend: Spend) {
   let trips = 0;
   const alive = () => g.dayCount === day && g.phase === 'farm';
   const lastDay = g.dayInWeek >= TUNING.weekDays;
+  if (inHouse(g.player.x, g.player.y)) goOut(g);
   if (g.basket.length) goToBin(g, false, t);
   if (!alive()) return;
   useForecasts(g);
@@ -406,7 +419,7 @@ export function play(seed: number, weeks: number, opts: Options = DEFAULTS, kit?
     for (let guard = 0; g.phase === 'farm' && guard < 20; guard++) {
       const day = g.dayCount;
       farmDay(g, opts, tally, spend);
-      if (g.phase === 'farm' && g.dayCount === day) sleep(g);
+      if (g.phase === 'farm' && g.dayCount === day) goToBed(g);
     }
     // the week's last night changes the phase, which the compiler can't see from the loop above
     let feast = 0;
