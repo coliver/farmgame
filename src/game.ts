@@ -99,7 +99,7 @@ function buildFarm(): Tile[] {
 }
 
 /** The farm's map, in its own coordinates, which are also the world's. */
-export const MAP = buildFarm();
+const MAP = buildFarm();
 
 /**
  * The road's course, as the points its middle passes through, from the east edge to the west:
@@ -196,7 +196,6 @@ export function screenAt(x: number, y: number): Screen | null {
   const sx = Math.floor(x / W), sy = Math.floor(y / H);
   return SCREENS.find(s => s.sx === sx && s.sy === sy) ?? null;
 }
-export const screenById = (id: ScreenId) => SCREENS.find(s => s.id === id)!;
 /** On the farm, where things can be grown and placed: any of its four screens. */
 export const onFarm = (x: number, y: number) => x >= 0 && y >= 0 && x < FARM_COLS && y < FARM_ROWS;
 /** Do two world tiles lie in the same region? The view scrolls within one and slides between them. */
@@ -324,7 +323,7 @@ export interface Game {
 
 // ---------------------------------------------------------------- rng
 
-export function rand(g: Game): number {
+function rand(g: Game): number {
   // mulberry32
   let t = (g.rngState = (g.rngState + 0x6d2b79f5) | 0);
   t = Math.imul(t ^ (t >>> 15), t | 1);
@@ -353,7 +352,7 @@ const seasonSeeds = (g: Game) => g.pouch.filter(s => inSeason(s.crop, seasonIdx(
 /** An unripe crop out of its season sleeps: it neither grows nor needs water, and wakes when its season returns. */
 export const isDormant = (g: Game, c: Growing) => !c.ripe && !inSeason(c.seed.crop, seasonIdx(g));
 /** The name of the next season a crop grows in, counting from the one after now. */
-export function wakesIn(g: Game, crop: CropId) {
+function wakesIn(g: Game, crop: CropId) {
   for (let k = 1; k <= 4; k++) {
     const s = ((seasonIdx(g) + k) % 4) as SeasonIdx;
     if (inSeason(crop, s)) return SEASON_NAMES[s];
@@ -536,7 +535,7 @@ export function refreshHand(g: Game) {
 // ---------------------------------------------------------------- time
 
 /** Is the clock running? Only while farming with no panel open, and not while the dev menu stops it. */
-export const clockRuns = (g: Game) => g.phase === 'farm' && !g.modal && !cheats.freeTime;
+const clockRuns = (g: Game) => g.phase === 'farm' && !g.modal && !cheats.freeTime;
 
 /**
  * Let `ms` of real time pass. A Long Day's still time is used first. Midnight brings a reminder,
@@ -668,7 +667,7 @@ function nudge(g: Game, axis: 'x' | 'y', s: number, dir: number) {
 // ---------------------------------------------------------------- actions: farming
 
 /** The meadow that the Cart clears next, if any is left. */
-export const nextLand = (g: Game) => LAND_ORDER.find(l => !g.land.includes(l)) ?? null;
+const nextLand = (g: Game) => LAND_ORDER.find(l => !g.land.includes(l)) ?? null;
 
 export function interact(g: Game) {
   const { x, y } = facingTile(g);
@@ -1045,12 +1044,18 @@ export function compostSeed(g: Game, i: number) {
   say(g, `Composted a ${CROPS[s.crop].name} seed. +1 fertiliser.`, 'good');
 }
 
+/** Takes one produce out of the basket, and out of the shipping selection with it. */
+function takeFromBasket(g: Game, uid: number) {
+  const i = g.basket.findIndex(p => p.uid === uid);
+  if (i < 0) return null;
+  g.shipSel = g.shipSel.filter(u => u !== uid);
+  return g.basket.splice(i, 1)[0];
+}
+
 export function compostProduce(g: Game, uid: number) {
   if (g.compostLeft <= 0) { deny(g, 'No compost charges left this week.'); return; }
-  const i = g.basket.findIndex(p => p.uid === uid);
-  if (i < 0) return;
-  const [p] = g.basket.splice(i, 1);
-  g.shipSel = g.shipSel.filter(u => u !== uid);
+  const p = takeFromBasket(g, uid);
+  if (!p) return;
   g.compostLeft--; g.fertiliser++;
   cue(g, 'compost');
   say(g, `Composted ${CROPS[p.crop].name}. +1 fertiliser.`, 'good');
@@ -1071,10 +1076,8 @@ export function buySeeds(g: Game, crop: CropId): boolean {
 
 /** At the compost heap, one produce goes back to being one seed. It uses no charge, but it is a poor price for the crop. */
 export function saveSeed(g: Game, uid: number) {
-  const i = g.basket.findIndex(p => p.uid === uid);
-  if (i < 0) return;
-  const [p] = g.basket.splice(i, 1);
-  g.shipSel = g.shipSel.filter(u => u !== uid);
+  const p = takeFromBasket(g, uid);
+  if (!p) return;
   g.pouch.push(newSeed(g, p.crop, 'none'));
   refreshHand(g);
   cue(g, 'harvest');

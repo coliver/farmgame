@@ -5,13 +5,12 @@ import {
   CROPS, EDITION_TEXT, FEASTS, FEAST_ORDER, FIXTURES, FORECASTS, HEIRLOOMS, WEATHER, LAND_ORDER, SEASON_NAMES, SHED_ORDER, TUNING, WORKS, WORK_ORDER, inSeason, seasonList,
   type CropId, type Edition, type FixtureId, type ForecastId, type FeastId, type HeirloomId, type WeatherId, type WorkId,
 } from './data';
+import { CROP_IDS, HEIRLOOM_IDS } from './almanac';
 import { LANE_Y, SCREENS, STORE, W, canSize, clearLand, cheats, clockText, dayLength, facingTile, wakeAt, plotAt, refreshHand, seasonIdx, setCalendar, yearOf, say, type Game, type Plot } from './game';
 
-const HEIRLOOM_IDS = Object.keys(HEIRLOOMS) as HeirloomId[];
 const FORECAST_IDS = Object.keys(FORECASTS) as ForecastId[];
 const WEATHER_IDS = Object.keys(WEATHER) as WeatherId[];
 const EDITIONS = Object.keys(EDITION_TEXT) as Edition[];
-const CROP_IDS = Object.keys(CROPS) as CropId[];
 
 // ---------------------------------------------------------------- cheats
 
@@ -37,7 +36,7 @@ export function giveSeeds(g: Game, crop: CropId, edition: Edition = 'none', coun
 }
 
 /** The plot on the tile the farmer faces, if it holds a crop. */
-export function facingPlot(g: Game): Plot | null {
+function facingPlot(g: Game): Plot | null {
   const { x, y } = facingTile(g);
   const plot = plotAt(g, x, y);
   return plot?.crop ? plot : null;

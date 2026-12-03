@@ -1,10 +1,9 @@
 // The works bought at the Cart, drawn in map coordinates over the static plate. Everything is a
 // pure function of time. Seasons: 0 Spring, 1 Summer, 2 Fall, 3 Winter.
+import { INK, SNOW } from './pen';
 import { wind } from './ambient';
 import { FEASTS, type FeastId, type WorkId } from './data';
 
-const INK = '#2b2118';
-const SNOW = '#fbf6ea';
 type Ctx = CanvasRenderingContext2D;
 
 export interface WorkScene { season: number; t: number; calm: boolean }

@@ -5,7 +5,7 @@ import { lampsAt } from './light';
 
 const T = 40; // tile size, kept equal to render.TILE
 
-export const POND = { x: 14 * T, y: T, w: 4 * T, h: 2 * T };
+const POND = { x: 14 * T, y: T, w: 4 * T, h: 2 * T };
 export const CHIMNEY = { x: 160, y: 34, w: 13 };
 export const WINDOWS = [{ x: 62, y: 120, w: 20, h: 18 }, { x: 162, y: 120, w: 20, h: 18 }];
 
@@ -63,18 +63,22 @@ function ripple(ctx: CanvasRenderingContext2D, x: number, y: number, len: number
   ctx.stroke();
 }
 
-function drawPond(ctx: CanvasRenderingContext2D, a: Ambience) {
-  const { t } = a;
-  ctx.save();
-  pondPath(ctx, 1); ctx.clip();
-  if (a.season === 3) {
-    // winter: the pond skins over with ice, scored with a few cracks
+/** Winter: the pond skins over with ice, scored with a few cracks. Clip to the pond first. */
+export function drawPondIce(ctx: CanvasRenderingContext2D) {
     ctx.fillStyle = 'rgba(226,236,245,0.72)'; ctx.fillRect(POND.x, POND.y, POND.w, POND.h);
     ctx.strokeStyle = 'rgba(52,70,107,0.5)'; ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(POND.x + 30, POND.y + 10); ctx.lineTo(POND.x + 52, POND.y + 34); ctx.lineTo(POND.x + 44, POND.y + 60);
     ctx.moveTo(POND.x + 52, POND.y + 34); ctx.lineTo(POND.x + 90, POND.y + 42); ctx.lineTo(POND.x + 120, POND.y + 30);
     ctx.stroke();
+}
+
+function drawPond(ctx: CanvasRenderingContext2D, a: Ambience) {
+  const { t } = a;
+  ctx.save();
+  pondPath(ctx, 1); ctx.clip();
+  if (a.season === 3) {
+    drawPondIce(ctx);
     ctx.restore();
     return;
   }
