@@ -240,6 +240,29 @@ function musicBar(at: number, dusk: boolean): Voice[] {
     const t = at + (i * BAR) / notes + (i ? (Math.random() - 0.5) * 0.12 : 0);
     out.push(tone('triangle', SCALE[step], 0.7, 0.04, t), tone('sine', SCALE[step] * 2, 0.35, 0.012, t));
   }
+  return out.concat(beatBar(at, dusk));
+}
+
+// A lofi beat under the tune: four lazy beats a bar (about 92 a minute), a soft dull kick, a
+// muffled snare on two and four, swung hats, and the odd crackle of an old record. At dusk the
+// hats drop out and it all plays quieter.
+const BEAT = BAR / 4;
+const SWING = 0.62; // the off-beat hat lands late, past the half
+/** A little timing slop, so the beat sits back like a played one, not a ticking one. */
+const lazy = () => (Math.random() - 0.3) * 0.025;
+const kick = (at: number, g: number) => [tone('sine', 105, 0.32, 0.28 * g, at, 42), noise(180, 0.05, 0.12 * g, at)];
+const snare = (at: number, g: number) => [noise(1500, 0.16, 0.2 * g, at, 900, 0.7), tone('triangle', 185, 0.07, 0.05 * g, at, 150)];
+const hat = (at: number, g: number) => noise(5200, 0.035, 0.07 * g, at, undefined, 2);
+
+function beatBar(at: number, dusk: boolean): Voice[] {
+  const g = dusk ? 0.55 : 1;
+  const b = (n: number) => at + n * BEAT + lazy();
+  const out: Voice[] = [...kick(b(0), g), ...snare(b(1), g), ...kick(b(2), g), ...snare(b(3), g)];
+  // now and then a late ghost kick, just before the third beat
+  if (Math.random() < 0.4) out.push(...kick(b(1 + SWING), g * 0.6));
+  if (!dusk) for (let n = 0; n < 4; n++) out.push(hat(b(n), 0.8), hat(b(n + SWING), 0.5));
+  // vinyl: a few faint pops
+  for (let i = 0, k = 2 + Math.floor(Math.random() * 4); i < k; i++) out.push(noise(3500, 0.008, 0.06, at + Math.random() * BAR, undefined, 0.5));
   return out;
 }
 
