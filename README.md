@@ -128,7 +128,13 @@ Open questions are in [GDD.md](GDD.md) §12.5. Prices were set with a simulated 
 | [src/orders.ts](src/orders.ts) | Sale prices and the weekly order board. Pure functions |
 | [src/almanac.ts](src/almanac.ts) | The Almanac's entries, sets and keepsakes. Pure functions |
 | [src/game.ts](src/game.ts) | Run state and rules. No DOM |
-| [src/render.ts](src/render.ts) | Canvas drawing: the farm, crops, placed things and the farmer |
+| [src/render.ts](src/render.ts) | Canvas drawing: paints the static background once, then frames each screen and the camera |
+| [src/scenery.ts](src/scenery.ts) | Drawing for the farm's scenery: thickets, bramble, trees, pond, house, bin, compost and well |
+| [src/crops.ts](src/crops.ts) | Drawing for crops, soil and plants |
+| [src/fixtures.ts](src/fixtures.ts) | Drawing for placed things and keepsakes |
+| [src/figure.ts](src/figure.ts) | Drawing for the farmer: action poses, tools, hats, the wardrobe portrait |
+| [src/icons.ts](src/icons.ts) | Small card pictures, drawn once from the painters |
+| [src/pen.ts](src/pen.ts) | Drawing basics shared by every painter: tile size, palette, hatching, a per-tile hash |
 | [src/works.ts](src/works.ts) | Drawing for the works bought at the Cart |
 | [src/ambient.ts](src/ambient.ts) | The moving layer: wind, water, smoke, seasonal motes, weather and light |
 | [src/farmer.ts](src/farmer.ts) | The farmer's looks and the remembered choice |

@@ -42,3 +42,11 @@ export function hatch(ctx: CanvasRenderingContext2D, x: number, y: number, w: nu
   for (let i = -h; i < w; i += gap) line(ctx, x + i, y + h, x + i + h, y);
   ctx.restore();
 }
+
+/** Each season repaints the plate: grass, foliage and the wildflowers in it. */
+export const SEASON_PAL = [
+  { grass: '#d9d3a4', ink: '#7d8f5a', leaves: ['#6f8350', '#5f7446'], flowers: ['#e9a6a0', '#fbf6ea'] },
+  { grass: '#d3d394', ink: '#6c8547', leaves: ['#5d7a3e', '#4f6a36'], flowers: ['#f1c84b', '#d36b4a'] },
+  { grass: '#dcc896', ink: '#9a7f4a', leaves: ['#c0702e', '#a4542a', '#b88a35'], flowers: ['#c08a2e'] },
+  { grass: '#e9e5da', ink: '#a8ab9a', leaves: ['#7f8c7c', '#6d7a6c'], flowers: [] as string[] },
+];
