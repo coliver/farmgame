@@ -7,7 +7,8 @@ import {
   clockText, facingTile, feastHosted, playerTile, sameRegion, sunUp, tick, walkBy, plotAt, seeAlmanac, sleep, toggleShip, untill, useForecast, walkable, type Dir, type Game,
 } from './game';
 import { PAGE_IDS, type PageId } from './almanac';
-import { CH, CW, SLIDE_MS, actFor, draw, drawPortrait, type View } from './render';
+import { CH, CW, SLIDE_MS, draw, type View } from './render';
+import { actFor, drawPortrait } from './figure';
 import { look, randomLook, replaceLook, setLook, type Part } from './farmer';
 import { loadGame, saveGame } from './save';
 import { devWanted } from './dev-flag';

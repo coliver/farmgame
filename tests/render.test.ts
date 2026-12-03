@@ -3,7 +3,9 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { CROPS, FIXTURES, type CropId, type Edition, type FixtureId } from '../src/data';
 import { FIELD, W, dayLength, newRun, plotAt, type Dir } from '../src/game';
 import { DEFAULT_LOOK, PARTS, PART_ORDER, type Look } from '../src/farmer';
-import { ACT_MS, CH, CW, SLIDE_MS, PORTRAIT_H, PORTRAIT_W, TILE, actFor, draw, drawPortrait, fixtureIcon, landIcon, viewAt, viewSize, type ActKind, type View } from '../src/render';
+import { ACT_MS, CH, CW, SLIDE_MS, TILE, draw, viewAt, viewSize, type ActKind, type View } from '../src/render';
+import { PORTRAIT_H, PORTRAIT_W, actFor, drawPortrait } from '../src/figure';
+import { fixtureIcon, landIcon } from '../src/icons';
 import { stubCanvas } from './dom';
 
 let calls: string[];

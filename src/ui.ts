@@ -10,7 +10,9 @@ import {
 } from './almanac';
 import { isMusicOn, isMuted } from './audio';
 import { PART_ORDER, PARTS, look, type Part } from './farmer';
-import { PORTRAIT_H, PORTRAIT_W, TILE, cropIcon, fixtureIcon, landIcon, viewAt, viewSize, workIcon } from './render';
+import { TILE, viewAt, viewSize } from './render';
+import { PORTRAIT_H, PORTRAIT_W } from './figure';
+import { cropIcon, fixtureIcon, landIcon, workIcon } from './icons';
 import { versionText } from './version';
 import { SORTS, sortMode, sortProduce, type SortMode } from './sort';
 import {

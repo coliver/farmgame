@@ -3,7 +3,8 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { FEAST_ORDER, WORKS, WORK_ORDER } from '../src/data';
 import { newRun } from '../src/game';
-import { draw, workIcon, type View } from '../src/render';
+import { draw, type View } from '../src/render';
+import { workIcon } from '../src/icons';
 import { stubCanvas } from './dom';
 
 let calls: string[];
