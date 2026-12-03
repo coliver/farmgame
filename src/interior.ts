@@ -1,5 +1,5 @@
 // Inside the farmhouse: one room, drawn in the same woodcut hand as the farm. The room is a still
-// plate (walls, floor, hearth, bed, table) and a live layer over it: the fire, the window's sky,
+// plate (walls, floor, hearth, bed) and a live layer over it: the fire, the window's sky,
 // the keepsakes and rosettes earned so far, and the light of the hour. Everything paints in the house screen's own coordinates.
 import { ROOM, type Fair } from './game';
 import { CROPS, KEEPSAKES, type KeepsakeId } from './data';
@@ -19,14 +19,13 @@ const OUT = { x0: ROOM.x0 * T, x1: (ROOM.x1 + 1) * T, y1: (ROOM.y1 + 1) * T };
 /** The walls are drawn a little in from their tiles' outer edge: this is the room as drawn, walls and all. */
 const BOX = { x0: OUT.x0 + 18, x1: OUT.x1 - 18, y0: WALL_TOP - 8, y1: F.y1 + 14 };
 const HEARTH = { x: ROOM.hearth.x * T, open: { x0: ROOM.hearth.x * T + 14, x1: ROOM.hearth.x * T + 66, y0: F.y0 - 40, y1: F.y0 } };
-const WIN = { x0: ROOM.window.x * T + 6, x1: ROOM.window.x * T + 34, y0: F.y0 - 70, y1: F.y0 - 22 };
+const WIN = { x0: ROOM.window.x * T + 2, x1: ROOM.window.x * T + 38, y0: F.y0 - 76, y1: F.y0 - 24 };
 /** The rosette board: two across, four down, the newest at the top left. */
 const BOARD = { x0: ROOM.rosettes.x * T + 2, x1: ROOM.rosettes.x * T + 38, y0: F.y0 - 108, y1: F.y0 - 14 };
 const ROSETTE_ROWS = 4;
 /** Two shelves of three keepsakes each, every keepsake in its own place. */
 const SHELF = { x0: ROOM.shelf.x * T + 4, x1: (ROOM.shelf.x + 2) * T - 4, boards: [F.y0 - 72, F.y0 - 24] };
 const KEEPSAKE_SCALE = 0.6;
-const CANDLE = { x: ROOM.table.x * T + 52, y: ROOM.table.y * T + 8 };
 
 const plates = new Map<number, HTMLCanvasElement>();
 /** The room's still plate, painted once for each scale it is shown at. */
@@ -57,15 +56,12 @@ function paintRoom(ctx: Ctx) {
   floor(ctx);
   backWall(ctx);
   sideAndFrontWalls(ctx);
-  rug(ctx);
   hearth(ctx);
   windowFrame(ctx);
   rosetteBoard(ctx);
   shelves(ctx);
   pegs(ctx);
-  armchair(ctx);
   bed(ctx);
-  table(ctx);
 }
 
 /** Wide boards running across the room, their joins staggered, worn paler down the middle. */
@@ -93,7 +89,7 @@ function backWall(ctx: Ctx) {
   ctx.fillStyle = 'rgba(160,130,90,0.12)';
   for (let i = 0; i < 40; i++) ctx.fillRect(F.x0 + hash(i, 1) * (F.x1 - F.x0), y0 + hash(i, 2) * (y1 - y0), 3, 1.5);
   ctx.fillStyle = BEAM;
-  for (const x of [F.x0 + 240, F.x1 - 4]) { ctx.fillRect(x - 2, y0, 6, y1 - y0); ctx.lineWidth = 1; ctx.strokeRect(x - 2, y0, 6, y1 - y0); }
+  for (const x of [ROOM.bed.x * T, F.x1 - 4]) { ctx.fillRect(x - 2, y0, 6, y1 - y0); ctx.lineWidth = 1; ctx.strokeRect(x - 2, y0, 6, y1 - y0); }
   rect(ctx, F.x0, y0, F.x1 - F.x0, 9, BEAM, 1.2);
   rect(ctx, F.x0, y1 - 6, F.x1 - F.x0, 6, '#7a5636', 1);
   // the floor meets the wall in shadow
@@ -124,23 +120,6 @@ function sideAndFrontWalls(ctx: Ctx) {
   const g = ctx.createLinearGradient(0, fy + 14, 0, fy - 30);
   g.addColorStop(0, 'rgba(255,238,200,0.4)'); g.addColorStop(1, 'rgba(255,238,200,0)');
   ctx.fillStyle = g; ctx.fillRect(dx + 2, fy - 30, T - 4, 44);
-}
-
-/** A round rag rug before the hearth, in rings of madder, ochre and indigo. */
-function rug(ctx: Ctx) {
-  const x = HEARTH.x + 52, y = F.y0 + 62;
-  shadow(ctx, x + 2, y + 3, 60, 20, 0.15);
-  const rings = ['#9c3b2a', '#c08a2e', '#efe3c8', '#34466b', '#c08a2e', '#9c3b2a'];
-  rings.forEach((col, i) => {
-    const k = 1 - i / rings.length;
-    ctx.fillStyle = col; ctx.beginPath(); ctx.ellipse(x, y, 58 * k, 20 * k, 0, 0, Math.PI * 2); ctx.fill();
-  });
-  ctx.strokeStyle = INK; ctx.lineWidth = 1.3; ctx.beginPath(); ctx.ellipse(x, y, 58, 20, 0, 0, Math.PI * 2); ctx.stroke();
-  ctx.strokeStyle = 'rgba(43,33,24,0.3)'; ctx.lineWidth = 0.6;
-  for (let i = 1; i < rings.length; i++) {
-    const k = 1 - i / rings.length;
-    ctx.beginPath(); ctx.ellipse(x, y, 58 * k, 20 * k, 0, 0, Math.PI * 2); ctx.stroke();
-  }
 }
 
 /** A stone chimney breast with an arched fireplace, a hearthstone, fire-irons and a kettle. */
@@ -179,17 +158,6 @@ function hearth(ctx: Ctx) {
 function windowFrame(ctx: Ctx) {
   const w = WIN;
   ctx.strokeStyle = INK; ctx.lineWidth = 2.4; ctx.strokeRect(w.x0, w.y0, w.x1 - w.x0, w.y1 - w.y0);
-  // curtains gathered back each side
-  ctx.fillStyle = '#9c3b2a';
-  for (const [x, d] of [[w.x0 - 10, 1], [w.x1 + 10, -1]] as const) {
-    ctx.beginPath(); ctx.moveTo(x, w.y0 - 6); ctx.lineTo(x + d * 16, w.y0 - 6);
-    ctx.quadraticCurveTo(x + d * 4, w.y0 + 20, x + d * 6, w.y1 + 6); ctx.lineTo(x, w.y1 + 6); ctx.closePath();
-    ctx.fill(); ctx.lineWidth = 1.2; ctx.stroke();
-    ctx.strokeStyle = 'rgba(43,33,24,0.4)'; ctx.lineWidth = 0.7;
-    line(ctx, x + d * 4, w.y0 - 4, x + d * 3, w.y1 + 4); line(ctx, x + d * 8, w.y0 - 4, x + d * 5, w.y1 + 4);
-    ctx.strokeStyle = INK;
-  }
-  rect(ctx, w.x0 - 14, w.y0 - 9, w.x1 - w.x0 + 28, 5, BEAM, 1);
   rect(ctx, w.x0 - 6, w.y1, w.x1 - w.x0 + 12, 6, '#7a5636', 1.2);
 }
 
@@ -227,17 +195,6 @@ function pegs(ctx: Ctx) {
   ctx.fillStyle = C.madder; ctx.fillRect(x + 25.5, y + 3, 13, 2);
 }
 
-/** A high-backed armchair, turned to the fire. */
-function armchair(ctx: Ctx) {
-  const x = ROOM.chair.x * T, y = ROOM.chair.y * T;
-  shadow(ctx, x + 22, y + 36, 16, 4);
-  rect(ctx, x + 22, y - 10, 11, 42, '#6f8350', 1.5); // the back, against the right
-  rect(ctx, x + 6, y + 10, 22, 20, '#7d9460', 1.5);  // the seat
-  rect(ctx, x + 6, y + 4, 24, 7, '#5f7446', 1.2);    // arms
-  rect(ctx, x + 6, y + 28, 24, 7, '#5f7446', 1.2);
-  ctx.fillStyle = '#efe3c8'; ctx.fillRect(x + 23, y - 6, 9, 9); ctx.strokeRect(x + 23, y - 6, 9, 9); // an antimacassar
-}
-
 /** A wooden bed under a patchwork quilt, its headboard against the wall. */
 function bed(ctx: Ctx) {
   const x0 = ROOM.bed.x * T + 3, x1 = (ROOM.bed.x + 2) * T - 3, y0 = ROOM.bed.y * T, y1 = (ROOM.bed.y + 2) * T - 4;
@@ -265,31 +222,6 @@ function bed(ctx: Ctx) {
   rect(ctx, x0, y1, x1 - x0, 5, '#6b4a2e', 1.5); // footboard
 }
 
-/** A plain table with a chair at each end; a loaf, a jug and a candle on it. */
-function table(ctx: Ctx) {
-  const x0 = ROOM.table.x * T + 2, x1 = (ROOM.table.x + 2) * T - 2, y0 = ROOM.table.y * T + 6, y1 = (ROOM.table.y + 1) * T - 4;
-  for (const [cx, d] of [[x0 - 34, 1], [x1 + 6, -1]] as const) {
-    shadow(ctx, cx + 14, y1 + 2, 12, 3.5);
-    rect(ctx, cx + 4, y0 + 6, 22, 22, '#8a6440', 1.4);
-    rect(ctx, d > 0 ? cx + 2 : cx + 22, y0 - 8, 6, 36, '#6b4a2e', 1.4); // the back, away from the table
-  }
-  shadow(ctx, (x0 + x1) / 2 + 4, y1 + 3, (x1 - x0) / 2 + 2, 5);
-  rect(ctx, x0 + 4, y1 - 4, 5, 8, '#6b4a2e', 1); rect(ctx, x1 - 9, y1 - 4, 5, 8, '#6b4a2e', 1);
-  rect(ctx, x0, y0, x1 - x0, y1 - y0, '#a0764a', 2);
-  ctx.strokeStyle = 'rgba(60,38,20,0.5)'; ctx.lineWidth = 0.8;
-  line(ctx, x0, y0 + 10, x1, y0 + 10); line(ctx, x0, y0 + 20, x1, y0 + 20);
-  // a cloth runner, a loaf on a board, a jug
-  ctx.fillStyle = 'rgba(239,227,200,0.85)'; ctx.fillRect(x0 + 18, y0 + 1, 30, y1 - y0 - 2);
-  rect(ctx, x0 + 8, y0 + 8, 20, 12, '#c9a66b', 0.8);
-  ctx.fillStyle = '#c08a2e'; ctx.strokeStyle = INK; ctx.lineWidth = 1;
-  ctx.beginPath(); ctx.ellipse(x0 + 18, y0 + 13, 8, 5, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-  line(ctx, x0 + 14, y0 + 10, x0 + 16, y0 + 16); line(ctx, x0 + 19, y0 + 9, x0 + 21, y0 + 16);
-  rect(ctx, x0 + 34, y0 + 4, 9, 12, '#34466b', 1);
-  // the candle in its holder
-  ctx.fillStyle = '#c08a2e'; ctx.beginPath(); ctx.ellipse(CANDLE.x, CANDLE.y + 8, 6, 3, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-  rect(ctx, CANDLE.x - 2, CANDLE.y - 2, 4, 10, '#fbf6ea', 0.8);
-}
-
 /** What the live layer needs: the hour, the weather, the time, and whether to keep still. */
 export interface RoomScene {
   day: number; sky?: string; t: number; calm: boolean; season: number;
@@ -299,6 +231,34 @@ export interface RoomScene {
 /** The room's still plate. */
 export function drawRoom(ctx: Ctx, scale: number) {
   ctx.drawImage(plate(scale), 0, 0, 20 * T, 13 * T);
+}
+
+/** The curtains and their rod, painted after the glass so they hang in front of it. */
+function curtains(ctx: Ctx) {
+  const w = WIN;
+  // curtains hung from the rod, over the edges of the glass, and tied back
+  const cx = (w.x0 + w.x1) / 2, top = w.y0 - 3, bottom = w.y1 + 4, tie = w.y0 + (w.y1 - w.y0) * 0.58;
+  for (const d of [1, -1]) {
+    ctx.save();
+    ctx.translate(cx, 0); ctx.scale(d, 1); ctx.translate(-cx, 0); // the right one is the left mirrored
+    const xo = w.x0 - 12, xi = w.x0 + 8, xt = w.x0 - 3;
+    ctx.fillStyle = '#9c3b2a'; ctx.strokeStyle = INK; ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.moveTo(xo, top); ctx.lineTo(xi, top);
+    ctx.quadraticCurveTo(xi, tie - 12, xt, tie);
+    ctx.quadraticCurveTo(xt + 4, tie + 8, xt + 7, bottom);
+    ctx.lineTo(xo, bottom); ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    // folds, gathered into the tie
+    ctx.strokeStyle = 'rgba(43,33,24,0.4)'; ctx.lineWidth = 0.7;
+    for (const k of [0.3, 0.65]) {
+      ctx.beginPath(); ctx.moveTo(xo + (xi - xo) * k, top + 1); ctx.quadraticCurveTo(xo + (xt - xo) * k + 2, tie - 10, xo + (xt - xo) * k, tie);
+      ctx.lineTo(xo + (xt + 6 - xo) * k, bottom - 1); ctx.stroke();
+    }
+    rect(ctx, xo - 1, tie - 2, xt - xo + 3, 4, '#c08a2e', 0.9);
+    ctx.restore();
+  }
+  rect(ctx, w.x0 - 16, w.y0 - 5, w.x1 - w.x0 + 32, 4, BEAM, 1);
 }
 
 /** Before the farmer: the sky in the window, the fire, and daylight on the floor. */
@@ -331,6 +291,7 @@ export function drawRoomLive(ctx: Ctx, s: RoomScene) {
   ctx.strokeStyle = INK; ctx.lineWidth = 1.2;
   line(ctx, (w.x0 + w.x1) / 2, w.y0, (w.x0 + w.x1) / 2, w.y1); line(ctx, w.x0, (w.y0 + w.y1) / 2, w.x1, (w.y0 + w.y1) / 2);
   ctx.lineWidth = 2.4; ctx.strokeRect(w.x0, w.y0, w.x1 - w.x0, w.y1 - w.y0);
+  curtains(ctx);
   // daylight falls through the window onto the floor
   const day = (1 - night) * (s.sky ? 0.5 : 1);
   if (day > 0.02) {
@@ -427,14 +388,6 @@ export function drawRoomLight(ctx: Ctx, s: RoomScene) {
     ctx.fillStyle = g; ctx.fillRect(x - r, y - r, 2 * r, 2 * r);
   };
   glowAt(hx, hy, 190 * flick, (0.18 + 0.32 * night) * flick);
-  if (night > 0.01) {
-    glowAt(CANDLE.x, CANDLE.y, 90, 0.35 * night);
-    // the candle is lit
-    ctx.globalCompositeOperation = 'source-over';
-    ctx.fillStyle = `rgba(255,214,110,${night})`;
-    const sway = s.calm ? 0 : Math.sin(s.t / 160) * 0.8;
-    ctx.beginPath(); ctx.ellipse(CANDLE.x + sway * 0.5, CANDLE.y - 6, 2, 4, sway * 0.1, 0, Math.PI * 2); ctx.fill();
-  }
   ctx.restore();
 }
 

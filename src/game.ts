@@ -24,7 +24,7 @@ export const plotIndex = (x: number, y: number) => y * FARM_COLS + x;
 /** `brush` is the bramble on land not yet cleared: field once it is. */
 export type Tile = 'grass' | 'field' | 'path' | 'tree' | 'house' | 'door' | 'bin' | 'compost' | 'well' | 'pond' | 'brush'
   | 'store' | 'storeDoor' | 'sign' | 'fountain' | 'cottage' | 'orchard' | 'ruin'
-  | 'wall' | 'floor' | 'doorway' | 'hearth' | 'bed' | 'table' | 'chair' | 'shelf' | 'rosettes';
+  | 'wall' | 'floor' | 'doorway' | 'hearth' | 'bed' | 'shelf' | 'rosettes';
 export const FIELD = { x0: 4, x1: 15, y0: 6, y1: 11 };
 export const SPAWN = { x: 3, y: 4 };
 
@@ -186,16 +186,14 @@ const COTTAGES: [number, number][] = [[2, 6], [15, 5]];
  * (the back wall three tiles tall), and past them is nothing. The doorway is in the front wall.
  */
 export const ROOM = {
-  x0: 5, x1: 14, y0: 1, y1: 9, // the walls' outer edge
-  floor: { x0: 6, x1: 13, y0: 4, y1: 8 },
-  doorway: { x: 10, y: 9 },
-  hearth: { x: 6, y: 4 }, // two wide, under the chimney breast
-  chair: { x: 8, y: 4 },
-  bed: { x: 12, y: 4 },   // two wide and two long, its head to the back wall
-  table: { x: 7, y: 7 },  // two wide, a chair at each end
-  window: { x: 8 },       // in the back wall over the armchair, as are the two below
+  x0: 3, x1: 16, y0: 1, y1: 10, // the walls' outer edge
+  floor: { x0: 4, x1: 15, y0: 4, y1: 9 },
+  doorway: { x: 10, y: 10 },
+  hearth: { x: 4, y: 4 }, // two wide, under the chimney breast
+  bed: { x: 14, y: 4 },   // two wide and two long, its head to the back wall
+  window: { x: 7 },       // in the back wall, as are the two below
   rosettes: { x: 9 },     // a board with a rosette for each harvest fair
-  shelf: { x: 10 },       // two wide: shelves with the keepsakes on them
+  shelf: { x: 11 },       // two wide: shelves with the keepsakes on them
 };
 function buildHouse(): Tile[] {
   const m: Tile[] = new Array(W * H).fill('wall');
@@ -205,12 +203,8 @@ function buildHouse(): Tile[] {
   set(ROOM.doorway.x, ROOM.doorway.y, 'doorway');
   for (let dx = 0; dx < 2; dx++) {
     set(ROOM.hearth.x + dx, ROOM.hearth.y, 'hearth');
-    set(ROOM.table.x + dx, ROOM.table.y, 'table');
     for (let dy = 0; dy < 2; dy++) set(ROOM.bed.x + dx, ROOM.bed.y + dy, 'bed');
   }
-  set(ROOM.table.x - 1, ROOM.table.y, 'chair');
-  set(ROOM.table.x + 2, ROOM.table.y, 'chair');
-  set(ROOM.chair.x, ROOM.chair.y, 'chair');
   set(ROOM.rosettes.x, ROOM.floor.y0 - 1, 'rosettes');
   set(ROOM.shelf.x, ROOM.floor.y0 - 1, 'shelf');
   set(ROOM.shelf.x + 1, ROOM.floor.y0 - 1, 'shelf');
@@ -464,7 +458,7 @@ const DIRS: Record<Dir, { dx: number; dy: number }> = {
   up: { dx: 0, dy: -1 }, down: { dx: 0, dy: 1 }, left: { dx: -1, dy: 0 }, right: { dx: 1, dy: 0 },
 };
 const SOLID: Tile[] = ['tree', 'house', 'door', 'bin', 'compost', 'well', 'pond', 'brush', 'store', 'storeDoor', 'sign', 'fountain', 'cottage', 'orchard', 'ruin',
-  'wall', 'hearth', 'bed', 'table', 'chair', 'shelf', 'rosettes'];
+  'wall', 'hearth', 'bed', 'shelf', 'rosettes'];
 export const walkable = (g: Game, x: number, y: number) => {
   const f = fixtureAt(g, x, y);
   return !SOLID.includes(groundAt(g, x, y)) && !(f && FIXTURES[f.id].solid) && !decorSolid(g.works, x, y);
