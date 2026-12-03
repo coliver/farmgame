@@ -1,7 +1,9 @@
 // Inside the farmhouse: one room, drawn in the same woodcut hand as the farm. The room is a still
 // plate (walls, floor, hearth, bed, table) and a live layer over it: the fire, the window's sky,
-// and the light of the hour. Everything paints in the house screen's own coordinates.
-import { ROOM } from './game';
+// the keepsakes and rosettes earned so far, and the light of the hour. Everything paints in the house screen's own coordinates.
+import { ROOM, type Fair } from './game';
+import { CROPS, KEEPSAKES, type KeepsakeId } from './data';
+import { drawFixture } from './fixtures';
 import { C, INK, TILE, hash, hatch, line } from './pen';
 import { gradeAt, lampsAt } from './light';
 
@@ -16,8 +18,14 @@ const WALL_TOP = (ROOM.y0) * T;
 const OUT = { x0: ROOM.x0 * T, x1: (ROOM.x1 + 1) * T, y1: (ROOM.y1 + 1) * T };
 /** The walls are drawn a little in from their tiles' outer edge: this is the room as drawn, walls and all. */
 const BOX = { x0: OUT.x0 + 18, x1: OUT.x1 - 18, y0: WALL_TOP - 8, y1: F.y1 + 14 };
-const HEARTH = { x: ROOM.hearth.x * T, open: { x0: ROOM.hearth.x * T + 14, x1: ROOM.hearth.x * T + 66, y0: WALL_TOP + 40, y1: F.y0 } };
-const WIN = { x0: ROOM.window.x * T + 14, x1: ROOM.window.x * T + 66, y0: WALL_TOP + 16, y1: WALL_TOP + 58 };
+const HEARTH = { x: ROOM.hearth.x * T, open: { x0: ROOM.hearth.x * T + 14, x1: ROOM.hearth.x * T + 66, y0: F.y0 - 40, y1: F.y0 } };
+const WIN = { x0: ROOM.window.x * T + 6, x1: ROOM.window.x * T + 34, y0: F.y0 - 70, y1: F.y0 - 22 };
+/** The rosette board: two across, four down, the newest at the top left. */
+const BOARD = { x0: ROOM.rosettes.x * T + 2, x1: ROOM.rosettes.x * T + 38, y0: F.y0 - 108, y1: F.y0 - 14 };
+const ROSETTE_ROWS = 4;
+/** Two shelves of three keepsakes each, every keepsake in its own place. */
+const SHELF = { x0: ROOM.shelf.x * T + 4, x1: (ROOM.shelf.x + 2) * T - 4, boards: [F.y0 - 72, F.y0 - 24] };
+const KEEPSAKE_SCALE = 0.6;
 const CANDLE = { x: ROOM.table.x * T + 52, y: ROOM.table.y * T + 8 };
 
 const plates = new Map<number, HTMLCanvasElement>();
@@ -52,6 +60,8 @@ function paintRoom(ctx: Ctx) {
   rug(ctx);
   hearth(ctx);
   windowFrame(ctx);
+  rosetteBoard(ctx);
+  shelves(ctx);
   pegs(ctx);
   armchair(ctx);
   bed(ctx);
@@ -83,7 +93,7 @@ function backWall(ctx: Ctx) {
   ctx.fillStyle = 'rgba(160,130,90,0.12)';
   for (let i = 0; i < 40; i++) ctx.fillRect(F.x0 + hash(i, 1) * (F.x1 - F.x0), y0 + hash(i, 2) * (y1 - y0), 3, 1.5);
   ctx.fillStyle = BEAM;
-  for (const x of [F.x0 + 96, F.x0 + 192, F.x1 - 4]) { ctx.fillRect(x - 2, y0, 6, y1 - y0); ctx.lineWidth = 1; ctx.strokeRect(x - 2, y0, 6, y1 - y0); }
+  for (const x of [F.x0 + 240, F.x1 - 4]) { ctx.fillRect(x - 2, y0, 6, y1 - y0); ctx.lineWidth = 1; ctx.strokeRect(x - 2, y0, 6, y1 - y0); }
   rect(ctx, F.x0, y0, F.x1 - F.x0, 9, BEAM, 1.2);
   rect(ctx, F.x0, y1 - 6, F.x1 - F.x0, 6, '#7a5636', 1);
   // the floor meets the wall in shadow
@@ -188,9 +198,31 @@ function windowFrame(ctx: Ctx) {
   }
 }
 
-/** Pegs by the door with a hat and a coat on them. */
+/** A board covered in green baize, in a frame, for the fair rosettes. */
+function rosetteBoard(ctx: Ctx) {
+  const b = BOARD;
+  rect(ctx, b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0, '#6b4a2e', 1.8);
+  rect(ctx, b.x0 + 3, b.y0 + 3, b.x1 - b.x0 - 6, b.y1 - b.y0 - 6, '#5f7446', 1);
+  hatch(ctx, b.x0 + 3, b.y0 + 3, b.x1 - b.x0 - 6, b.y1 - b.y0 - 6, 4, 'rgba(30,40,20,0.18)');
+  ctx.fillStyle = INK; ctx.fillRect((b.x0 + b.x1) / 2 - 1, b.y0 - 6, 2, 6); // its nail
+}
+
+/** Three plain shelves on brackets. The keepsakes stand on them, drawn live. */
+function shelves(ctx: Ctx) {
+  for (const y of SHELF.boards) {
+    rect(ctx, SHELF.x0, y, SHELF.x1 - SHELF.x0, 4, '#7a5636', 1.1);
+    ctx.fillStyle = 'rgba(40,28,18,0.18)'; ctx.fillRect(SHELF.x0 + 1, y + 4, SHELF.x1 - SHELF.x0 - 2, 3);
+    // a bracket under each end
+    ctx.fillStyle = '#6b4a2e'; ctx.strokeStyle = INK; ctx.lineWidth = 0.9;
+    for (const x of [SHELF.x0 + 3, SHELF.x1 - 3]) {
+      ctx.beginPath(); ctx.moveTo(x - 2, y + 4); ctx.lineTo(x + 2, y + 4); ctx.lineTo(x, y + 11); ctx.closePath(); ctx.fill(); ctx.stroke();
+    }
+  }
+}
+
+/** Pegs above the bed with a coat and a spare straw hat on them. */
 function pegs(ctx: Ctx) {
-  const x = ROOM.doorway.x * T + 50, y = WALL_TOP + 30;
+  const x = ROOM.bed.x * T + 18, y = F.y0 - 96;
   rect(ctx, x, y, 44, 5, BEAM, 1);
   ctx.fillStyle = '#7a8a5c'; ctx.strokeStyle = INK; ctx.lineWidth = 1.2;
   ctx.beginPath(); ctx.moveTo(x + 8, y + 4); ctx.lineTo(x + 2, y + 40); ctx.lineTo(x + 20, y + 42); ctx.lineTo(x + 14, y + 4); ctx.closePath(); ctx.fill(); ctx.stroke();
@@ -264,7 +296,10 @@ function table(ctx: Ctx) {
 }
 
 /** What the live layer needs: the hour, the weather, the time, and whether to keep still. */
-export interface RoomScene { day: number; sky?: string; t: number; calm: boolean; season: number }
+export interface RoomScene {
+  day: number; sky?: string; t: number; calm: boolean; season: number;
+  keepsakes: readonly KeepsakeId[]; fairs: readonly Fair[];
+}
 
 /** The room's still plate. */
 export function drawRoom(ctx: Ctx, scale: number) {
@@ -286,14 +321,14 @@ export function drawRoomLive(ctx: Ctx, s: RoomScene) {
   ctx.fillRect(w.x0 + 1, w.y1 - 10, w.x1 - w.x0 - 2, 9);
   if (night > 0.3 && !s.sky) {
     ctx.fillStyle = `rgba(255,250,220,${night})`;
-    for (let i = 0; i < 6; i++) ctx.fillRect(w.x0 + 4 + hash(i, 1) * 44, w.y0 + 3 + hash(i, 2) * 24, 1.5, 1.5);
+    for (let i = 0; i < 6; i++) ctx.fillRect(w.x0 + 3 + hash(i, 1) * (w.x1 - w.x0 - 6), w.y0 + 3 + hash(i, 2) * (w.y1 - w.y0) * 0.6, 1.5, 1.5);
   }
   if (s.sky === 'showers' || s.sky === 'snow') {
     ctx.strokeStyle = s.sky === 'snow' ? 'rgba(255,255,255,0.9)' : 'rgba(230,236,245,0.7)'; ctx.lineWidth = 1;
     const fall = s.calm ? 0 : s.t / (s.sky === 'snow' ? 60 : 12);
     ctx.save(); ctx.beginPath(); ctx.rect(w.x0, w.y0, w.x1 - w.x0, w.y1 - w.y0); ctx.clip();
     for (let i = 0; i < 9; i++) {
-      const x = w.x0 + hash(i, 4) * 52, y = w.y0 + ((hash(i, 5) * 42 + fall) % 42);
+      const hh = w.y1 - w.y0, x = w.x0 + hash(i, 4) * (w.x1 - w.x0), y = w.y0 + ((hash(i, 5) * hh + fall) % hh);
       if (s.sky === 'snow') ctx.strokeRect(x, y, 1, 1); else line(ctx, x, y, x - 2, y + 6);
     }
     ctx.restore();
@@ -313,6 +348,49 @@ export function drawRoomLive(ctx: Ctx, s: RoomScene) {
     ctx.restore();
   }
   fire(ctx, s);
+  keepsakes(ctx, s);
+  rosettes(ctx, s.fairs);
+}
+
+/** Each keepsake earned, in miniature, in its own place on the shelves. */
+function keepsakes(ctx: Ctx, s: RoomScene) {
+  const k = KEEPSAKE_SCALE, slot = (SHELF.x1 - SHELF.x0) / 3;
+  KEEPSAKES.forEach((id, i) => {
+    if (!s.keepsakes.includes(id)) return;
+    const cx = SHELF.x0 + slot * (i % 3 + 0.5), base = SHELF.boards[Math.floor(i / 3)];
+    ctx.save();
+    ctx.translate(cx - k * T / 2, base - k * (T - 4));
+    ctx.scale(k, k);
+    drawFixture(ctx, id, 0, 0, { season: s.season, t: s.t, calm: true, day: 0 });
+    ctx.restore();
+  });
+}
+
+/** The ribbon on a rosette tells the best in show's quality; its middle is the crop's colour. */
+const RIBBON = ['#34466b', '#9aa6b8', '#c08a2e', '#7a5a9c'];
+/** A rosette for each fair: the newest eight, newest first. */
+function rosettes(ctx: Ctx, fairs: readonly Fair[]) {
+  const shown = fairs.slice(-2 * ROSETTE_ROWS).reverse();
+  const b = BOARD;
+  shown.forEach((f, i) => {
+    const x = i % 2 ? b.x1 - 10 : b.x0 + 10, y = b.y0 + 14 + Math.floor(i / 2) * ((b.y1 - b.y0 - 22) / (ROSETTE_ROWS - 1) - 2);
+    const ribbon = f.best ? RIBBON[f.best.quality] : C.madder;
+    // two tails, notched
+    ctx.fillStyle = ribbon; ctx.strokeStyle = INK; ctx.lineWidth = 0.8;
+    for (const d of [-1, 1]) {
+      ctx.beginPath(); ctx.moveTo(x + d * 1, y); ctx.lineTo(x + d * 5, y + 13); ctx.lineTo(x + d * 3, y + 11); ctx.lineTo(x + d * 1.5, y + 13.5); ctx.lineTo(x - d * 1.5, y + 2); ctx.closePath();
+      ctx.fill(); ctx.stroke();
+    }
+    // the pleated ring
+    ctx.beginPath();
+    for (let a = 0; a <= 24; a++) {
+      const r = a % 2 ? 6.5 : 7.5, th = (a / 24) * Math.PI * 2;
+      ctx.lineTo(x + Math.cos(th) * r, y + Math.sin(th) * r);
+    }
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = f.best ? CROPS[f.best.crop].color : '#efe3c8';
+    ctx.beginPath(); ctx.arc(x, y, 3.4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  });
 }
 
 /** Flames in the fireplace, licking up from the logs. */

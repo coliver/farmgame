@@ -1,10 +1,10 @@
 // Autosave to this browser: one run at a time, under a single key.
-import { FARM_COLS, FARM_ROWS, H, SPAWN, W, beginAlmanac, groundAt, newRun, playerTile, type Game, type Seed } from './game';
+import { FARM_COLS, FARM_ROWS, H, SPAWN, W, beginAlmanac, groundAt, newRun, playerTile, seasonIdx, yearOf, type Game, type Seed } from './game';
 import { newAlmanac } from './almanac';
-import type { FixtureId, HeirloomId } from './data';
+import { TUNING, type FixtureId, type HeirloomId } from './data';
 
 const KEY = 'yield.save';
-const VERSION = 8; // bump when saved runs can no longer be read correctly (2: orders replaced quotas; 3: seasons; 4: heirlooms and the homestead; 5: the Almanac; 6: works; 7: feasts; 8: plots across a 2 × 2 farm)
+const VERSION = 9; // bump when saved runs can no longer be read correctly (2: orders replaced quotas; 3: seasons; 4: heirlooms and the homestead; 5: the Almanac; 6: works; 7: feasts; 8: plots across a 2 × 2 farm; 9: past fairs)
 
 export function saveGame(g: Game) {
   try { localStorage.setItem(KEY, JSON.stringify({ version: VERSION, game: g })); }
@@ -15,7 +15,7 @@ export function saveGame(g: Game) {
 export function loadGame(): Game | null {
   try {
     const data = JSON.parse(localStorage.getItem(KEY) ?? 'null');
-    if (![2, 3, 4, 5, 6, 7, VERSION].includes(data?.version)) return null;
+    if (![2, 3, 4, 5, 6, 7, 8, VERSION].includes(data?.version)) return null;
     const g = data.game as Game;
     if (data.version === 2) fromVersion2(g);
     if (data.version <= 3) fromVersion3(g);
@@ -24,6 +24,7 @@ export function loadGame(): Game | null {
     if (data.version <= 5) g.works = {};
     if (data.version <= 6) g.feasts = [];
     if (data.version <= 7) widenPlots(g);
+    if (data.version <= 8) g.fairs = pastFairs(g);
     if (!Object.keys(newRun(0)).every(key => key in g)) return null; // saved before a field existed
     renameSeedMaker(g);
     dropSeedTin(g);
@@ -70,6 +71,18 @@ function fromVersion3(g: Game) {
   delete old.charms; delete old.fixtureInv;
   // Bramble now grows where a few trees stood: a farmer standing there goes home.
   if (groundAt(g, playerTile(g).x, playerTile(g).y) === 'brush') g.player = { ...SPAWN, facing: 'down' };
+}
+
+/**
+ * Fairs were not recorded before: each year already closed gets a rosette, with no produce named
+ * except for a fair still on, whose best is known.
+ */
+function pastFairs(g: Game): Game['fairs'] {
+  // the year turns when the Cart after its fair is left, so a fair or that Cart still on means this year's was held
+  const closing = !!g.fair || (g.phase === 'shop' && seasonIdx(g) === 3 && g.week >= TUNING.weeksPerSeason);
+  const held = yearOf(g) - 1 + (closing ? 1 : 0);
+  return Array.from({ length: Math.max(0, held) }, (_, i) =>
+    ({ year: i + 1, best: g.fair && g.fair.year === i + 1 ? g.fair.best : null }));
 }
 
 /** The farm was one screen of plots, indexed 20 across: lay them into the 2 × 2 farm's 40 across. */

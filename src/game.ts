@@ -1,7 +1,7 @@
 // Run state and all rules that mutate it. No DOM here.
 import { decorSolid } from './works';
 import {
-  CROPS, FEASTS, FEAST_ORDER, FIXTURES, FORECASTS, HEIRLOOMS, HOMESTEAD, LAND, LAND_ORDER, SEASON_NAMES, SHED_ORDER, STARTING_POUCH, TUNING, WEATHER, WEATHER_ODDS, WORKS,
+  CROPS, FEASTS, FEAST_ORDER, FIXTURES, FORECASTS, HEIRLOOMS, HOMESTEAD, KEEPSAKES, LAND, LAND_ORDER, QUALITY_NAME, SEASON_NAMES, SHED_ORDER, STARTING_POUCH, TUNING, WEATHER, WEATHER_ODDS, WORKS,
   WORK_ORDER,
   inSeason, packetPrice, seasonCrops,
   type CropId, type Edition, type FeastId, type FixtureId, type ForecastId, type HeirloomId, type KeepsakeId, type LandId, type Quality, type SeasonIdx,
@@ -24,7 +24,7 @@ export const plotIndex = (x: number, y: number) => y * FARM_COLS + x;
 /** `brush` is the bramble on land not yet cleared: field once it is. */
 export type Tile = 'grass' | 'field' | 'path' | 'tree' | 'house' | 'door' | 'bin' | 'compost' | 'well' | 'pond' | 'brush'
   | 'store' | 'storeDoor' | 'sign' | 'fountain' | 'cottage' | 'orchard' | 'ruin'
-  | 'wall' | 'floor' | 'doorway' | 'hearth' | 'bed' | 'table' | 'chair';
+  | 'wall' | 'floor' | 'doorway' | 'hearth' | 'bed' | 'table' | 'chair' | 'shelf' | 'rosettes';
 export const FIELD = { x0: 4, x1: 15, y0: 6, y1: 11 };
 export const SPAWN = { x: 3, y: 4 };
 
@@ -183,17 +183,19 @@ const COTTAGES: [number, number][] = [[2, 6], [15, 5]];
 
 /**
  * Inside the farmhouse: one room, in the house screen's own coordinates. Walls ring the floor
- * (the back wall two tiles tall), and past them is nothing. The doorway is in the front wall.
+ * (the back wall three tiles tall), and past them is nothing. The doorway is in the front wall.
  */
 export const ROOM = {
-  x0: 5, x1: 14, y0: 2, y1: 9, // the walls' outer edge
+  x0: 5, x1: 14, y0: 1, y1: 9, // the walls' outer edge
   floor: { x0: 6, x1: 13, y0: 4, y1: 8 },
   doorway: { x: 10, y: 9 },
   hearth: { x: 6, y: 4 }, // two wide, under the chimney breast
   chair: { x: 8, y: 4 },
   bed: { x: 12, y: 4 },   // two wide and two long, its head to the back wall
   table: { x: 7, y: 7 },  // two wide, a chair at each end
-  window: { x: 9 },       // two wide, in the back wall
+  window: { x: 8 },       // in the back wall over the armchair, as are the two below
+  rosettes: { x: 9 },     // a board with a rosette for each harvest fair
+  shelf: { x: 10 },       // two wide: shelves with the keepsakes on them
 };
 function buildHouse(): Tile[] {
   const m: Tile[] = new Array(W * H).fill('wall');
@@ -209,6 +211,9 @@ function buildHouse(): Tile[] {
   set(ROOM.table.x - 1, ROOM.table.y, 'chair');
   set(ROOM.table.x + 2, ROOM.table.y, 'chair');
   set(ROOM.chair.x, ROOM.chair.y, 'chair');
+  set(ROOM.rosettes.x, ROOM.floor.y0 - 1, 'rosettes');
+  set(ROOM.shelf.x, ROOM.floor.y0 - 1, 'shelf');
+  set(ROOM.shelf.x + 1, ROOM.floor.y0 - 1, 'shelf');
   return m;
 }
 
@@ -287,6 +292,8 @@ export interface YearStats {
   kinds: CropId[];
   best: { crop: CropId; quality: Quality } | null;
 }
+/** A harvest fair that has been held. `best` is null for one held before fairs were recorded, or a year with no harvest. */
+export interface Fair { year: number; best: YearStats['best'] }
 const freshYear = (): YearStats => ({ earned: 0, ordersFilled: 0, harvested: 0, kinds: [], best: null });
 
 /** Something audible that happened. The rules only name it; the entry point plays and clears it. */
@@ -338,6 +345,8 @@ export interface Game {
   land: LandId[];
   /** Feasts hosted, oldest first, each with the year whose fair it closed. */
   feasts: { year: number; size: FeastId }[];
+  /** Every harvest fair so far, oldest first, with the year's best produce: a rosette each on the farmhouse wall. */
+  fairs: Fair[];
   /** Stages bought of each work. */
   works: Partial<Record<WorkId, number>>;
   fertiliser: number;
@@ -454,7 +463,7 @@ const DIRS: Record<Dir, { dx: number; dy: number }> = {
   up: { dx: 0, dy: -1 }, down: { dx: 0, dy: 1 }, left: { dx: -1, dy: 0 }, right: { dx: 1, dy: 0 },
 };
 const SOLID: Tile[] = ['tree', 'house', 'door', 'bin', 'compost', 'well', 'pond', 'brush', 'store', 'storeDoor', 'sign', 'fountain', 'cottage', 'orchard', 'ruin',
-  'wall', 'hearth', 'bed', 'table', 'chair'];
+  'wall', 'hearth', 'bed', 'table', 'chair', 'shelf', 'rosettes'];
 export const walkable = (g: Game, x: number, y: number) => {
   const f = fixtureAt(g, x, y);
   return !SOLID.includes(groundAt(g, x, y)) && !(f && FIXTURES[f.id].solid) && !decorSolid(g.works, x, y);
@@ -495,7 +504,7 @@ export function newRun(seed = Date.now() >>> 0): Game {
     season: 1, week: 1, dayInWeek: 1, dayCount: 1, minutes: 0, extraDaylight: 0,
     weather: 'fair', orders: [], weekEarned: 0, compostLeft: 0,
     money: TUNING.startMoney, pouch: [], hand: [], selected: 0,
-    basket: [], shipSel: [], heirlooms: [], forecasts: [], shed: {}, placing: null, fixtures: [], land: [], works: {}, feasts: [],
+    basket: [], shipSel: [], heirlooms: [], forecasts: [], shed: {}, placing: null, fixtures: [], land: [], works: {}, feasts: [], fairs: [],
     fertiliser: 0, can: TUNING.canMax,
     plots: Array.from({ length: FARM_COLS * FARM_ROWS }, () => ({ tilled: false, richness: 0 as const, watered: false, crop: null })),
     player: { ...SPAWN, facing: 'down' },
@@ -626,6 +635,23 @@ export function move(g: Game, dir: Dir): boolean {
   return true;
 }
 
+/** What is on the keepsake shelf, and how many are still to earn. */
+function shelfText(g: Game) {
+  const have = KEEPSAKES.filter(k => g.almanac.keepsakes.includes(k));
+  if (!have.length) return 'The keepsake shelf is empty. Complete a set in the Almanac to earn one.';
+  const left = KEEPSAKES.length - have.length;
+  const names = have.map(k => FIXTURES[k].name);
+  const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0];
+  return `On the shelf: ${list}. ${left ? `${left} more to earn in the Almanac.` : 'Every keepsake is here.'}`;
+}
+/** The newest rosettes on the board, and what won best in show. */
+function rosettesText(g: Game) {
+  if (!g.fairs.length) return 'No rosettes yet. One is pinned up after each harvest fair.';
+  return g.fairs.slice(-3).reverse().map(f => f.best
+    ? `Year ${f.year}: best in show, a ${QUALITY_NAME[f.best.quality]} ${CROPS[f.best.crop].name}.`
+    : `Year ${f.year}: a rosette from the fair.`).join(' ');
+}
+
 /** Step in at the farmhouse door, facing into the room. */
 function goInside(g: Game) {
   g.player = { ...INDOORS, facing: 'up' };
@@ -736,6 +762,8 @@ export function interact(g: Game) {
   const t = tileAt(x, y);
   if (t === 'door') { goInside(g); return; }
   if (t === 'bed') { g.modal = 'sleep'; cue(g, 'open'); return; }
+  if (t === 'shelf') { say(g, shelfText(g)); return; }
+  if (t === 'rosettes') { say(g, rosettesText(g)); return; }
   if (t === 'bin') { g.modal = 'ship'; g.shipSel = []; cue(g, 'open'); return; }
   if (t === 'storeDoor') { g.modal = 'store'; cue(g, 'open'); return; }
   if (t === 'compost') { g.modal = 'compost'; cue(g, 'open'); return; }
@@ -822,6 +850,8 @@ export function previewAction(g: Game): ActionPreview | null {
 
   if (t === 'door') return say('Go inside');
   if (t === 'bed') return say('Sleep');
+  if (t === 'shelf') return say(`Keepsakes, ${g.almanac.keepsakes.length} of ${KEEPSAKES.length}`);
+  if (t === 'rosettes') return say(g.fairs.length ? `Fair rosettes, ${g.fairs.length}` : 'No rosettes yet');
   if (t === 'bin') return say('Sell produce');
   if (t === 'storeDoor') return say('Go into the store');
   if (t === 'compost') return say('Compost');
@@ -1200,6 +1230,7 @@ function endWeek(g: Game) {
   if (seasonEnds && seasonIdx(g) === 3) {
     // The year closes with the harvest fair: a look back, a prize, and then the farm carries on.
     g.fair = { ...g.year, year: yearOf(g) };
+    g.fairs.push({ year: g.fair.year, best: g.year.best });
     g.year = freshYear();
     g.pack = openPack(g, 'seed', true);
     g.phase = 'fair';
