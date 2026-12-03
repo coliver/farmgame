@@ -137,13 +137,13 @@ describe('main', () => {
 
   it('bumping a wall or passing out snaps the view home', () => {
     const g = game();
-    g.player = { x: 3, y: 4, facing: 'up' };
+    g.player = { x: 2, y: 4, facing: 'up' };
     frame(16);
-    key('KeyW'); // the door
+    key('KeyW'); // the farmhouse wall
     for (let i = 0; i < 8; i++) frame(100);
     keyUp('KeyW');
-    expect(g.player.y).toBeCloseTo(3.4, 1); // stopped with their feet against the door's tile
-    expect(g.player.x).toBe(3);
+    expect(g.player.y).toBeCloseTo(3.4, 1); // stopped with their feet against the wall's tile
+    expect(g.player.x).toBe(2);
     frame();
     g.minutes = 20 * 60 - 1; // 1:59 am
     g.player = { x: 8, y: 5, facing: 'right' };

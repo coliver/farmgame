@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { CROPS, FIXTURES, type CropId, type Edition, type FixtureId } from '../src/data';
-import { FIELD, W, dayLength, newRun, plotAt, type Dir } from '../src/game';
+import { FIELD, INDOORS, SPAWN, W, dayLength, newRun, plotAt, type Dir } from '../src/game';
 import { DEFAULT_LOOK, PARTS, PART_ORDER, type Look } from '../src/farmer';
 import { ACT_MS, CH, CW, SLIDE_MS, TILE, draw, viewAt, viewSize, type ActKind, type View } from '../src/render';
 import { PORTRAIT_H, PORTRAIT_W, actFor, drawPortrait } from '../src/figure';
@@ -248,5 +248,24 @@ describe("the view takes the canvas's shape", () => {
     draw(ctx(1920, 1080), g, v, SLIDE_MS * 2);
     expect(viewAt.x).toBeCloseTo(-2 * CW - (viewSize.w - CW) / 2);
     expect(viewAt.y).toBe(0);
+  });
+});
+
+describe('the farmhouse', () => {
+  it('cuts to the room and fades up from dark, and draws it by day and by night', () => {
+    const g = Object.assign(newRun(4), { phase: 'farm' as const });
+    const v = view();
+    draw(ctx(1920, 1080), g, v, 0);
+    g.player = { ...INDOORS, facing: 'up' };
+    draw(ctx(1920, 1080), g, v, 1000);
+    expect(viewAt.x).toBeCloseTo(4 * CW - (viewSize.w - CW) / 2); // no slide: the room at once
+    expect(v.doorAt).toBe(1000);
+    g.minutes = dayLength(g) - 60; // 1 am, by the fire and the candle
+    g.weather = 'showers';
+    expect(() => draw(ctx(1920, 1080), g, v, 1100)).not.toThrow();
+    g.player = { ...SPAWN, facing: 'down' };
+    draw(ctx(1920, 1080), g, v, 2000);
+    expect(viewAt.x).toBe(0);
+    expect(v.doorAt).toBe(2000);
   });
 });

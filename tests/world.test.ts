@@ -14,6 +14,7 @@ describe('the world is a row of screens', () => {
   it('lays the farm, the road and the town side by side, each W × H', () => {
     expect(SCREENS.map(s => [s.id, s.sx, s.sy])).toEqual([
       ['farm', 0, 0], ['farmE', 1, 0], ['farmS', 0, 1], ['farmSE', 1, 1], ['road', -1, 0], ['town', -2, 0],
+      ['house', 4, 0], // off by itself: only the farmhouse door leads in
     ]);
     for (const s of SCREENS) expect(s.tiles).toHaveLength(W * H);
   });

@@ -35,7 +35,7 @@ Every push to `main` runs the tests, builds the game and publishes it to GitHub 
 ## How to play
 
 1. **Seeds are stock.** The tray offers every kind in your Pouch that grows this season, with how many you hold, and planting uses one. Buy more by the packet at the store in town, a walk west along the lane (a packet is 5 seeds, for about half what they would fetch grown; the clock stops while you shop), or save a seed from produce at the compost heap. Walk to the field, till a plot, plant a seed and water it every day it is growing. If you ever have no seeds, nothing growing, nothing to sell and too little for a packet, a neighbour leaves one by the gate.
-2. **The clock runs in real time.** A day runs from 6 am to 2 am in 14 real minutes, as in Stardew Valley, and stops whenever a panel is open. The sun sets at 8 pm; at 2 am you head home to sleep, or sleep early at the farmhouse door. A tag at the tile you face says what `E` will do there.
+2. **The clock runs in real time.** A day runs from 6 am to 2 am in 14 real minutes, as in Stardew Valley, and stops whenever a panel is open. The sun sets at 8 pm; at 2 am you head home to sleep, or go in at the farmhouse door and sleep early in your bed. You wake there each morning, and walk out through the doorway. A tag at the tile you face says what `E` will do there.
 3. **Sell anything.** Harvested produce goes into your Basket. At the Shipping Bin, pick any produce and sell it, or use **Sell all** to empty the Basket once you confirm. Each crop has a price; Silver sells for 1.5×, Gold 2×, Iridium 3×. Sort the cards by harvest order, crop, family, quality or price.
 4. **Fill orders.** Each week posts three orders, such as "3 Carrots", "4 Roots, Silver or better", "Three Sisters" or "4 different crops". Pick exactly what one asks for and fill it at the bin for about four times what the produce would sell for, and sometimes a new seed. Unfilled orders lapse quietly at the end of the week.
 5. **Visit the Traveling Cart.** Every week runs 5 days; then the Cart calls with two Heirlooms, two packs (Seed Packets or Forecast Packs), land to clear, and Works.
@@ -75,7 +75,7 @@ The farm saves automatically after every action, so you can close or reload the 
 | Key | Action |
 |---|---|
 | `WASD` / arrows | Walk, in any of eight directions; the farmer faces the way they go |
-| `E` / `Space` | Till, plant, water, harvest, or use what you face (door, bin, compost, well, pond) |
+| `E` / `Space` | Till, plant, water, harvest, or use what you face (door, bed, bin, compost, well, pond) |
 | `F` | Fertilise the plot you face |
 | `R` | Place the chosen thing from your shed on the grass or untilled field you face |
 | `T` / `Shift+T` | Choose what `R` places (or click it in the shed) |

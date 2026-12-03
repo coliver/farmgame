@@ -1,7 +1,7 @@
 // Branch-by-branch coverage of the rules in src/game.ts.
 import { describe, expect, it } from 'vitest';
 import {
-  FIELD, SPAWN, basketSize, buy, choosePack, clockText, compostProduce, compostSeed,
+  BEDSIDE, FIELD, INDOORS, SPAWN, basketSize, inHouse, buy, choosePack, clockText, compostProduce, compostSeed,
   dayLength, facingTile, fertilise, msPerMinute, sunUp, tick, fillOrder, fillable, fixtureAt, interact, buySeeds, saveSeed,
   leaveShop, move, newRun, placeFixture, plotAt, refreshHand, selectSeed, selectedProduce,
   sellSelected, previewAction, skipPack, sleep, tileAt, toggleShip, untill, useForecast, type Game,
@@ -158,9 +158,20 @@ describe('un-tilling', () => {
 describe('movement and the clock', () => {
   it('blocks movement into solid tiles; steps cost no clock time', () => {
     const g = farm();
-    g.player = { ...SPAWN, facing: 'down' };
-    expect(move(g, 'up')).toBe(false); // the door
+    g.player = { x: 2, y: 4, facing: 'down' };
+    expect(move(g, 'up')).toBe(false); // the farmhouse wall
     expect(move(g, 'down')).toBe(true);
+    expect(g.minutes).toBe(0);
+  });
+
+  it('steps in at the farmhouse door and out through its doorway', () => {
+    const g = farm();
+    g.player = { ...SPAWN, facing: 'down' };
+    expect(move(g, 'up')).toBe(true); // into the door
+    expect(g.player).toMatchObject({ ...INDOORS, facing: 'up' });
+    expect(inHouse(g.player.x, g.player.y)).toBe(true);
+    expect(move(g, 'down')).toBe(true); // onto the doorway, and out
+    expect(g.player).toMatchObject({ ...SPAWN, facing: 'down' });
     expect(g.minutes).toBe(0);
   });
 
@@ -192,7 +203,7 @@ describe('movement and the clock', () => {
     tick(g, msPerMinute(g));
     expect(g.dayInWeek).toBe(2);
     expect(g.minutes).toBe(0);
-    expect(g.player).toMatchObject(SPAWN);
+    expect(g.player).toMatchObject(BEDSIDE); // wakes in the farmhouse, by the bed
     expect(g.log.some(l => l.text.includes('2 am'))).toBe(true);
   });
 
@@ -216,7 +227,8 @@ describe('movement and the clock', () => {
 describe('interact', () => {
   it('opens the farmhouse, bin and compost', () => {
     const g = farm();
-    g.player = { x: 3, y: 4, facing: 'up' }; interact(g); expect(g.modal).toBe('sleep');
+    g.player = { x: 3, y: 4, facing: 'up' }; interact(g); expect(g.modal).toBeNull(); expect(g.player).toMatchObject(INDOORS);
+    g.player = { ...BEDSIDE, facing: 'up' }; interact(g); expect(g.modal).toBe('sleep');
     g.modal = null; g.player = { x: 6, y: 4, facing: 'up' }; interact(g); expect(g.modal).toBe('ship');
     g.modal = null; g.player = { x: 8, y: 4, facing: 'up' }; interact(g); expect(g.modal).toBe('compost');
   });
@@ -798,7 +810,8 @@ describe('previewAction', () => {
   /** Each case sets up the facing tile; the preview must match what E then does. */
   const cases: [string, (g: Game) => void, string | null][] = [
     ['grass beside the path', g => { g.player = { x: 2, y: 4, facing: 'down' }; }, null],
-    ['the door', g => { g.player = { ...SPAWN, facing: 'up' }; }, 'Sleep'],
+    ['the door', g => { g.player = { ...SPAWN, facing: 'up' }; }, 'Go inside'],
+    ['the bed', g => { g.player = { ...BEDSIDE, facing: 'up' }; }, 'Sleep'],
     ['the bin', g => { g.player = { x: 6, y: 4, facing: 'up' }; }, 'Sell produce'],
     ['the compost heap', g => { g.player = { x: 8, y: 4, facing: 'up' }; }, 'Compost'],
     ['the well, can full', g => { g.player = { x: 16, y: 4, facing: 'up' }; }, 'The can is full'],
