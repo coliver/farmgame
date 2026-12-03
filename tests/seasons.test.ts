@@ -264,6 +264,7 @@ describe('the harvest fair', () => {
     toCart(g);
     expect(g.phase).toBe('fair');
     expect(g.fair).toMatchObject({ year: 1, earned: 500, harvested: 90 });
+    expect(g.fairs).toEqual([{ year: 1, best: null }]); // a rosette for the farmhouse wall
     expect(g.year).toEqual({ earned: 0, ordersFilled: 0, harvested: 0, kinds: [], best: null });
     expect(g.summary!.bundle!.every(s => inSeason(s.crop, 0))).toBe(true);
     leaveFair(g);

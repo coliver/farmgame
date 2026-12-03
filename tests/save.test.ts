@@ -120,6 +120,23 @@ describe('saving', () => {
     expect(plotAt(back, FIELD.x0, FIELD.y0)!.tilled).toBe(true);
   });
 
+  it('pins a rosette up for each fair a farm saved before fairs were recorded has held', () => {
+    const g = farm();
+    g.season = 10; // Spring of year 3: two fairs held
+    saveGame(g);
+    const old = stored();
+    old.version = 8;
+    delete old.game.fairs;
+    localStorage.setItem('yield.save', JSON.stringify(old));
+    expect(loadGame()!.fairs).toEqual([{ year: 1, best: null }, { year: 2, best: null }]);
+    // with this year's fair still on, its best is known
+    old.game.season = 8;
+    old.game.phase = 'fair';
+    old.game.fair = { year: 2, earned: 0, ordersFilled: 0, harvested: 1, kinds: ['pumpkin'], best: { crop: 'pumpkin', quality: 2 } };
+    localStorage.setItem('yield.save', JSON.stringify(old));
+    expect(loadGame()!.fairs).toEqual([{ year: 1, best: null }, { year: 2, best: { crop: 'pumpkin', quality: 2 } }]);
+  });
+
   it('gives the Horn of Plenty to a farm that had Seed Maker', () => {
     const g = farm();
     saveGame(g);
