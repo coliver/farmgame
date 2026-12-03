@@ -2,7 +2,7 @@
 
 *A cozy, walkable farming game where your seeds are a deck of cards.*
 
-Version 0.14.3 · 2026-12-03
+Version 0.14.4 · 2026-12-03
 
 A section marked **Built** describes how the game plays now. A new design is marked **Planned** until it is built, or **Proposed** while it waits for approval; there are none at present. Numbers in Built sections match [src/data.ts](src/data.ts), [src/orders.ts](src/orders.ts) and [src/almanac.ts](src/almanac.ts); if they disagree, the code wins and this document should be corrected.
 

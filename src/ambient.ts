@@ -13,8 +13,12 @@ export const WINDOWS = [{ x: 62, y: 120, w: 20, h: 18 }, { x: 162, y: 120, w: 20
 const SHORE = [[566, 80], [572, 56], [598, 44], [636, 48], [672, 42], [704, 50], [716, 74], [708, 100], [676, 114], [634, 108], [598, 116], [572, 104]];
 const PC = { x: 640, y: 79 };
 export function pondPath(ctx: CanvasRenderingContext2D, inset = 0) {
+  shorePath(ctx, SHORE, PC, inset);
+}
+/** A smooth loop through a shore's points, drawn `inset` pixels in towards its centre (negative grows it). */
+export function shorePath(ctx: CanvasRenderingContext2D, shore: readonly number[][], c: { x: number; y: number }, inset = 0) {
   const k = 1 - inset / 60;
-  const pts = SHORE.map(([x, y]) => [PC.x + (x - PC.x) * k, PC.y + (y - PC.y) * k]);
+  const pts = shore.map(([x, y]) => [c.x + (x - c.x) * k, c.y + (y - c.y) * k]);
   const mid = (i: number) => {
     const a = pts[i % pts.length], b = pts[(i + 1) % pts.length];
     return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
