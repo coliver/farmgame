@@ -302,7 +302,8 @@ export type Cue =
   | 'forecast' | 'rain' | 'select' | 'deselect' | 'open' | 'deny' | 'redraw'
   | 'newDay' | 'cart' | 'fair'
   | 'coin' | 'pack' | 'choose' | 'sell' | 'order' | 'clear'
-  | 'stamp' | 'keepsake' | 'build' | 'feast';
+  | 'stamp' | 'keepsake' | 'build' | 'feast'
+  | 'doorIn' | 'doorOut' | 'shopBell' | 'midnight';
 
 export type Tone = 'info' | 'good' | 'bad' | 'stamp';
 
@@ -601,7 +602,10 @@ export function tick(g: Game, ms: number) {
   const midnight = 24 * 60 - wakeAt(g);
   const before = g.minutes;
   g.minutes = Math.min(dayLength(g), g.minutes + mins);
-  if (before < midnight && g.minutes >= midnight && g.minutes < dayLength(g)) say(g, 'Midnight. Bed soon: the day ends at 2 am.');
+  if (before < midnight && g.minutes >= midnight && g.minutes < dayLength(g)) {
+    cue(g, 'midnight');
+    say(g, 'Midnight. Bed soon: the day ends at 2 am.');
+  }
   if (g.minutes >= dayLength(g)) {
     say(g, 'It is 2 am. You head home to bed.');
     sleep(g);
@@ -655,14 +659,14 @@ function rosettesText(g: Game) {
 /** Step in at the farmhouse door, facing into the room. */
 function goInside(g: Game) {
   g.player = { ...INDOORS, facing: 'up' };
-  cue(g, 'open');
+  cue(g, 'doorIn');
 }
 /** Feet on the farmhouse doorway: out onto the lane in front of the door, facing away from it. */
 function throughDoorway(g: Game): boolean {
   const at = playerTile(g);
   if (tileAt(at.x, at.y) !== 'doorway') return false;
   g.player = { ...SPAWN, facing: 'down' };
-  cue(g, 'open');
+  cue(g, 'doorOut');
   return true;
 }
 
@@ -762,10 +766,10 @@ export function interact(g: Game) {
   const t = tileAt(x, y);
   if (t === 'door') { goInside(g); return; }
   if (t === 'bed') { g.modal = 'sleep'; cue(g, 'open'); return; }
-  if (t === 'shelf') { say(g, shelfText(g)); return; }
-  if (t === 'rosettes') { say(g, rosettesText(g)); return; }
+  if (t === 'shelf') { cue(g, 'select'); say(g, shelfText(g)); return; }
+  if (t === 'rosettes') { cue(g, 'select'); say(g, rosettesText(g)); return; }
   if (t === 'bin') { g.modal = 'ship'; g.shipSel = []; cue(g, 'open'); return; }
-  if (t === 'storeDoor') { g.modal = 'store'; cue(g, 'open'); return; }
+  if (t === 'storeDoor') { g.modal = 'store'; cue(g, 'shopBell'); return; }
   if (t === 'compost') { g.modal = 'compost'; cue(g, 'open'); return; }
   if (t === 'well' || t === 'pond') {
     if (g.can >= canSize(g)) { deny(g, 'The watering can is already full.', 'info'); return; }

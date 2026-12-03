@@ -24,6 +24,15 @@ const bubbles = (n: number, at: number, span: number, gain: number) =>
   Array.from({ length: n }, (_, i) => tone('sine', 520 + ((i * 337) % 400), 0.045, gain, at + (span * ((i * 0.618) % 1)), 1300 + ((i * 211) % 500)));
 const run = (freqs: number[], gap: number, dur: number, gain: number, at = 0, wave: OscillatorType = 'triangle') =>
   freqs.map((f, i) => tone(wave, f, dur, gain, at + i * gap));
+/** A door latch lifting: a short metal click. */
+const latch = (at: number) => [tone('square', 1900, 0.025, 0.06, at), noise(3000, 0.03, 0.3, at, undefined, 3)];
+/** A wooden door: a light knock as it swings, then a heavier one as it shuts. Duh-dunk. */
+const door = (): Voice[] => [
+  // duh: the door swings, a hollow wooden knock
+  tone('triangle', 330, 0.09, 0.14, 0, 260), noise(1400, 0.03, 0.3, 0, undefined, 3),
+  // dunk: it shuts in its frame, heavier and lower, with a rattle of the panel
+  tone('triangle', 220, 0.16, 0.2, 0.13, 170), tone('sine', 82, 0.22, 0.2, 0.13, 55), noise(1000, 0.05, 0.35, 0.13, undefined, 2.5),
+];
 
 export const SOUNDS: Record<Sound, Voice[]> = {
   // farm
@@ -74,6 +83,13 @@ export const SOUNDS: Record<Sound, Voice[]> = {
   // the shipping bin: produce thuds into the bin and coins ring; a filled order gets a fanfare
   sell: [tone('sine', 130, 0.18, 0.45, 0, 70), noise(500, 0.08, 0.35), tone('square', 988, 0.07, 0.1, 0.12), tone('square', 1319, 0.2, 0.1, 0.19)],
   order: [tone('sine', 130, 0.18, 0.4, 0, 70), ...run([523, 659, 784, 1047], 0.11, 0.4, 0.22, 0.15)],
+  // the farmhouse door, the same both ways
+  doorIn: door(),
+  doorOut: door(),
+  // the store door: its latch, and the little bell above it
+  shopBell: [...latch(0), ...[0, 0.09, 0.2, 0.33].map((at, i) => tone('sine', i % 2 ? 2637 : 2093, 0.55 - at, 0.07 - i * 0.012, 0.05 + at)), tone('sine', 4186, 0.25, 0.02, 0.05)],
+  // the clock strikes midnight: two soft chimes, a warning that bed is near
+  midnight: [0, 0.9].flatMap(at => [tone('sine', 392, 1.1, 0.13, at), tone('sine', 784, 0.7, 0.04, at), tone('sine', 1175, 0.4, 0.02, at)]),
 };
 
 // ---------------------------------------------------------------- mute preference
@@ -227,6 +243,29 @@ function musicBar(at: number, dusk: boolean): Voice[] {
     const t = at + (i * BAR) / notes + (i ? (Math.random() - 0.5) * 0.12 : 0);
     out.push(tone('triangle', SCALE[step], 0.7, 0.04, t), tone('sine', SCALE[step] * 2, 0.35, 0.012, t));
   }
+  return out.concat(beatBar(at, dusk));
+}
+
+// A lofi beat under the tune: four lazy beats a bar (about 92 a minute), a soft dull kick, a
+// muffled snare on two and four, swung hats, and the odd crackle of an old record. At dusk the
+// hats drop out and it all plays quieter.
+const BEAT = BAR / 4;
+const SWING = 0.62; // the off-beat hat lands late, past the half
+/** A little timing slop, so the beat sits back like a played one, not a ticking one. */
+const lazy = () => (Math.random() - 0.3) * 0.025;
+const kick = (at: number, g: number) => [tone('sine', 105, 0.32, 0.28 * g, at, 42), noise(180, 0.05, 0.12 * g, at)];
+const snare = (at: number, g: number) => [noise(1500, 0.16, 0.2 * g, at, 900, 0.7), tone('triangle', 185, 0.07, 0.05 * g, at, 150)];
+const hat = (at: number, g: number) => noise(5200, 0.035, 0.07 * g, at, undefined, 2);
+
+function beatBar(at: number, dusk: boolean): Voice[] {
+  const g = (dusk ? 0.55 : 1) * 0.55; // under the tune, not over it
+  const b = (n: number) => at + n * BEAT + lazy();
+  const out: Voice[] = [...kick(b(0), g), ...snare(b(1), g), ...kick(b(2), g), ...snare(b(3), g)];
+  // now and then a late ghost kick, just before the third beat
+  if (Math.random() < 0.4) out.push(...kick(b(1 + SWING), g * 0.6));
+  if (!dusk) for (let n = 0; n < 4; n++) out.push(hat(b(n), 0.8), hat(b(n + SWING), 0.5));
+  // vinyl: a few faint pops
+  for (let i = 0, k = 2 + Math.floor(Math.random() * 4); i < k; i++) out.push(noise(3500, 0.008, 0.04, at + Math.random() * BAR, undefined, 0.5));
   return out;
 }
 

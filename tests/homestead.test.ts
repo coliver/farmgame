@@ -105,7 +105,7 @@ describe('things for the farm', () => {
     expect(previewAction(g)).toEqual({ label: 'Go into the store', kind: 'info' });
     interact(g);
     expect(g.modal).toBe('store');
-    expect(g.cues).toContain('open');
+    expect(g.cues).toContain('shopBell');
     expect(buySeeds(g, 'radish')).toBe(true);
     expect(g.money).toBe(10 - 3);
   });
