@@ -8,7 +8,7 @@ import { ROOM_VOID, drawRoom, drawRoomLight, drawRoomLive, type RoomScene } from
 import { drawCottage, drawFountain, drawSign, drawStore, drawTownLights } from './town';
 import { C, TILE, hash, line, SEASON_PAL } from './pen';
 import {
-  EAST_POND, FIELD, H, LANE_Y, SCREENS, W, facingTile, playerTile, screenAt, sunUp, STORE, type Screen, feastShowing, fixtureAt, isDormant, landAt,
+  EAST_POND, FIELD, H, LANE_Y, SCREENS, W, facingTile, playerTile, screenAt, sunUp, clockMinutes, STORE, type Screen, feastShowing, fixtureAt, isDormant, landAt,
   plotAt, type Game, type Tile,
 } from './game';
 import type { Look } from './farmer';
@@ -578,7 +578,7 @@ function drawFarmer(ctx: CanvasRenderingContext2D, g: Game, view: View, t: numbe
 function drawIndoors(ctx: CanvasRenderingContext2D, g: Game, view: View, t: number, plate: number, screen: Screen) {
   const scene: RoomScene = {
     day: sunUp(g), sky: g.weather === 'showers' || g.weather === 'snow' ? g.weather : undefined, t, calm: !!view.calm, season: (g.season - 1) % 4,
-    keepsakes: g.almanac.keepsakes, fairs: g.fairs,
+    keepsakes: g.almanac.keepsakes, fairs: g.fairs, hour: clockMinutes(g) / 60,
   };
   drawRoom(ctx, plate);
   drawRoomLive(ctx, scene);

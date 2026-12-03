@@ -416,7 +416,7 @@ export const msPerMinute = (g: Game) =>
 /** When the farmer wakes, in minutes after midnight: 6 am, or 4 am with Early Riser. */
 export const wakeAt = (g: Game) => 6 * 60 - earlyHours(g);
 /** Minutes after midnight on the clock face: 360 is 6 am, 1560 is 2 am. */
-const clockMinutes = (g: Game) => wakeAt(g) + g.minutes;
+export const clockMinutes = (g: Game) => wakeAt(g) + g.minutes;
 /** How far the sun has come: 0 at 6 am, 1 at sunset (8 pm) and after. Before 6 am it is still 0. */
 export const sunUp = (g: Game) => Math.min(1, Math.max(0, (clockMinutes(g) - 6 * 60) / TUNING.sunsetMinutes));
 export const basketSize = (g: Game) => TUNING.basketSize + (has(g, 'bigBasket') ? 4 : 0);
