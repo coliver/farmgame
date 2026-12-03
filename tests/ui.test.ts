@@ -496,7 +496,7 @@ describe('screens', () => {
     const g = newRun(5);
     renderAll(g);
     expect($('[data-act=begin]')).not.toBeNull();
-    expect($$('.modal.intro .order-list .order')).toHaveLength(g.orders.length);
+    expect($$('.modal.intro .step')).toHaveLength(3);
     expect(text('.modal.intro .version')).toBe('Yield ' + versionText()); // so a stale copy of the game shows
   });
 
