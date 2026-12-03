@@ -225,6 +225,8 @@ function bed(ctx: Ctx) {
 /** What the live layer needs: the hour, the weather, the time, and whether to keep still. */
 export interface RoomScene {
   day: number; sky?: string; t: number; calm: boolean; season: number;
+  /** The clock, in hours from midnight: past 24 after midnight. */
+  hour: number;
   keepsakes: readonly KeepsakeId[]; fairs: readonly Fair[];
 }
 
@@ -292,17 +294,6 @@ export function drawRoomLive(ctx: Ctx, s: RoomScene) {
   line(ctx, (w.x0 + w.x1) / 2, w.y0, (w.x0 + w.x1) / 2, w.y1); line(ctx, w.x0, (w.y0 + w.y1) / 2, w.x1, (w.y0 + w.y1) / 2);
   ctx.lineWidth = 2.4; ctx.strokeRect(w.x0, w.y0, w.x1 - w.x0, w.y1 - w.y0);
   curtains(ctx);
-  // daylight falls through the window onto the floor
-  const day = (1 - night) * (s.sky ? 0.5 : 1);
-  if (day > 0.02) {
-    ctx.save();
-    ctx.globalCompositeOperation = 'screen';
-    ctx.fillStyle = `rgba(255,236,190,${0.22 * day})`;
-    ctx.beginPath();
-    ctx.moveTo(w.x0, F.y0); ctx.lineTo(w.x1, F.y0); ctx.lineTo(w.x1 + 30, F.y0 + 110); ctx.lineTo(w.x0 + 10, F.y0 + 110); ctx.closePath();
-    ctx.fill();
-    ctx.restore();
-  }
   fire(ctx, s);
   keepsakes(ctx, s);
   rosettes(ctx, s.fairs);
@@ -388,7 +379,54 @@ export function drawRoomLight(ctx: Ctx, s: RoomScene) {
     ctx.fillStyle = g; ctx.fillRect(x - r, y - r, 2 * r, 2 * r);
   };
   glowAt(hx, hy, 190 * flick, (0.18 + 0.32 * night) * flick);
+  ctx.beginPath(); ctx.rect(F.x0, F.y0, F.x1 - F.x0, F.y1 - F.y0); ctx.clip();
+  windowLight(ctx, s, night);
   ctx.restore();
+}
+
+/**
+ * Where the light through the window falls: the sun's from dawn to dusk, the moon's after.
+ * Each crosses the sky from east (right) to west (left), so its four panes of light on the floor
+ * slide from the left of the window in the morning to the right in the evening, reaching far into
+ * the room when it is low and lying close under the wall when it is high.
+ */
+function windowLight(ctx: Ctx, s: RoomScene, night: number) {
+  const clear = s.sky ? 0.5 : 1;
+  const sun = (1 - night) * clear;
+  if (sun > 0.02) {
+    const f = Math.min(1, Math.max(0, s.day));
+    const gold = Math.max(Math.abs(2 * f - 1) - 0.5, 0) * 2; // 0 through the middle of the day, 1 at either end
+    const rgb = [255, Math.round(236 - 50 * gold), Math.round(190 - 80 * gold)];
+    panes(ctx, f, `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${0.22 * sun})`);
+  }
+  // the moon rises at six in the evening, as the sun goes, and sets at six in the morning
+  const m = (s.hour - 18) / 12;
+  const moon = night * (s.sky ? 0 : 1) * Math.sin(Math.PI * Math.min(1, Math.max(0, m))) ** 0.4;
+  if (moon > 0.02) panes(ctx, m, `rgba(170,190,240,${0.16 * moon})`);
+}
+
+/** The window's four panes, cast onto the floor by a light `f` of the way across the sky. */
+function panes(ctx: Ctx, f: number, fill: string) {
+  const w = WIN;
+  const across = 2 * Math.min(1, Math.max(0, f)) - 1; // -1 in the east, 1 in the west
+  const elev = Math.sin(Math.PI * (0.06 + 0.88 * (across + 1) / 2));
+  const deep = 0.85 + (1 - elev) * 1.4;     // floor reached per unit of height above it
+  const side = across * 0.9;                // and how far it slides for each unit it reaches
+  const mx = (w.x0 + w.x1) / 2, my = (w.y0 + w.y1) / 2, bar = 1.4;
+  // a point on the glass, x across and y up the wall, lands on the floor here
+  const at = (x: number, y: number): [number, number] => {
+    const h = F.y0 - y;
+    return [x + side * h * deep, F.y0 + h * deep];
+  };
+  ctx.fillStyle = fill;
+  ctx.beginPath();
+  for (const [x0, x1] of [[w.x0 + 1, mx - bar], [mx + bar, w.x1 - 1]]) {
+    for (const [y0, y1] of [[w.y0 + 1, my - bar], [my + bar, w.y1 - 1]]) {
+      const q = [at(x0, y1), at(x1, y1), at(x1, y0), at(x0, y0)];
+      ctx.moveTo(...q[0]); for (const p of q.slice(1)) ctx.lineTo(...p); ctx.closePath();
+    }
+  }
+  ctx.fill();
 }
 
 /** Past the room's walls is nothing: the dark of the house around it. */
