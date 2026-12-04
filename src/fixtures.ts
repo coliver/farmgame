@@ -1,7 +1,7 @@
 // Placed things: stones, fences, flowerbeds, skeps, lanterns, benches, the keepsakes, and the bees about them.
 import type { FixtureId } from './data';
 import { wind } from './ambient';
-import { C, TILE, hash, line } from './pen';
+import { C, TILE, hash, line, cutting } from './pen';
 import type { Game } from './game';
 import { lampsAt } from './light';
 
@@ -91,6 +91,7 @@ export function drawFixture(ctx: CanvasRenderingContext2D, id: FixtureId, px: nu
 }
 
 const shadow = (ctx: CanvasRenderingContext2D, x: number, y: number, rx: number, ry: number) => {
+  if (cutting.on) return;
   ctx.fillStyle = 'rgba(52,40,28,0.2)';
   ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
 };

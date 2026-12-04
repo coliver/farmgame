@@ -1,11 +1,43 @@
 // Daylight: where the sun stands, the shadows it casts, and the colour of the hour.
 // Pure functions of the day's progress (0 = dawn, 1 = nightfall) and the week's sky.
+import { cutting } from './pen';
+
+const SHADE = '#2a2018';
 
 /** Something that stands up from the ground and so throws a shadow. */
 export type Caster =
   | { kind: 'round'; x: number; y: number; r: number; h: number }
-  /** A building: its front wall runs x0..x1 along y, and it stands h tall. */
-  | { kind: 'box'; x0: number; x1: number; y: number; depth: number; h: number };
+  /**
+   * A thing's own silhouette, `img`, covering x0..x0+w by y0..y0+h on the plate. It stands on the
+   * line y = `foot`, and each part of it falls as far from that line as it stands above it, times
+   * `lift`: under 1 for a building, whose drawing runs back over its roof as well as up its walls.
+   */
+  | { kind: 'cutout'; img: HTMLCanvasElement; id: number; x0: number; y0: number; w: number; h: number; foot: number; lift: number };
+
+let cutouts = 0;
+/**
+ * Take a thing's silhouette: run `draw` (which draws at plate coordinates) into a small canvas
+ * over the box x0..x1 by y0..y1, then darken all it painted to the shadow colour. The thing's own
+ * contact shadow is left out (see `cutting`).
+ */
+export function cutout(x0: number, y0: number, x1: number, y1: number, foot: number,
+  draw: (ctx: CanvasRenderingContext2D) => void, into?: HTMLCanvasElement, lift = 1): Caster {
+  const w = Math.ceil(x1 - x0), h = Math.ceil(y1 - y0);
+  const img = into ?? document.createElement('canvas');
+  if (img.width !== w || img.height !== h) { img.width = w; img.height = h; }
+  const c = img.getContext('2d')!;
+  c.clearRect(0, 0, w, h);
+  c.save();
+  c.translate(-x0, -y0);
+  cutting.on = true;
+  try { draw(c); } finally { cutting.on = false; c.restore(); }
+  c.save();
+  c.globalCompositeOperation = 'source-in';
+  c.fillStyle = SHADE;
+  c.fillRect(0, 0, w, h);
+  c.restore();
+  return { kind: 'cutout', img, id: ++cutouts, x0, y0, w, h, foot, lift };
+}
 
 export interface Sun {
   /** Unit direction the shadows fall in, on screen. */
@@ -37,68 +69,89 @@ export function sunAt(day: number, sky?: string): Sun {
   return { ux: sx / n, uy: sy / n, len, alpha };
 }
 
-/** What each layer last held, so a layer whose shadows haven't moved is laid down again as it is. */
+/** A screen's shadow sheets: what stands still, and that again with what moves laid over it. */
+export interface ShadowLayers { still: HTMLCanvasElement; live: HTMLCanvasElement }
+
+/** What each sheet last held, so a sheet whose shadows haven't moved is laid down again as it is. */
 const painted = new WeakMap<HTMLCanvasElement, string>();
 
-/**
- * Paint every shadow opaque into `layer`, then lay the layer down once, so overlaps don't double up.
- * The layer is repainted only when the casters or the sun move: hundreds of ellipses painted afresh
- * every frame push Firefox's canvas into drawing in software.
- */
-export function drawShadows(ctx: CanvasRenderingContext2D, layer: HTMLCanvasElement, scale: number,
-  w: number, h: number, casters: readonly Caster[], sun: Sun) {
-  if (sun.alpha <= 0.005) return;
+const sunKey = (sun: Sun) => `${Math.round(sun.ux * 1000)} ${Math.round(sun.uy * 1000)} ${Math.round(sun.len * 1000)}`;
+const casterKey = (casters: readonly Caster[]) => {
+  let key = '';
+  for (const c of casters) {
+    key += c.kind === 'round' ? ` ${c.x},${c.y},${c.r},${c.h}` : ` #${c.id}@${c.x0},${c.y0}`;
+  }
+  return key;
+};
+
+function fit(layer: HTMLCanvasElement, w: number, h: number, scale: number) {
   if (layer.width !== Math.round(w * scale) || layer.height !== Math.round(h * scale)) {
     layer.width = Math.round(w * scale); layer.height = Math.round(h * scale);
   }
-  // the sun's line, to a thousandth, and every caster: a few numbers per caster, cheap beside painting
-  let key = `${layer.width}x${layer.height} ${scale} ${Math.round(sun.ux * 1000)} ${Math.round(sun.uy * 1000)} ${Math.round(sun.len * 1000)}`;
-  for (const c of casters) key += c.kind === 'round' ? ` ${c.x},${c.y},${c.r},${c.h}` : ` ${c.x0},${c.x1},${c.y},${c.depth},${c.h}`;
-  if (painted.get(layer) !== key) {
-    painted.set(layer, key);
-    paintShadows(layer, scale, casters, sun);
+}
+
+/**
+ * Paint every shadow opaque into a sheet, then lay the sheet down once, so overlaps don't double up.
+ * What stands still (`casters`) is repainted only when it or the sun moves: hundreds of ellipses
+ * painted afresh every frame push Firefox's canvas into drawing in software. What moves (`movers`,
+ * the farmer) goes on a copy of that sheet, so a walk repaints one shadow, not all of them.
+ */
+export function drawShadows(ctx: CanvasRenderingContext2D, layers: ShadowLayers, scale: number,
+  w: number, h: number, casters: readonly Caster[], sun: Sun, movers: readonly Caster[] = []) {
+  if (sun.alpha <= 0.005) return;
+  const { still, live } = layers;
+  fit(still, w, h, scale);
+  const base = `${still.width}x${still.height} ${scale} ${sunKey(sun)}`;
+  const stillKey = base + casterKey(casters);
+  if (painted.get(still) !== stillKey) {
+    painted.set(still, stillKey);
+    paintShadows(still, scale, casters, sun, true);
+  }
+  let sheet = still;
+  if (movers.length) {
+    fit(live, w, h, scale);
+    const liveKey = stillKey + ' |' + casterKey(movers);
+    if (painted.get(live) !== liveKey) {
+      painted.set(live, liveKey);
+      const l = live.getContext('2d')!;
+      l.setTransform(1, 0, 0, 1, 0, 0);
+      l.clearRect(0, 0, live.width, live.height);
+      l.drawImage(still, 0, 0);
+      paintShadows(live, scale, movers, sun, false);
+    }
+    sheet = live;
   }
   ctx.save();
   ctx.globalAlpha = sun.alpha;
-  ctx.drawImage(layer, 0, 0, w, h);
+  ctx.drawImage(sheet, 0, 0, w, h);
   ctx.restore();
 }
 
-function paintShadows(layer: HTMLCanvasElement, scale: number, casters: readonly Caster[], sun: Sun) {
+function paintShadows(layer: HTMLCanvasElement, scale: number, casters: readonly Caster[], sun: Sun, clear: boolean) {
   const l = layer.getContext('2d')!;
   l.setTransform(1, 0, 0, 1, 0, 0);
-  l.clearRect(0, 0, layer.width, layer.height);
+  if (clear) l.clearRect(0, 0, layer.width, layer.height);
   l.setTransform(scale, 0, 0, scale, 0, 0);
-  l.fillStyle = '#2a2018';
+  l.fillStyle = SHADE;
   const ang = Math.atan2(sun.uy, sun.ux);
   for (const c of casters) {
-    const L = c.h * sun.len;
-    if (c.kind === 'round') {
-      // the trunk's foot stays put; the crown's shadow stretches away from it
-      const half = L / 2 + c.r * 0.55;
-      l.beginPath();
-      l.ellipse(c.x + sun.ux * L * 0.5, c.y + sun.uy * L * 0.5, half, c.r * 0.72, ang, 0, Math.PI * 2);
-      l.fill();
-    } else {
-      // the building's footprint swept along the sun's line: the hull of it and its shifted copy
-      const dx = sun.ux * L, dy = sun.uy * L * 0.6;
-      const pts = [[c.x0, c.y - c.depth], [c.x1, c.y - c.depth], [c.x1, c.y], [c.x0, c.y]];
-      const all = pts.concat(pts.map(([x, y]) => [x + dx, y + dy]));
-      const hull = convexHull(all);
-      l.beginPath();
-      hull.forEach(([x, y], i) => (i ? l.lineTo(x, y) : l.moveTo(x, y)));
-      l.closePath(); l.fill();
+    if (c.kind === 'cutout') {
+      // stand the silhouette on its foot line and lay it down along the sun:
+      // a point at height k above the line lands at (x + ux·len·k, foot + uy·len·k)
+      const kx = sun.ux * sun.len * c.lift, ky = sun.uy * sun.len * c.lift;
+      l.save();
+      l.transform(1, 0, -kx, -ky, kx * c.foot, c.foot + ky * c.foot);
+      l.drawImage(c.img, c.x0, c.y0, c.w, c.h);
+      l.restore();
+      continue;
     }
+    // a crop: the foot stays put; the leaves' shadow stretches away from it
+    const L = c.h * sun.len;
+    const half = L / 2 + c.r * 0.55;
+    l.beginPath();
+    l.ellipse(c.x + sun.ux * L * 0.5, c.y + sun.uy * L * 0.5, half, c.r * 0.72, ang, 0, Math.PI * 2);
+    l.fill();
   }
-}
-
-function convexHull(points: number[][]): number[][] {
-  const p = points.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-  const cross = (o: number[], a: number[], b: number[]) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
-  const lower: number[][] = [], upper: number[][] = [];
-  for (const q of p) { while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], q) <= 0) lower.pop(); lower.push(q); }
-  for (const q of p.reverse()) { while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], q) <= 0) upper.pop(); upper.push(q); }
-  return lower.slice(0, -1).concat(upper.slice(0, -1));
 }
 
 /** The colour of the hour, as a multiply tint: cool at dawn, plain by day, gold, then rose, then blue. */

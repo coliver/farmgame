@@ -1,12 +1,13 @@
 // The road and the town, drawn in the same woodcut hand as the farm. Every function paints in
 // map coordinates over the static plate, and takes the tile (or the top-left of the footprint).
 import { STORE } from './game';
-import { INK, TILE, line } from './pen';
+import { INK, TILE, line, cutting } from './pen';
 
 type Ctx = CanvasRenderingContext2D;
 
 /** A shadow on the ground under something that stands. */
 function groundShadow(ctx: Ctx, x: number, y: number, rx: number, ry: number) {
+  if (cutting.on) return;
   ctx.fillStyle = 'rgba(52,40,28,0.2)';
   ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
 }

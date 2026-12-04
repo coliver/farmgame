@@ -2,9 +2,9 @@
 import { LAND, type LandId } from './data';
 import { CHIMNEY, WINDOWS, pondPath, shorePath } from './ambient';
 import { drawOrchardFruit } from './landmarks';
-import { C, TILE, hash, line, SEASON_PAL } from './pen';
+import { C, TILE, cutting, hash, line, SEASON_PAL } from './pen';
 import { H, W } from './game';
-import type { Caster } from './light';
+import { cutout, type Caster } from './light';
 
 /** Where the wild meadows' own trees stand, among the bramble. They go when the land is cleared. */
 const THICKET_TREES: Record<LandId, [number, number][]> = {
@@ -135,10 +135,12 @@ function treeShape(tx: number, ty: number, orchard = false) {
   return { s, dx, dy, pine: hash(tx, ty, 4) < 0.28 };
 }
 
-/** A tree's foot, crown and height, matching how `drawTree` places it. */
-export function treeCaster(tx: number, ty: number, orchard = false): Caster {
-  const { s, dx, dy, pine } = treeShape(tx, ty, orchard);
-  return { kind: 'round', x: tx * TILE + TILE / 2 + dx, y: ty * TILE + TILE - 3 + dy, r: (pine ? 11 : 15) * s, h: (pine ? 48 : 40) * s };
+/** A tree's silhouette, for its sun shadow: crown, trunk, or in winter the bare boughs. */
+export function treeCutout(px: number, py: number, tx: number, ty: number, leaves: string[], season: number, orchard = false): Caster {
+  const { s, dx, dy } = treeShape(tx, ty, orchard);
+  const cx = px + TILE / 2 + dx, base = py + TILE - 3 + dy;
+  return cutout(cx - 34 * s, base - 54 * s, cx + 34 * s, base + 4, base,
+    ctx => drawTree(ctx, px, py, tx, ty, leaves, season, orchard));
 }
 
 /**
@@ -149,8 +151,12 @@ export function treeCaster(tx: number, ty: number, orchard = false): Caster {
 export function drawTree(ctx: CanvasRenderingContext2D, px: number, py: number, tx: number, ty: number, leaves: string[], season: number, orchard = false) {
   const { s, dx, dy, pine } = treeShape(tx, ty, orchard);
   const cx = px + TILE / 2 + dx, base = py + TILE - 3 + dy;
-  ctx.fillStyle = 'rgba(52,40,28,0.2)';
-  ctx.beginPath(); ctx.ellipse(cx + 4, base, 15 * s, 4.5 * s, 0, 0, Math.PI * 2); ctx.fill();
+  if (!cutting.on) {
+    if (!cutting.on) {
+      ctx.fillStyle = 'rgba(52,40,28,0.2)';
+      ctx.beginPath(); ctx.ellipse(cx + 4, base, 15 * s, 4.5 * s, 0, 0, Math.PI * 2); ctx.fill();
+    }
+  }
   ctx.strokeStyle = C.ink; ctx.lineWidth = 1.3;
 
   if (pine) {
@@ -221,7 +227,7 @@ export function drawTree(ctx: CanvasRenderingContext2D, px: number, py: number, 
   }
   ctx.restore();
   if (orchard) drawOrchardFruit(ctx, ccx, ccy, 13 * s, season, tx * 31 + ty);
-  if (season === 2 && hash(tx, ty, 50) < 0.5) {
+  if (season === 2 && hash(tx, ty, 50) < 0.5 && !cutting.on) {
     // a few fallen leaves at the foot
     for (let i = 0; i < 3; i++) {
       ctx.fillStyle = leaves[i % leaves.length];
@@ -359,9 +365,6 @@ export function drawWildPond(ctx: CanvasRenderingContext2D, season: number) {
  */
 export function drawHouse(ctx: CanvasRenderingContext2D, season: number) {
   const L = 50, R = 190, eave = 98, sill = 148, foot = 160;
-  // shadow cast to the lower right
-  ctx.fillStyle = 'rgba(52,40,28,0.2)';
-  ctx.beginPath(); ctx.moveTo(R, eave); ctx.lineTo(R + 12, eave + 10); ctx.lineTo(R + 12, foot + 4); ctx.lineTo(L + 10, foot + 4); ctx.lineTo(L, foot); ctx.closePath(); ctx.fill();
   ctx.strokeStyle = C.ink;
   // stone footing
   ctx.fillStyle = '#b3a68c'; ctx.lineWidth = 1.5;
@@ -459,8 +462,10 @@ export function drawHouse(ctx: CanvasRenderingContext2D, season: number) {
  */
 export function drawBin(ctx: CanvasRenderingContext2D, px: number, py: number) {
   const L = px + 3, R = px + 31, top = py + 17, bot = py + 36;
-  ctx.fillStyle = 'rgba(52,40,28,0.2)';
-  ctx.beginPath(); ctx.ellipse(px + 20, bot + 1, 19, 4, 0, 0, Math.PI * 2); ctx.fill();
+  if (!cutting.on) {
+    ctx.fillStyle = 'rgba(52,40,28,0.2)';
+    ctx.beginPath(); ctx.ellipse(px + 20, bot + 1, 19, 4, 0, 0, Math.PI * 2); ctx.fill();
+  }
   ctx.strokeStyle = C.ink;
   // body: three planks
   ctx.lineWidth = 1.6;
@@ -495,8 +500,10 @@ export function drawBin(ctx: CanvasRenderingContext2D, px: number, py: number) {
 /** A slatted compost bay heaped with dark, steaming tilth, scraps on top and a fork leaning on it. */
 export function drawCompost(ctx: CanvasRenderingContext2D, px: number, py: number) {
   const L = px + 5, R = px + 35, top = py + 16, bot = py + 36;
-  ctx.fillStyle = 'rgba(52,40,28,0.2)';
-  ctx.beginPath(); ctx.ellipse(px + 23, bot + 1, 18, 4, 0, 0, Math.PI * 2); ctx.fill();
+  if (!cutting.on) {
+    ctx.fillStyle = 'rgba(52,40,28,0.2)';
+    ctx.beginPath(); ctx.ellipse(px + 23, bot + 1, 18, 4, 0, 0, Math.PI * 2); ctx.fill();
+  }
   ctx.strokeStyle = C.ink;
   // the back boards show above the heap
   ctx.fillStyle = '#7a5634'; ctx.lineWidth = 1.4;
@@ -531,8 +538,10 @@ export function drawCompost(ctx: CanvasRenderingContext2D, px: number, py: numbe
 /** A stone well under a little shingled roof, with a windlass, rope and a bucket on the rim. */
 export function drawWell(ctx: CanvasRenderingContext2D, px: number, py: number) {
   const cx = px + 20, rim = py + 22, bot = py + 36;
-  ctx.fillStyle = 'rgba(52,40,28,0.2)';
-  ctx.beginPath(); ctx.ellipse(cx + 4, bot + 1, 17, 4.5, 0, 0, Math.PI * 2); ctx.fill();
+  if (!cutting.on) {
+    ctx.fillStyle = 'rgba(52,40,28,0.2)';
+    ctx.beginPath(); ctx.ellipse(cx + 4, bot + 1, 17, 4.5, 0, 0, Math.PI * 2); ctx.fill();
+  }
   ctx.strokeStyle = C.ink;
   // the stone drum: front face with courses of staggered stones
   ctx.fillStyle = '#b5ab98'; ctx.lineWidth = 1.8;
