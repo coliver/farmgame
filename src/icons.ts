@@ -50,3 +50,22 @@ export function cropIcon(id: CropId): string | null {
     drawPlant(ctx, def.family, def.id, def.color, true);
   });
 }
+
+/**
+ * A small bunch of ripe crops, for an order that asks for more than one kind: the outer two drawn
+ * first, a little smaller and further back, the middle one in front. Null where it can't be read back.
+ */
+export function bunchIcon(ids: readonly CropId[]): string | null {
+  return iconOf(`bunch:${ids.join(',')}`, ctx => {
+    const at = ids.length === 2 ? [[34, 80, 1.6], [62, 86, 1.7]] : [[24, 80, 1.45], [72, 80, 1.45], [48, 88, 1.6]];
+    const order = ids.length === 2 ? ids : [ids[0], ids[2], ids[1]];
+    order.forEach((id, i) => {
+      const [x, y, k] = at[i];
+      ctx.save();
+      ctx.translate(x, y); ctx.scale(k, k);
+      const def = CROPS[id];
+      drawPlant(ctx, def.family, def.id, def.color, true);
+      ctx.restore();
+    });
+  });
+}

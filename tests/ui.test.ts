@@ -159,8 +159,9 @@ describe('panels', () => {
     g.weekEarned = 52;
     renderAll(g);
     const rows = $$('#right .order-list .order');
+    // the quality an order asks for is a star in the panel; the hover card spells it out
     expect(rows.map(r => r.textContent!.replace(/\s+/g, ' ').trim())).toEqual([
-      '2 Kale $16', '3 Roots, Silver or better ✿ $40', 'Three Sisters ✓', '4 different crops $30',
+      '2 Kale $16', '3 Roots ★ ✿ $40', 'Three Sisters ✓', '4 different crops $30',
     ]);
     expect(rows[2].className).toContain('filled');
     expect(rows[0].querySelector<HTMLElement>('.dot')!.style.background).not.toContain('gradient');
