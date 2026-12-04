@@ -2,7 +2,7 @@
 import {
   CROPS, FEASTS, FEAST_ORDER, WORKS, WORK_ORDER, EDITION_TEXT, FIXTURES, FORECASTS, HEIRLOOMS, LAND,
   QUALITY_NAME, SEASON_NAMES, TUNING, WEATHER, inSeason, packetPrice, seasonCrops, seasonList,
-  type CropId, type FixtureId, type ForecastId, type HeirloomId, type LandId, type Quality,
+  type CropId, type Family, type FixtureId, type ForecastId, type HeirloomId, type LandId, type Quality,
 } from './data';
 import {
   CROP_IDS, ENTRY_COUNT, HEIRLOOM_IDS, PAGES, PAGE_IDS, QUALITIES, SETS, STAMP_IDS, STAMP_NAME, countFound, cropEntry, foundInYear,
@@ -12,14 +12,14 @@ import { isMusicOn, isMuted } from './audio';
 import { PART_ORDER, PARTS, look, type Part } from './farmer';
 import { TILE, viewAt, viewSize } from './render';
 import { PORTRAIT_H, PORTRAIT_W } from './figure';
-import { cropIcon, fixtureIcon, landIcon, workIcon } from './icons';
+import { bunchIcon, cropIcon, fixtureIcon, landIcon, workIcon } from './icons';
 import { versionText } from './version';
 import { SORTS, sortMode, sortProduce, type SortMode } from './sort';
 import {
   basketSize, canSize, clockText, dayLength, facingTile, fillable, fixtureAt, homestead, isDormant, priceOf,
   feastHosted, seasonIdx, sellBonus, storeStock, workStage, shedKinds, plotAt, previewAction, selectedProduce, type Game, type Seed,
 } from './game';
-import { SISTERS, orderRule, orderTitle, salePrice, saleTotal, type Order, type Produce } from './orders';
+import { SISTERS, orderRule, orderTitle, orderWhat, salePrice, saleTotal, type Order, type Produce } from './orders';
 
 const $ = (id: string) => document.getElementById(id)!;
 const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
@@ -143,8 +143,17 @@ function iconButton(act: string, ic: keyof typeof ICONS, name: string, key: stri
 /** The first morning of a run teaches its controls; after that the hints step aside. */
 const firstDay = (g: Game) => g.dayCount <= 1;
 
-/** The order's swatch: its crop's colour, its family's, or a blend for mixed orders. */
+/** The crops pictured for an order that asks for a family: three that look unlike each other. */
+const FAMILY_FACES: Record<Family, CropId[]> = {
+  Root: ['carrot', 'beet', 'radish'], Greens: ['cabbage', 'kale', 'leek'],
+  Fruit: ['strawberry', 'tomato', 'squash'], Field: ['sunflower', 'corn', 'bean'],
+};
+/** The order's picture: its ripe crop, a bunch of its family or of the three sisters, or a mixed
+ *  bunch for variety. Where pictures can't be drawn, a swatch of the crop's colour stands in. */
 function orderSwatch(o: Order) {
+  const art = o.kind === 'crop' ? cropIcon(o.crop!)
+    : bunchIcon(o.kind === 'family' ? FAMILY_FACES[o.family!] : o.kind === 'sisters' ? SISTERS : ['carrot', 'tomato', 'kale']);
+  if (art) return `<i class="dot art" style="background-image:url(${art})" aria-hidden="true"></i>`;
   const colors = o.kind === 'crop' ? [CROPS[o.crop!].color]
     : o.kind === 'family' ? [FAMILY_COLOR[o.family!]]
     : o.kind === 'sisters' ? SISTERS.map(c => CROPS[c].color)
@@ -162,7 +171,7 @@ const touchLayout = () => document.documentElement.classList.contains('touch');
 function board(g: Game) {
   const wx = WEATHER[g.weather];
   const orders = g.orders.map(o => `<li class="order ${o.filled ? 'filled' : ''}" ${orderTip(o)}>${orderSwatch(o)}
-    <span class="nm">${orderTitle(o)}</span> ${o.seed ? '<span class="gift" aria-label="and a seed">✿</span> ' : ''}<b>${o.filled ? '✓' : `$${o.reward}`}</b></li>`).join('');
+    <span class="nm">${orderWhat(o)}${o.minQuality ? ` <span class="qmark q${o.minQuality}" aria-label="${QUALITY_NAME[o.minQuality]} or better">★</span>` : ''}</span> ${o.seed ? '<span class="gift" aria-label="and a seed">✿</span> ' : ''}<b>${o.filled ? '✓' : `$${o.reward}`}</b></li>`).join('');
   return `
     <div class="board">
       <div class="q-head"><span><span class="wx wx-${wx.id}" ${tip(wx.name, `${wx.text}. The weather changes with the week.`)}>${wx.glyph}<span class="sr-only"> ${wx.name}.</span></span> Week ${roman(g.week)} · ${SEASON_NAMES[seasonIdx(g)]}</span>

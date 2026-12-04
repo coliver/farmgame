@@ -92,6 +92,16 @@ small { font-size: 0.85em; color: var(--ink-2); }
 .order-list .order.filled .nm { text-decoration: line-through; }
 .order-list .order.filled b { color: #b9c98f; }
 .order .dot { display: block; width: 12px; height: 12px; border-radius: 50%; border: 1px solid rgba(0, 0, 0, 0.35); }
+/* a drawn crop, or a bunch of them, in place of the swatch */
+.order .dot.art { width: 30px; height: 30px; border: 0; border-radius: 0; background: center 85% / 125% no-repeat; }
+/* the least quality an order takes, as the star its produce would carry */
+.order-list .qmark { font-size: 12px; }
+.order-list .qmark.q1 { color: #cfcfcf; }
+.order-list .qmark.q2 { color: #e2b34a; }
+.order-list .qmark.q3 { color: #c49ad8; }
+.order-list .order:has(.dot.art) { grid-template-columns: 30px minmax(0, 1fr) auto auto; }
+.order-rows .order:has(.dot.art) { grid-template-columns: 36px minmax(0, 1fr) auto; }
+.order-rows .dot.art { width: 36px; height: 36px; }
 
 .clock { justify-self: center; text-align: center; min-width: 220px; }
 .clock .time { font-size: 22px; font-weight: 500; line-height: 1.1; }
@@ -864,6 +874,7 @@ button.book-item.keepsake, button.book-item.keepsake:hover:not(:disabled) { widt
   .touch #hud .order-list { display: flex; gap: 10px; margin: 0; }
   .touch #hud .order-list .order { display: flex; gap: 4px; font-size: 13px; }
   .touch #hud .order-list .nm, .touch #hud .order-list .gift { display: none; }
+  .touch #hud .order-list .dot.art { width: 22px; height: 22px; }
   .touch .clock { min-width: 0; }
   .touch .res .can { font-size: 16px; }
   .touch .drawer-open #scrim { display: block; position: fixed; inset: 0; z-index: 8; background: rgba(20,14,9,0.6); border: 0; box-shadow: none; }

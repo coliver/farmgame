@@ -110,7 +110,7 @@ Touch screens (detected with the CSS `pointer: coarse` media query) get a landsc
 - **The big button on the right** does what `E` does, and names it ("Water Kale, 10 min").
 - **Fertilise, Place, Lift, Un-till and Pull up** buttons appear above it when there is something for them to do.
 - **Seed cards** along the bottom, with how many you hold: tap to select. The round button beside them opens the Pouch.
-- **☰ Satchel** opens a drawer with the Almanac at its head (tap anything in the book to read about it), then the heirlooms, Forecasts (tap to use), the shed (tap to choose what to place) and the basket, and buttons for the Pouch, help, sound, music, your farmer and a new farm. The week's orders stay in the top bar as colour swatches and their pay.
+- **☰ Satchel** opens a drawer with the Almanac at its head (tap anything in the book to read about it), then the heirlooms, Forecasts (tap to use), the shed (tap to choose what to place) and the basket, and buttons for the Pouch, help, sound, music, your farmer and a new farm. The week's orders stay in the top bar as little crop pictures and their pay.
 
 On any panel, `Tab` moves between its buttons and cards, and `Enter` or `Space` presses the one in focus. On the farm, `Tab` cycles the seed hand instead.
 

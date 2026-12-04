@@ -59,11 +59,16 @@ export function fills(o: Order, sel: readonly Produce[]): boolean {
 
 /** "3 Carrots", "4 Roots, Silver or better", "Three Sisters", "4 different crops". */
 export function orderTitle(o: Order): string {
-  const base = o.kind === 'crop' ? `${o.count} ${CROPS[o.crop!].plural}`
+  const base = orderWhat(o);
+  return o.minQuality ? `${base}, ${QUALITY_NAME[o.minQuality]} or better` : base;
+}
+
+/** What the order asks for, leaving out the quality: "4 Roots". */
+export function orderWhat(o: Order): string {
+  return o.kind === 'crop' ? `${o.count} ${CROPS[o.crop!].plural}`
     : o.kind === 'family' ? `${o.count} ${FAMILY_PLURAL[o.family!]}`
     : o.kind === 'sisters' ? 'Three Sisters'
     : `${o.count} different crops`;
-  return o.minQuality ? `${base}, ${QUALITY_NAME[o.minQuality]} or better` : base;
 }
 
 /** What the order asks for, in a sentence, for the hover card. */
