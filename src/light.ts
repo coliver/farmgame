@@ -37,37 +37,66 @@ export function sunAt(day: number, sky?: string): Sun {
   return { ux: sx / n, uy: sy / n, len, alpha };
 }
 
-/** What each layer last held, so a layer whose shadows haven't moved is laid down again as it is. */
+/** A screen's shadow sheets: what stands still, and that again with what moves laid over it. */
+export interface ShadowLayers { still: HTMLCanvasElement; live: HTMLCanvasElement }
+
+/** What each sheet last held, so a sheet whose shadows haven't moved is laid down again as it is. */
 const painted = new WeakMap<HTMLCanvasElement, string>();
 
-/**
- * Paint every shadow opaque into `layer`, then lay the layer down once, so overlaps don't double up.
- * The layer is repainted only when the casters or the sun move: hundreds of ellipses painted afresh
- * every frame push Firefox's canvas into drawing in software.
- */
-export function drawShadows(ctx: CanvasRenderingContext2D, layer: HTMLCanvasElement, scale: number,
-  w: number, h: number, casters: readonly Caster[], sun: Sun) {
-  if (sun.alpha <= 0.005) return;
+const sunKey = (sun: Sun) => `${Math.round(sun.ux * 1000)} ${Math.round(sun.uy * 1000)} ${Math.round(sun.len * 1000)}`;
+const casterKey = (casters: readonly Caster[]) => {
+  let key = '';
+  for (const c of casters) key += c.kind === 'round' ? ` ${c.x},${c.y},${c.r},${c.h}` : ` ${c.x0},${c.x1},${c.y},${c.depth},${c.h}`;
+  return key;
+};
+
+function fit(layer: HTMLCanvasElement, w: number, h: number, scale: number) {
   if (layer.width !== Math.round(w * scale) || layer.height !== Math.round(h * scale)) {
     layer.width = Math.round(w * scale); layer.height = Math.round(h * scale);
   }
-  // the sun's line, to a thousandth, and every caster: a few numbers per caster, cheap beside painting
-  let key = `${layer.width}x${layer.height} ${scale} ${Math.round(sun.ux * 1000)} ${Math.round(sun.uy * 1000)} ${Math.round(sun.len * 1000)}`;
-  for (const c of casters) key += c.kind === 'round' ? ` ${c.x},${c.y},${c.r},${c.h}` : ` ${c.x0},${c.x1},${c.y},${c.depth},${c.h}`;
-  if (painted.get(layer) !== key) {
-    painted.set(layer, key);
-    paintShadows(layer, scale, casters, sun);
+}
+
+/**
+ * Paint every shadow opaque into a sheet, then lay the sheet down once, so overlaps don't double up.
+ * What stands still (`casters`) is repainted only when it or the sun moves: hundreds of ellipses
+ * painted afresh every frame push Firefox's canvas into drawing in software. What moves (`movers`,
+ * the farmer) goes on a copy of that sheet, so a walk repaints one shadow, not all of them.
+ */
+export function drawShadows(ctx: CanvasRenderingContext2D, layers: ShadowLayers, scale: number,
+  w: number, h: number, casters: readonly Caster[], sun: Sun, movers: readonly Caster[] = []) {
+  if (sun.alpha <= 0.005) return;
+  const { still, live } = layers;
+  fit(still, w, h, scale);
+  const base = `${still.width}x${still.height} ${scale} ${sunKey(sun)}`;
+  const stillKey = base + casterKey(casters);
+  if (painted.get(still) !== stillKey) {
+    painted.set(still, stillKey);
+    paintShadows(still, scale, casters, sun, true);
+  }
+  let sheet = still;
+  if (movers.length) {
+    fit(live, w, h, scale);
+    const liveKey = stillKey + ' |' + casterKey(movers);
+    if (painted.get(live) !== liveKey) {
+      painted.set(live, liveKey);
+      const l = live.getContext('2d')!;
+      l.setTransform(1, 0, 0, 1, 0, 0);
+      l.clearRect(0, 0, live.width, live.height);
+      l.drawImage(still, 0, 0);
+      paintShadows(live, scale, movers, sun, false);
+    }
+    sheet = live;
   }
   ctx.save();
   ctx.globalAlpha = sun.alpha;
-  ctx.drawImage(layer, 0, 0, w, h);
+  ctx.drawImage(sheet, 0, 0, w, h);
   ctx.restore();
 }
 
-function paintShadows(layer: HTMLCanvasElement, scale: number, casters: readonly Caster[], sun: Sun) {
+function paintShadows(layer: HTMLCanvasElement, scale: number, casters: readonly Caster[], sun: Sun, clear: boolean) {
   const l = layer.getContext('2d')!;
   l.setTransform(1, 0, 0, 1, 0, 0);
-  l.clearRect(0, 0, layer.width, layer.height);
+  if (clear) l.clearRect(0, 0, layer.width, layer.height);
   l.setTransform(scale, 0, 0, scale, 0, 0);
   l.fillStyle = '#2a2018';
   const ang = Math.atan2(sun.uy, sun.ux);

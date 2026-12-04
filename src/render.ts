@@ -12,7 +12,7 @@ import {
   plotAt, type Game, type Tile,
 } from './game';
 import type { Look } from './farmer';
-import { drawGrade, drawShadows, lampsAt, sunAt, type Caster } from './light';
+import { drawGrade, drawShadows, lampsAt, sunAt, type Caster, type ShadowLayers } from './light';
 import { type Act, DUST_MS, clamp01, ease, actProgress, drawPlayer, dust, drawEffects } from './figure';
 import { drawCrop, drawPlotDetail, type Joins, drawSoil, drawSoilEdge } from './crops';
 import { FIXTURE_H, type FixtureScene, drawFixture, drawBees, drawLanternGlow } from './fixtures';
@@ -30,13 +30,13 @@ const plates = new Map<string, Plate>();
  * Each screen in view keeps its own shadow layer, so the layer is repainted only when its shadows
  * move (see drawShadows), not every frame for every screen. Layers of screens out of view are dropped.
  */
-const shadowLayers = new Map<string, HTMLCanvasElement>();
+const shadowLayers = new Map<string, ShadowLayers>();
 const shadowsSeen = new Set<string>();
-function shadowLayer(id: string): HTMLCanvasElement | null {
+function shadowLayer(id: string): ShadowLayers | null {
   if (typeof document === 'undefined') return null;
   shadowsSeen.add(id);
   let l = shadowLayers.get(id);
-  if (!l) { l = document.createElement('canvas'); shadowLayers.set(id, l); }
+  if (!l) { l = { still: document.createElement('canvas'), live: document.createElement('canvas') }; shadowLayers.set(id, l); }
   return l;
 }
 
@@ -471,8 +471,9 @@ function drawScreen(ctx: CanvasRenderingContext2D, g: Game, view: View, t: numbe
     const casters: Caster[] = bg.casters.concat(
       here.filter(f => (FIXTURE_H[f.id] ?? 18) > 0)
         .map(f => ({ kind: 'round' as const, x: (f.x - wx) * TILE + TILE / 2, y: (f.y - wy) * TILE + TILE - 5, r: 10, h: FIXTURE_H[f.id] ?? 18 })),
-      [{ kind: 'round', x: fx + TILE / 2, y: fy + TILE - 4, r: 7, h: 30 }],
     );
+    const onScreen = fx > -TILE * 2 && fy > -TILE * 2 && fx < CW + TILE && fy < CH + TILE;
+    const movers: Caster[] = onScreen ? [{ kind: 'round', x: fx + TILE / 2, y: fy + TILE - 4, r: 7, h: 30 }] : [];
     // growing crops, taller as they come on
     for (let y = FIELD.y0; y < rows; y++) for (let x = 0; x < W; x++) {
       const c = plotAt(g, x, y)?.crop;
@@ -481,7 +482,7 @@ function drawScreen(ctx: CanvasRenderingContext2D, g: Game, view: View, t: numbe
       const tall = c.seed.crop === 'sunflower' || c.seed.crop === 'corn' ? 30 : 14;
       casters.push({ kind: 'round', x: x * TILE + TILE / 2, y: y * TILE + TILE - 8, r: 4 + 5 * grown, h: 4 + tall * grown });
     }
-    drawShadows(ctx, layer, scale, CW, CH, casters, sunAt(day, sky));
+    drawShadows(ctx, layer, scale, CW, CH, casters, sunAt(day, sky), movers);
   }
   ctx.drawImage(bg.props, 0, 0, CW, CH);
   const amb: Ambience = {
