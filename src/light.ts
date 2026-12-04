@@ -27,16 +27,16 @@ export function cutout(x0: number, y0: number, x1: number, y1: number, foot: num
   const img = into ?? document.createElement('canvas');
   if (img.width !== w || img.height !== h) { img.width = w; img.height = h; }
   const c = img.getContext('2d')!;
-  c.setTransform(1, 0, 0, 1, 0, 0);
-  c.globalCompositeOperation = 'source-over';
   c.clearRect(0, 0, w, h);
+  c.save();
   c.translate(-x0, -y0);
   cutting.on = true;
-  try { c.save(); draw(c); c.restore(); } finally { cutting.on = false; }
-  c.setTransform(1, 0, 0, 1, 0, 0);
+  try { draw(c); } finally { cutting.on = false; c.restore(); }
+  c.save();
   c.globalCompositeOperation = 'source-in';
   c.fillStyle = SHADE;
   c.fillRect(0, 0, w, h);
+  c.restore();
   return { kind: 'cutout', img, id: ++cutouts, x0, y0, w, h, foot };
 }
 
