@@ -2,9 +2,9 @@
 import { LAND, type LandId } from './data';
 import { CHIMNEY, WINDOWS, pondPath, shorePath } from './ambient';
 import { drawOrchardFruit } from './landmarks';
-import { C, TILE, hash, line, SEASON_PAL } from './pen';
+import { C, TILE, cutting, hash, line, SEASON_PAL } from './pen';
 import { H, W } from './game';
-import type { Caster } from './light';
+import { cutout, type Caster } from './light';
 
 /** Where the wild meadows' own trees stand, among the bramble. They go when the land is cleared. */
 const THICKET_TREES: Record<LandId, [number, number][]> = {
@@ -135,10 +135,12 @@ function treeShape(tx: number, ty: number, orchard = false) {
   return { s, dx, dy, pine: hash(tx, ty, 4) < 0.28 };
 }
 
-/** A tree's foot, crown and height, matching how `drawTree` places it. */
-export function treeCaster(tx: number, ty: number, orchard = false): Caster {
-  const { s, dx, dy, pine } = treeShape(tx, ty, orchard);
-  return { kind: 'round', x: tx * TILE + TILE / 2 + dx, y: ty * TILE + TILE - 3 + dy, r: (pine ? 11 : 15) * s, h: (pine ? 48 : 40) * s };
+/** A tree's silhouette, for its sun shadow: crown, trunk, or in winter the bare boughs. */
+export function treeCutout(px: number, py: number, tx: number, ty: number, leaves: string[], season: number, orchard = false): Caster {
+  const { s, dx, dy } = treeShape(tx, ty, orchard);
+  const cx = px + TILE / 2 + dx, base = py + TILE - 3 + dy;
+  return cutout(cx - 34 * s, base - 54 * s, cx + 34 * s, base + 4, base,
+    ctx => drawTree(ctx, px, py, tx, ty, leaves, season, orchard));
 }
 
 /**
@@ -149,8 +151,10 @@ export function treeCaster(tx: number, ty: number, orchard = false): Caster {
 export function drawTree(ctx: CanvasRenderingContext2D, px: number, py: number, tx: number, ty: number, leaves: string[], season: number, orchard = false) {
   const { s, dx, dy, pine } = treeShape(tx, ty, orchard);
   const cx = px + TILE / 2 + dx, base = py + TILE - 3 + dy;
-  ctx.fillStyle = 'rgba(52,40,28,0.2)';
-  ctx.beginPath(); ctx.ellipse(cx + 4, base, 15 * s, 4.5 * s, 0, 0, Math.PI * 2); ctx.fill();
+  if (!cutting.on) {
+    ctx.fillStyle = 'rgba(52,40,28,0.2)';
+    ctx.beginPath(); ctx.ellipse(cx + 4, base, 15 * s, 4.5 * s, 0, 0, Math.PI * 2); ctx.fill();
+  }
   ctx.strokeStyle = C.ink; ctx.lineWidth = 1.3;
 
   if (pine) {
@@ -221,7 +225,7 @@ export function drawTree(ctx: CanvasRenderingContext2D, px: number, py: number, 
   }
   ctx.restore();
   if (orchard) drawOrchardFruit(ctx, ccx, ccy, 13 * s, season, tx * 31 + ty);
-  if (season === 2 && hash(tx, ty, 50) < 0.5) {
+  if (season === 2 && hash(tx, ty, 50) < 0.5 && !cutting.on) {
     // a few fallen leaves at the foot
     for (let i = 0; i < 3; i++) {
       ctx.fillStyle = leaves[i % leaves.length];

@@ -16,7 +16,7 @@ import { drawGrade, drawShadows, lampsAt, sunAt, type Caster, type ShadowLayers 
 import { type Act, DUST_MS, clamp01, ease, actProgress, drawPlayer, dust, drawEffects } from './figure';
 import { drawCrop, drawPlotDetail, type Joins, drawSoil, drawSoilEdge } from './crops';
 import { FIXTURE_H, type FixtureScene, drawFixture, drawBees, drawLanternGlow } from './fixtures';
-import { drawThicket, treeCaster, drawTree, drawPondBed, drawWildPond, drawHouse, drawBin, drawCompost, drawWell } from './scenery';
+import { drawThicket, treeCutout, drawTree, drawPondBed, drawWildPond, drawHouse, drawBin, drawCompost, drawWell } from './scenery';
 export { ACT_MS, type ActKind };
 
 export { TILE };
@@ -200,18 +200,17 @@ function buildBackground(scale: number, season: number, land: readonly LandId[],
     const n = inside ? null : neighbourTree(screen, x, y, works);
     if (n) {
       drawTree(ctx, x * TILE, y * TILE, n.x, n.y, pal.leaves, season);
-      const c = treeCaster(n.x, n.y);
-      if (c.kind === 'round') casters.push({ ...c, x: c.x + (x - n.x) * TILE, y: c.y + (y - n.y) * TILE });
+      casters.push(treeCutout(x * TILE, y * TILE, n.x, n.y, pal.leaves, season));
     }
     if (!inside) continue;
     const t = ground(x, y);
     if (t === 'tree' && !gateAt(works, x, y)) {
       drawTree(ctx, x * TILE, y * TILE, x, y, pal.leaves, season);
-      casters.push(treeCaster(x, y));
+      casters.push(treeCutout(x * TILE, y * TILE, x, y, pal.leaves, season));
     }
     if (t === 'orchard') {
       drawTree(ctx, x * TILE, y * TILE, x, y, pal.leaves, season, true);
-      casters.push(treeCaster(x, y, true));
+      casters.push(treeCutout(x * TILE, y * TILE, x, y, pal.leaves, season, true));
     }
     if (t === 'ruin' && screen.tiles[y * W + x - 1] !== 'ruin' && screen.tiles[(y - 1) * W + x] !== 'ruin') {
       drawRuin(ctx, x * TILE, y * TILE, season);

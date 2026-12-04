@@ -1,11 +1,44 @@
 // Daylight: where the sun stands, the shadows it casts, and the colour of the hour.
 // Pure functions of the day's progress (0 = dawn, 1 = nightfall) and the week's sky.
+import { cutting } from './pen';
+
+const SHADE = '#2a2018';
 
 /** Something that stands up from the ground and so throws a shadow. */
 export type Caster =
   | { kind: 'round'; x: number; y: number; r: number; h: number }
   /** A building: its front wall runs x0..x1 along y, and it stands h tall. */
-  | { kind: 'box'; x0: number; x1: number; y: number; depth: number; h: number };
+  | { kind: 'box'; x0: number; x1: number; y: number; depth: number; h: number }
+  /**
+   * A thing's own silhouette, `img`, covering x0..x0+w by y0..y0+h on the plate. It stands on the
+   * line y = `foot`, and each part of it falls as far from that line as it stands above it.
+   */
+  | { kind: 'cutout'; img: HTMLCanvasElement; id: number; x0: number; y0: number; w: number; h: number; foot: number };
+
+let cutouts = 0;
+/**
+ * Take a thing's silhouette: run `draw` (which draws at plate coordinates) into a small canvas
+ * over the box x0..x1 by y0..y1, then darken all it painted to the shadow colour. The thing's own
+ * contact shadow is left out (see `cutting`).
+ */
+export function cutout(x0: number, y0: number, x1: number, y1: number, foot: number,
+  draw: (ctx: CanvasRenderingContext2D) => void, into?: HTMLCanvasElement): Caster {
+  const w = Math.ceil(x1 - x0), h = Math.ceil(y1 - y0);
+  const img = into ?? document.createElement('canvas');
+  if (img.width !== w || img.height !== h) { img.width = w; img.height = h; }
+  const c = img.getContext('2d')!;
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  c.globalCompositeOperation = 'source-over';
+  c.clearRect(0, 0, w, h);
+  c.translate(-x0, -y0);
+  cutting.on = true;
+  try { c.save(); draw(c); c.restore(); } finally { cutting.on = false; }
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  c.globalCompositeOperation = 'source-in';
+  c.fillStyle = SHADE;
+  c.fillRect(0, 0, w, h);
+  return { kind: 'cutout', img, id: ++cutouts, x0, y0, w, h, foot };
+}
 
 export interface Sun {
   /** Unit direction the shadows fall in, on screen. */
@@ -46,7 +79,11 @@ const painted = new WeakMap<HTMLCanvasElement, string>();
 const sunKey = (sun: Sun) => `${Math.round(sun.ux * 1000)} ${Math.round(sun.uy * 1000)} ${Math.round(sun.len * 1000)}`;
 const casterKey = (casters: readonly Caster[]) => {
   let key = '';
-  for (const c of casters) key += c.kind === 'round' ? ` ${c.x},${c.y},${c.r},${c.h}` : ` ${c.x0},${c.x1},${c.y},${c.depth},${c.h}`;
+  for (const c of casters) {
+    key += c.kind === 'round' ? ` ${c.x},${c.y},${c.r},${c.h}`
+      : c.kind === 'box' ? ` ${c.x0},${c.x1},${c.y},${c.depth},${c.h}`
+      : ` #${c.id}@${c.x0},${c.y0}`;
+  }
   return key;
 };
 
@@ -98,9 +135,19 @@ function paintShadows(layer: HTMLCanvasElement, scale: number, casters: readonly
   l.setTransform(1, 0, 0, 1, 0, 0);
   if (clear) l.clearRect(0, 0, layer.width, layer.height);
   l.setTransform(scale, 0, 0, scale, 0, 0);
-  l.fillStyle = '#2a2018';
+  l.fillStyle = SHADE;
   const ang = Math.atan2(sun.uy, sun.ux);
   for (const c of casters) {
+    if (c.kind === 'cutout') {
+      // stand the silhouette on its foot line and lay it down along the sun:
+      // a point at height k above the line lands at (x + ux·len·k, foot + uy·len·k)
+      const kx = sun.ux * sun.len, ky = sun.uy * sun.len;
+      l.save();
+      l.transform(1, 0, -kx, -ky, kx * c.foot, c.foot + ky * c.foot);
+      l.drawImage(c.img, c.x0, c.y0, c.w, c.h);
+      l.restore();
+      continue;
+    }
     const L = c.h * sun.len;
     if (c.kind === 'round') {
       // the trunk's foot stays put; the crown's shadow stretches away from it

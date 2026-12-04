@@ -1,6 +1,11 @@
 // The drawing basics every painter shares: the tile size, ink, snow and palette, a ruled line,
 // hatching and a steady per-tile hash. Kept apart from render.ts so the painters can share them without a cycle.
 export const TILE = 40;
+/**
+ * True while a thing is being drawn only for its silhouette, to cast as a sun shadow. Draw
+ * functions then leave out the little contact shadow they paint on the ground under themselves.
+ */
+export const cutting = { on: false };
 export const INK = '#2b2118';
 export const SNOW = '#fbf6ea';
 
