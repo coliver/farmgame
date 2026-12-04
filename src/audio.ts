@@ -220,6 +220,33 @@ export interface Scene { active: boolean; day: number; season: number }
 
 let bed: { gain: GainNode; level: number } | null = null;
 let nextCall = 0;
+let music: GainNode | null = null;
+
+/**
+ * The tune's own channel, made when it first plays: a soft saturation for warmth, a short delay
+ * whose time sways so the pitch wobbles like worn tape (slow wow, quick flutter), then a low-pass
+ * that leaves it dull and warm. Sound effects skip all this and stay crisp.
+ */
+function musicBus(ctx: AudioContext) {
+  if (music) return music;
+  music = ctx.createGain();
+  const warm = ctx.createWaveShaper();
+  const curve = new Float32Array(1025);
+  for (let i = 0; i < curve.length; i++) curve[i] = Math.tanh(((i / 512) - 1) * 3) / 3; // unity when quiet, rounds the peaks
+  warm.curve = curve;
+  const tape = ctx.createDelay(0.05);
+  tape.delayTime.value = 0.012;
+  for (const [rate, depth] of [[0.5, 0.0011], [6.5, 0.00006]]) { // about 6 and 4 cents
+    const lfo = ctx.createOscillator(), amount = ctx.createGain();
+    lfo.frequency.value = rate; amount.gain.value = depth;
+    lfo.connect(amount); amount.connect(tape.delayTime);
+    lfo.start();
+  }
+  const dull = ctx.createBiquadFilter();
+  dull.type = 'lowpass'; dull.frequency.value = 3200; dull.Q.value = 0.5;
+  music.connect(warm); warm.connect(tape); tape.connect(dull); dull.connect(master!);
+  return music;
+}
 
 // A slow folk tune that makes itself up as it goes: a chord each bar, a bass note, and a few plucked
 // notes walking the D-dorian scale. Sparse by day, sparser at dusk, silent off the farm.
@@ -313,7 +340,7 @@ export function ambience(s: Scene) {
   if (level !== bed.level) { bed.gain.gain.setTargetAtTime(level, now, 0.6); bed.level = level; }
   if (s.active && musicOn && now + 0.15 >= nextBar) {
     const at = Math.max(now + 0.05, nextBar);
-    for (const v of musicBar(at, s.day > 0.78)) schedule(ac, master!, v, 0);
+    for (const v of musicBar(at, s.day > 0.78)) schedule(ac, musicBus(ac), v, 0);
     nextBar = at + BAR;
   } else if (!s.active || !musicOn) nextBar = 0;
   if (!s.active || s.season === 3 || now < nextCall) return;

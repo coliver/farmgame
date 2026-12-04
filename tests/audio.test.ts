@@ -4,7 +4,7 @@ import { newRun, plotAt, interact, sleep, toggleShip, buy, type Game } from '../
 
 /** Just enough of Web Audio to record what the synth schedules. */
 function fakeAudio() {
-  const log = { contexts: 0, resumes: 0, starts: [] as number[], freqs: [] as number[], gains: [] as { value: number }[] };
+  const log = { contexts: 0, resumes: 0, tapes: 0, starts: [] as number[], freqs: [] as number[], gains: [] as { value: number }[] };
   const param = (onSet?: (v: number) => void) => ({
     value: 0,
     setValueAtTime: (v: number) => onSet?.(v),
@@ -27,6 +27,8 @@ function fakeAudio() {
     createBiquadFilter() { return { ...node(), type: '', Q: param(), frequency: param(v => log.freqs.push(v)) }; }
     createDynamicsCompressor() { return { ...node(), threshold: param(), ratio: param() }; }
     createConvolver() { return { ...node(), buffer: null }; }
+    createWaveShaper() { return { ...node(), curve: null }; }
+    createDelay() { log.tapes++; return { ...node(), delayTime: param() }; }
     createBuffer(_: number, length: number, sampleRate: number) {
       const data = new Float32Array(length);
       return { sampleRate, getChannelData: () => data };
@@ -144,6 +146,16 @@ describe('ambience', () => {
 });
 
 describe('music', () => {
+  it('plays through its own tape channel, made once and only when the tune first plays', async () => {
+    const log = fakeAudio();
+    const audio = await import('../src/audio');
+    audio.play('select');
+    expect(log.tapes).toBe(0);
+    audio.ambience({ active: true, day: 0.5, season: 0 });
+    audio.ambience({ active: true, day: 0.5, season: 0 });
+    expect(log.tapes).toBe(1);
+  });
+
   it('can be switched off on its own, and remembers', async () => {
     const log = fakeAudio();
     const audio = await import('../src/audio');
