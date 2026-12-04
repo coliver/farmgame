@@ -171,6 +171,41 @@ describe('music', () => {
     expect(snareAt).toBeGreaterThan(3 / 4); // beat two, and a little after it
   });
 
+  it('moves on to another tape after three cycles, and the farm loop comes round again later', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    const { musicBar } = await import('../src/audio');
+    const bars = Array.from({ length: 48 * 9 }, () => musicBar(0, false));
+    const bass = bars.map(b => b.tune[0]?.freq);
+    expect(bass[47]).toBe(bass[3]);
+    expect(bass.slice(48, 52)).not.toEqual(bass.slice(0, 4));
+    // the farm's own loop is among the tapes, so it returns
+    expect(bars.slice(48).some((_, i) => i % 48 === 0 && bass.slice(48 + i, 52 + i).join() === bass.slice(0, 4).join())).toBe(true);
+  });
+
+  it('voices every loop in every key without a semitone rub, near middle C', async () => {
+    const { voice, LOOPS } = await import('../src/audio');
+    for (const loop of LOOPS) for (const shift of [-3, -2, 0, 2, 3]) {
+      for (const { bass, keys } of voice(loop, shift)) {
+        expect(bass).toBeGreaterThanOrEqual(35);
+        expect(bass).toBeLessThan(47);
+        expect(keys[3] - keys[0]).toBeLessThan(12);
+        expect(keys[0]).toBeGreaterThanOrEqual(50);
+        for (let k = 1; k < 4; k++) expect(keys[k] - keys[k - 1]).toBeGreaterThan(1);
+      }
+    }
+  });
+
+  it("composes leads from the chord's own notes, the idea repeated as the chords move", async () => {
+    const { voice, compose, LOOPS } = await import('../src/audio');
+    for (let n = 0; n < 200; n++) {
+      const chords = voice(LOOPS[n % LOOPS.length], 0), line = compose(chords);
+      for (const [b, , m] of line) expect(chords[b].keys.map(k => k % 12)).toContain(m % 12);
+      // the first bar's rhythm comes back in a later bar
+      const rhythm = (b: number) => line.filter(x => x[0] === b).map(x => x[1]).join();
+      expect([1, 2].some(b => rhythm(b) === rhythm(0))).toBe(true);
+    }
+  });
+
   it('can be switched off on its own, and remembers', async () => {
     const log = fakeAudio();
     const audio = await import('../src/audio');

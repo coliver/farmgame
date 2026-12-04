@@ -276,95 +276,256 @@ function record(ctx: AudioContext) {
   return gain;
 }
 
-// A lofi loop: four chords stepping down, one a bar, round and round the same as a sampled record.
-// Muffled keys and a sub bass breathe under the kick, the drums sit up front, and now and then a
-// short written phrase drifts over the top. Quieter at dusk, silent off the farm.
-const BAR = 3; // four beats at 80 a minute
+// The tune is a box of tapes. Each is a lofi loop of four bars that goes round like a sampled
+// record for a couple of minutes, then a breath, and the next tape: another loop, key, tempo and
+// groove. The first is always the loop written for the farm. The rest are chosen from loops that
+// suit the style, and their lead is composed the way a person would: one short idea on the notes
+// of the chord, repeated as the chords move under it, answered, then left alone.
+// Muffled keys and a sub bass breathe under the kick, the drums sit up front. Quieter at dusk,
+// silent off the farm.
 const hz = (midi: number) => 440 * 2 ** ((midi - 69) / 12);
-/** The loop: a low root for the bass, and the keys close together above it. */
-const LOOP: { bass: number; keys: number[] }[] = [
-  { bass: 41, keys: [57, 60, 64, 67] }, // Fmaj9
-  { bass: 40, keys: [55, 59, 62, 64] }, // Em7
-  { bass: 38, keys: [53, 57, 60, 64] }, // Dm9
-  { bass: 36, keys: [52, 55, 59, 62] }, // Cmaj9
-];
+interface Chord { bass: number; keys: number[] }
 /**
- * Phrases written for the loop, one note per entry: [bar, beat, midi note, length in beats].
+ * Phrases written for a loop, one note per entry: [bar, beat, midi note, length in beats].
  * Half beats land on the swung eighth.
  */
 type Phrase = [number, number, number, number][];
-const PHRASES: Phrase[] = [
-  // a rising third each bar, the whole of it stepping down with the bass
-  [[0, 1.5, 72, 0.5], [0, 2, 76, 2], [1, 1.5, 71, 0.5], [1, 2, 74, 2], [2, 1.5, 69, 0.5], [2, 2, 72, 2],
-    [3, 1.5, 67, 0.5], [3, 2, 69, 0.5], [3, 2.5, 67, 1.5]],
-  // a call, room for an answer, the call again lower
-  [[0, 0.5, 76, 0.5], [0, 1, 76, 0.5], [0, 1.5, 74, 0.5], [0, 2, 72, 2], [1, 3.5, 72, 0.5],
-    [2, 0.5, 76, 0.5], [2, 1, 76, 0.5], [2, 1.5, 74, 0.5], [2, 2, 69, 2], [3, 2.5, 67, 0.5], [3, 3, 69, 1]],
-  // long held notes, high and slow
-  [[0, 0, 79, 3], [0, 3, 76, 1], [1, 0.5, 74, 3], [2, 0, 77, 3], [2, 3, 76, 1], [3, 0.5, 72, 3]],
+interface Tape {
+  chords: Chord[];
+  phrases?: Phrase[];   // written lines; without them the lead is composed
+  bpm: number;
+  kick: number[];       // beats of the bar the kick falls on
+  hats: 8 | 4;          // eighths, or quarters
+  rim: boolean;         // a rimshot click for the backbeat, instead of the snare
+  comp: 'hold' | 'push' | 'twice'; // keys held a bar, or the next chord pushed early, or struck twice
+  bounce: boolean;      // the bass plays the root twice a bar instead of holding
+  lead: 'flute' | 'keys';
+}
+
+/** The farm's own loop: four chords stepping down, one a bar. */
+const FIRST: Tape = {
+  chords: [
+    { bass: 41, keys: [57, 60, 64, 67] }, // Fmaj9
+    { bass: 40, keys: [55, 59, 62, 64] }, // Em7
+    { bass: 38, keys: [53, 57, 60, 64] }, // Dm9
+    { bass: 36, keys: [52, 55, 59, 62] }, // Cmaj9
+  ],
+  phrases: [
+    // a rising third each bar, the whole of it stepping down with the bass
+    [[0, 1.5, 72, 0.5], [0, 2, 76, 2], [1, 1.5, 71, 0.5], [1, 2, 74, 2], [2, 1.5, 69, 0.5], [2, 2, 72, 2],
+      [3, 1.5, 67, 0.5], [3, 2, 69, 0.5], [3, 2.5, 67, 1.5]],
+    // a call, room for an answer, the call again lower
+    [[0, 0.5, 76, 0.5], [0, 1, 76, 0.5], [0, 1.5, 74, 0.5], [0, 2, 72, 2], [1, 3.5, 72, 0.5],
+      [2, 0.5, 76, 0.5], [2, 1, 76, 0.5], [2, 1.5, 74, 0.5], [2, 2, 69, 2], [3, 2.5, 67, 0.5], [3, 3, 69, 1]],
+    // long held notes, high and slow
+    [[0, 0, 79, 3], [0, 3, 76, 1], [1, 0.5, 74, 3], [2, 0, 77, 3], [2, 3, 76, 1], [3, 0.5, 72, 3]],
+  ],
+  bpm: 80, kick: [0, 2], hats: 8, rim: false, comp: 'hold', bounce: false, lead: 'flute',
+};
+
+/**
+ * The other loops, all of the style: soft major sevenths and minor ninths, the minor four, a
+ * chord held for two bars. No ii–V–I. Written in C and moved to another key when they play.
+ */
+export const LOOPS = [
+  'Fmaj9 Fm9 Em7 Am9',
+  'Dm9 Em7 Fmaj9 Em7',
+  'Am9 Fmaj9 Cmaj9 Em7',
+  'Fmaj9 E7 Am9 Am7',
+  'Cmaj9 Em7 Fmaj9 Fm9',
+  'Am9 Am9 Fmaj9 Fmaj9',
+  'Dm9 Cmaj9 Dm9 Cmaj9',
 ];
+const NOTE: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+/** What the keys play above the bass's root, as steps from it. */
+const QUALITY: Record<string, number[]> = { maj9: [4, 7, 11, 14], m9: [3, 7, 10, 14], m7: [3, 7, 10, 12], 7: [4, 7, 10, 12] };
+const mod12 = (n: number) => ((n % 12) + 12) % 12;
+/**
+ * Voice a loop in a key: the keys close together within an octave, each chord moving as little as
+ * it can from the one before, kept near middle C and clear of semitone rubs; the bass a low root.
+ */
+export function voice(loop: string, shift: number): Chord[] {
+  let prev = [55, 59, 62, 65];
+  return loop.split(' ').map(sym => {
+    const [, name, q] = /^([A-G])(.*)$/.exec(sym)!;
+    const root = NOTE[name] + shift;
+    let best: number[] = [], cost = Infinity;
+    for (let lo = 50; lo <= 60; lo++) {
+      const keys = QUALITY[q].map(x => lo + mod12(root + x - lo)).sort((a, b) => a - b);
+      const rub = keys.slice(1).filter((m, k) => m - keys[k] === 1).length; // a semitone rub this low turns to mud: never
+      const c = keys.reduce((s, m, k) => s + Math.abs(m - prev[k]), 0) + Math.abs(keys[0] + keys[3] - 122) / 2 + rub * 30;
+      if (c < cost) { cost = c; best = keys; }
+    }
+    prev = best;
+    return { bass: 35 + mod12(root - 35), keys: best };
+  });
+}
+
+const pick = <T>(xs: readonly T[]) => xs[Math.floor(Math.random() * xs.length)];
+const KICKS = [[0, 2], [0, 2.5], [0, 1.5, 2], [0, 2, 2.5]];
+function tapeFrom(n: number): Tape {
+  if (n === 0) return FIRST;
+  return {
+    chords: voice(LOOPS[n - 1], pick([-3, -2, 0, 2, 3])),
+    bpm: 72 + Math.floor(Math.random() * 14),
+    kick: pick(KICKS),
+    hats: Math.random() < 0.7 ? 8 : 4,
+    rim: Math.random() < 0.35,
+    comp: pick(['hold', 'push', 'push', 'twice'] as const),
+    bounce: Math.random() < 0.4,
+    lead: Math.random() < 0.6 ? 'flute' : 'keys',
+  };
+}
+
+/**
+ * Rhythms for a one-bar idea, [beat, length in beats]: few notes, room around them, the pickups
+ * on the swung eighth.
+ */
+const CELLS: [number, number][][] = [
+  [[1.5, 0.5], [2, 2]],
+  [[0.5, 0.5], [1, 0.5], [1.5, 0.5], [2, 2]],
+  [[0, 3], [3, 1]],
+  [[0.5, 3]],
+  [[0, 1.5], [1.5, 0.5], [2, 2]],
+  [[2.5, 0.5], [3, 1]],
+  [[0, 1], [1, 1], [2, 2]],
+];
+/** How the four bars use the idea: A the idea, B its answer (the same rhythm, turned upside down), E an ending, - nothing. */
+const FORMS = ['AAAE', 'A-AE', 'ABAE', 'A-B-', 'AABE'];
+/**
+ * Compose a lead for a loop. The idea is a rhythm and a shape, the notes counted up the chord's
+ * own tones, so as the chords change under it the same idea lands on new notes that still belong.
+ */
+export function compose(chords: Chord[]): Phrase {
+  const cell = pick(CELLS), form = pick(FORMS), start = 1 + Math.floor(Math.random() * 3);
+  const steps = cell.slice(1).map(() => {
+    const r = Math.random();
+    return r < 0.35 ? -1 : r < 0.7 ? 1 : r < 0.85 ? 0 : r < 0.925 ? -2 : 2;
+  });
+  const shape = (dir: number) => {
+    let x = start;
+    return cell.map(([beat, len], n): [number, number, number] => {
+      if (n) x = Math.max(0, Math.min(5, x + dir * steps[n - 1]));
+      return [beat, x, len];
+    });
+  };
+  const ending: [number, number, number][] = Math.random() < 0.5
+    ? [[0, start, 3]]
+    : [[1.5, Math.min(5, start + 1), 0.5], [2, start, 2]];
+  const out: Phrase = [];
+  [...form].forEach((part, b) => {
+    // the chord's tones an octave and two up: the lead's notes, low to high
+    const ladder = [...chords[b].keys.map(m => m + 12), ...chords[b].keys.map(m => m + 24)];
+    const notes = part === 'A' ? shape(1) : part === 'B' ? shape(-1) : part === 'E' ? ending : [];
+    for (const [beat, x, len] of notes) out.push([b, beat, ladder[x], len]);
+  });
+  return out;
+}
+
 const CYCLE = 16; // four times round the loop: keys and drums, the phrase twice, then a breath
-let nextBar = 0, bar = 0, phrase = Math.floor(Math.random() * PHRASES.length);
+const TAPE = 3 * CYCLE; // a tape plays three cycles, a couple of minutes, before the next
+let tapeNo = 0, tape = FIRST, nextBar = 0, bar = 0, written = Math.floor(Math.random() * FIRST.phrases!.length);
+let line: Phrase = [], pushed = false;
+/** The bar's length and the beat's, set by the tape playing. */
+let BAR = 240 / FIRST.bpm, BEAT = BAR / 4;
+function nextTape() {
+  tapeNo = (tapeNo + 1 + Math.floor(Math.random() * LOOPS.length)) % (LOOPS.length + 1);
+  tape = tapeFrom(tapeNo);
+  BAR = 240 / tape.bpm; BEAT = BAR / 4;
+  bar = 0;
+}
 
 /** A muffled electric-piano key: a round sine that fades, and a soft octave above it. */
-const key = (f: number, at: number, g: number): Voice[] => [
-  { ...tone('sine', f, BAR * 0.95, g, at), attack: 0.02 },
-  tone('sine', f * 2, BAR * 0.4, g * 0.2, at),
+const key = (f: number, at: number, g: number, len = BAR * 0.95): Voice[] => [
+  { ...tone('sine', f, len, g, at), attack: 0.02 },
+  tone('sine', f * 2, Math.min(len, BAR * 0.4), g * 0.2, at),
 ];
+/** The keys rolled lightly upward, as a hand plays them. */
+const roll = (c: Chord, at: number, g: number, len?: number) =>
+  c.keys.flatMap((m, k) => key(hz(m), at + 0.015 + k * 0.018 + Math.random() * 0.006, g * (0.9 + Math.random() * 0.2), len));
+const bassNote = (c: Chord, at: number, len: number, g = 0.09): Voice => ({ ...tone('sine', hz(c.bass), len, g, at), attack: 0.03 });
 /** The lead: a breathy sine with a little body, like a soft flute through old tape. */
-const lead = (f: number, at: number, len: number, g: number): Voice[] => [
+const flute = (f: number, at: number, len: number, g: number): Voice[] => [
   { ...tone('sine', f, len, g, at), attack: 0.04 },
   { ...tone('triangle', f, len * 0.7, g * 0.2, at), attack: 0.04 },
+];
+/** Or a high key that rings and fades, picked out with one finger. */
+const keyLead = (f: number, at: number, len: number, g: number): Voice[] => [
+  { ...tone('sine', f, Math.max(len, BEAT * 1.5), g * 1.1, at), attack: 0.01 },
+  tone('sine', f * 2, BEAT * 0.5, g * 0.15, at),
 ];
 /** Where a beat of the bar falls, the half beats swung late. */
 const beatAt = (at: number, beat: number) => at + Math.floor(beat) * BEAT + (beat % 1 ? SWING * BEAT : 0);
 
 /**
- * One bar of the loop: the keys, bass and any lead (which duck under the kick), the drums, and the
+ * One bar of the tune: the keys, bass and any lead (which duck under the kick), the drums, and the
  * kick times to duck on. Exported so the tests can hear the loop come round.
  */
 export function musicBar(at: number, dusk: boolean): { tune: Voice[]; drums: Voice[]; kicks: number[] } {
-  const i = bar++, chord = LOOP[i % LOOP.length], inCycle = i % CYCLE, round = Math.floor(inCycle / LOOP.length);
-  if (inCycle === 0 && i) phrase = (phrase + 1) % PHRASES.length;
-  const tune: Voice[] = [{ ...tone('sine', hz(chord.bass), BAR * 0.95, 0.09, at), attack: 0.03 }];
-  // the keys rolled lightly upward, as a hand plays them
-  chord.keys.forEach((m, k) => tune.push(...key(hz(m), at + 0.015 + k * 0.018 + Math.random() * 0.006, 0.015 * (0.9 + Math.random() * 0.2))));
+  if (bar >= TAPE) nextTape();
+  const i = bar++, n = i % 4, chord = tape.chords[n], inCycle = i % CYCLE, round = Math.floor(inCycle / 4);
+  if (inCycle === 0) {
+    // a new line for each cycle: the next written one, or a new idea; now and then none at all
+    line = tape.phrases ? tape.phrases[written++ % tape.phrases.length] : Math.random() < 0.8 ? compose(tape.chords) : [];
+  }
+  const tune: Voice[] = [];
+  // a chord pushed early in the bar before has already sounded, and rings on
+  if (!pushed) {
+    if (tape.bounce) tune.push(bassNote(chord, at, BEAT * 1.8), bassNote(chord, beatAt(at, 2.5), BEAT * 1.3, 0.07));
+    else tune.push(bassNote(chord, at, BAR * 0.95));
+    roll(chord, at, 0.015, tape.comp === 'twice' ? BEAT * 2.4 : undefined).forEach(v => tune.push(v));
+    if (tape.comp === 'twice') tune.push(...roll(chord, beatAt(at, 2.5), 0.01, BEAT * 1.4));
+  }
+  // every other bar, the next chord comes in on the last swung eighth, ahead of the beat
+  pushed = tape.comp === 'push' && n % 2 === 1 && inCycle < CYCLE - 1;
+  if (pushed) {
+    const next = tape.chords[(n + 1) % 4], t = beatAt(at, 3.5), len = at + BAR - t + BAR * 0.9;
+    tune.push(bassNote(next, t, len), ...roll(next, t, 0.015, len));
+  }
   if (round === 1 || round === 2) {
-    for (const [b, beat, m, len] of PHRASES[phrase]) {
-      if (b !== i % LOOP.length) continue;
-      tune.push(...lead(hz(m), beatAt(at, beat) + (Math.random() - 0.5) * 0.02, len * BEAT, (dusk ? 0.7 : 1) * (beat % 1 ? 0.034 : 0.04)));
+    const play = tape.lead === 'flute' ? flute : keyLead;
+    for (const [b, beat, m, len] of line) {
+      if (b !== n) continue;
+      tune.push(...play(hz(m), beatAt(at, beat) + (Math.random() - 0.5) * 0.02, len * BEAT, (dusk ? 0.7 : 1) * (beat % 1 ? 0.034 : 0.04)));
     }
   }
   // the drums sit out the last two bars of the cycle, and come back in with the next
   if (inCycle >= CYCLE - 2) return { tune, drums: [], kicks: [] };
-  const beat = beatBar(at, dusk);
-  return { tune, ...beat };
+  return { tune, ...beatBar(at, dusk, n === 3) };
 }
 
 // The beat, up front: four lazy beats a bar, a round kick, a crunchy snare on two and four that
-// drags a little behind, lightly swung hats, and the odd pop of an old record. At dusk the hats
-// drop out and it all plays quieter.
-const BEAT = BAR / 4;
+// drags a little behind, lightly swung hats, and the odd pop of an old record. Each tape has its
+// own kick pattern and hats. At dusk the hats drop out and it all plays quieter.
 const SWING = 0.57; // the off-beat lands a little late: a lean, not a jazz shuffle
 const DRAG = 0.022; // the snare sits this far behind the beat, every time: laid back, not sloppy
 /** A little human slop on every hit, much smaller than the drag. */
 const slop = () => (Math.random() - 0.5) * 0.01;
 const kick = (at: number, g: number) => [tone('sine', 110, 0.38, 0.34 * g, at, 44), noise(200, 0.05, 0.14 * g, at)];
 const snare = (at: number, g: number) => [noise(1700, 0.18, 0.24 * g, at, 1000, 0.8), noise(4000, 0.08, 0.06 * g, at, undefined, 1), tone('triangle', 190, 0.08, 0.06 * g, at, 150)];
+/** A rimshot: the stick across the rim, a short wooden click. */
+const rim = (at: number, g: number) => [noise(1900, 0.05, 0.3 * g, at, undefined, 5), tone('triangle', 420, 0.04, 0.1 * g, at, 380)];
 const hat = (at: number, g: number) => noise(4200, 0.035, 0.1 * g, at, undefined, 1.5);
 
-function beatBar(at: number, dusk: boolean): { drums: Voice[]; kicks: number[] } {
-  const g = dusk ? 0.6 : 1;
-  const b = (n: number) => at + n * BEAT + slop();
-  const kicks = [b(0), b(2)];
-  const drums: Voice[] = [...kick(kicks[0], g), ...kick(kicks[1], g), ...snare(b(1) + DRAG, g), ...snare(b(3) + DRAG, g)];
-  // now and then a ghost kick, just before the third beat or just after it
-  const ghost = Math.random() < 0.4 ? b(1 + SWING) : Math.random() < 0.3 ? b(2 + SWING) : 0;
-  if (ghost) { drums.push(...kick(ghost, g * 0.6)); kicks.push(ghost); kicks.sort((x, y) => x - y); }
-  // a ghost snare, barely touched, on the swung eighth before the bar turns
-  if (Math.random() < 0.3) drums.push(...snare(b(3 + SWING) + DRAG, g * 0.3));
-  // hats a shade late too, the off-beats softer, no two quite alike
-  if (!dusk) for (let n = 0; n < 4; n++) drums.push(hat(b(n) + 0.008, 0.8 * (0.85 + Math.random() * 0.3)), hat(b(n + SWING) + 0.008, 0.5 * (0.85 + Math.random() * 0.3)));
+function beatBar(at: number, dusk: boolean, turn: boolean): { drums: Voice[]; kicks: number[] } {
+  const g = dusk ? 0.6 : 1, back = tape.rim ? rim : snare;
+  const b = (n: number) => beatAt(at, n) + slop();
+  const kicks = tape.kick.map(b);
+  const drums: Voice[] = [...kicks.flatMap(t => kick(t, g)), ...back(b(1) + DRAG, g), ...back(b(3) + DRAG, g)];
+  // now and then a ghost kick, just before the third beat or just after it, where none falls already
+  const ghost = Math.random() < 0.4 ? 1.5 : Math.random() < 0.3 ? 2.5 : 0;
+  if (ghost && !tape.kick.includes(ghost)) { const t = b(ghost); drums.push(...kick(t, g * 0.6)); kicks.push(t); kicks.sort((x, y) => x - y); }
+  // a ghost snare, barely touched, on the swung eighth before the bar turns; at the loop's turn, sometimes two
+  if (Math.random() < 0.3) drums.push(...snare(b(3.5) + DRAG, g * 0.3));
+  if (turn && Math.random() < 0.3) drums.push(...snare(b(2.5) + DRAG, g * 0.25));
+  // hats a shade late too, the off-beats softer, no two quite alike; an open hat now and then as the loop turns
+  if (!dusk) {
+    for (let n = 0; n < 4; n++) {
+      drums.push(hat(b(n) + 0.008, 0.8 * (0.85 + Math.random() * 0.3)));
+      if (tape.hats === 8 || (n === 3 && Math.random() < 0.5)) drums.push(hat(b(n + 0.5) + 0.008, 0.5 * (0.85 + Math.random() * 0.3)));
+    }
+    if (turn && Math.random() < 0.25) drums.push(noise(5000, 0.3, 0.07, b(3.5) + 0.008, undefined, 1.2));
+  }
   // vinyl: a few faint pops
   for (let i = 0, k = 2 + Math.floor(Math.random() * 4); i < k; i++) drums.push(noise(3500, 0.008, 0.04, at + Math.random() * BAR, undefined, 0.5));
   return { drums, kicks };
@@ -420,7 +581,7 @@ export function ambience(s: Scene) {
     // each kick pushes the rest down for a moment, and it swells back: the loop breathes
     for (const t of kicks) { pump!.gain.setTargetAtTime(0.55, t, 0.01); pump!.gain.setTargetAtTime(1, t + 0.06, 0.16); }
     nextBar = at + BAR;
-  } else if (!s.active || !musicOn) nextBar = 0;
+  } else if (!s.active || !musicOn) { nextBar = 0; pushed = false; }
   // the record turns while the tune plays, a little quieter at dusk
   const hiss = s.active && musicOn ? (s.day > 0.78 ? 0.035 : 0.05) : 0;
   if (vinyl && hiss !== vinyl.level) { vinyl.gain.gain.setTargetAtTime(hiss, now, 0.8); vinyl.level = hiss; }
