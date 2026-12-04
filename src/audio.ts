@@ -248,27 +248,45 @@ function musicBus(ctx: AudioContext) {
   return music;
 }
 
-// A slow folk tune that makes itself up as it goes: a chord each bar, a bass note, and a few plucked
-// notes walking the D-dorian scale. Sparse by day, sparser at dusk, silent off the farm.
+// A slow lofi tune that makes itself up as it goes: a jazz chord on an electric piano each bar, a
+// bass note under it, and a few plucked notes walking the D-dorian scale above. Sparse by day,
+// sparser at dusk, silent off the farm.
 const BAR = 2.6;
-const SCALE = [146.8, 164.8, 174.6, 196, 220, 246.9, 261.6, 293.7, 329.6, 349.2, 392, 440];
-const CHORDS = [[0, 2, 4], [3, 5, 7], [4, 6, 8], [1, 3, 5]]; // Dm, G, Am, Em as scale steps
+const hz = (midi: number) => 440 * 2 ** ((midi - 69) / 12);
+const SCALE = [62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79, 81]; // D dorian, D4 to A5, for the tune
+/** A low root for the bass, and the keys spread above it: 3rds, 7ths and 9ths, no root doubled. */
+const CHORDS: { bass: number; keys: number[] }[] = [
+  { bass: 38, keys: [53, 60, 64, 69] }, // Dm9
+  { bass: 43, keys: [53, 59, 64, 69] }, // G13
+  { bass: 36, keys: [52, 59, 62, 67] }, // Cmaj9
+  { bass: 45, keys: [55, 60, 64, 71] }, // Am9
+  { bass: 41, keys: [52, 57, 60, 67] }, // Fmaj9
+  { bass: 40, keys: [55, 59, 62, 69] }, // Em7add11
+];
+const PROGRESSION = [0, 1, 2, 3, 4, 5, 0, 1]; // ii V I vi, IV iii ii V, and round again
 let nextBar = 0, bar = 0, step = 7;
 
+/** An electric-piano key: a round sine that fades, an octave shimmer, and the brief bell of the tine. */
+const key = (f: number, at: number, g: number): Voice[] => [
+  { ...tone('sine', f, BAR * 0.95, g, at), attack: 0.012 },
+  tone('sine', f * 2, BAR * 0.5, g * 0.25, at),
+  tone('sine', f * 7, 0.09, g * 0.12, at),
+];
+
 function musicBar(at: number, dusk: boolean): Voice[] {
-  const chord = CHORDS[[0, 1, 0, 2, 0, 1, 3, 2][bar++ % 8]];
-  const out: Voice[] = [
-    { ...tone('sine', SCALE[chord[0]] / 2, BAR * 0.95, 0.07, at), attack: 0.08 },
-    { ...tone('triangle', SCALE[chord[1]], BAR * 0.9, 0.018, at + 0.05), attack: 0.6 },
-    { ...tone('triangle', SCALE[chord[2]], BAR * 0.9, 0.015, at + 0.1), attack: 0.6 },
-  ];
+  const chord = CHORDS[PROGRESSION[bar++ % PROGRESSION.length]];
+  const out: Voice[] = [{ ...tone('sine', hz(chord.bass), BAR * 0.95, 0.07, at), attack: 0.08 }];
+  // the keys rolled lightly upward, as a hand plays them, none quite as hard as the last
+  chord.keys.forEach((m, i) => out.push(...key(hz(m), at + 0.02 + i * 0.022 + Math.random() * 0.008, 0.016 * (0.85 + Math.random() * 0.3))));
+  const sounding = new Set([chord.bass, ...chord.keys].map(m => m % 12));
+  const tones = SCALE.flatMap((m, i) => (i >= 4 && sounding.has(m % 12) ? [i] : []));
   const notes = dusk ? 1 + Math.floor(Math.random() * 2) : 2 + Math.floor(Math.random() * 3);
   for (let i = 0; i < notes; i++) {
-    // walk toward a chord tone more often than not, so the tune sits on its harmony
+    // walk, and more often than not settle on the nearest note of the chord, so the tune sits on it
     step = Math.max(4, Math.min(SCALE.length - 1, step + Math.round((Math.random() - 0.5) * 4)));
-    if (Math.random() < 0.5) { const c = chord[Math.floor(Math.random() * 3)] + 7; if (c < SCALE.length) step = c; }
-    const t = at + (i * BAR) / notes + (i ? (Math.random() - 0.5) * 0.12 : 0);
-    out.push(tone('triangle', SCALE[step], 0.7, 0.04, t), tone('sine', SCALE[step] * 2, 0.35, 0.012, t));
+    if (Math.random() < 0.5) step = tones.reduce((a, b) => (Math.abs(b - step) < Math.abs(a - step) ? b : a));
+    const t = at + (i * BAR) / notes + (i ? (Math.random() - 0.5) * 0.12 : 0), f = hz(SCALE[step]);
+    out.push(tone('triangle', f, 0.7, 0.04, t), tone('sine', f * 2, 0.35, 0.008, t));
   }
   return out.concat(beatBar(at, dusk));
 }
