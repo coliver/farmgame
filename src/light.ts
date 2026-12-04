@@ -7,13 +7,12 @@ const SHADE = '#2a2018';
 /** Something that stands up from the ground and so throws a shadow. */
 export type Caster =
   | { kind: 'round'; x: number; y: number; r: number; h: number }
-  /** A building: its front wall runs x0..x1 along y, and it stands h tall. */
-  | { kind: 'box'; x0: number; x1: number; y: number; depth: number; h: number }
   /**
    * A thing's own silhouette, `img`, covering x0..x0+w by y0..y0+h on the plate. It stands on the
-   * line y = `foot`, and each part of it falls as far from that line as it stands above it.
+   * line y = `foot`, and each part of it falls as far from that line as it stands above it, times
+   * `lift`: under 1 for a building, whose drawing runs back over its roof as well as up its walls.
    */
-  | { kind: 'cutout'; img: HTMLCanvasElement; id: number; x0: number; y0: number; w: number; h: number; foot: number };
+  | { kind: 'cutout'; img: HTMLCanvasElement; id: number; x0: number; y0: number; w: number; h: number; foot: number; lift: number };
 
 let cutouts = 0;
 /**
@@ -22,7 +21,7 @@ let cutouts = 0;
  * contact shadow is left out (see `cutting`).
  */
 export function cutout(x0: number, y0: number, x1: number, y1: number, foot: number,
-  draw: (ctx: CanvasRenderingContext2D) => void, into?: HTMLCanvasElement): Caster {
+  draw: (ctx: CanvasRenderingContext2D) => void, into?: HTMLCanvasElement, lift = 1): Caster {
   const w = Math.ceil(x1 - x0), h = Math.ceil(y1 - y0);
   const img = into ?? document.createElement('canvas');
   if (img.width !== w || img.height !== h) { img.width = w; img.height = h; }
@@ -37,7 +36,7 @@ export function cutout(x0: number, y0: number, x1: number, y1: number, foot: num
   c.fillStyle = SHADE;
   c.fillRect(0, 0, w, h);
   c.restore();
-  return { kind: 'cutout', img, id: ++cutouts, x0, y0, w, h, foot };
+  return { kind: 'cutout', img, id: ++cutouts, x0, y0, w, h, foot, lift };
 }
 
 export interface Sun {
@@ -80,9 +79,7 @@ const sunKey = (sun: Sun) => `${Math.round(sun.ux * 1000)} ${Math.round(sun.uy *
 const casterKey = (casters: readonly Caster[]) => {
   let key = '';
   for (const c of casters) {
-    key += c.kind === 'round' ? ` ${c.x},${c.y},${c.r},${c.h}`
-      : c.kind === 'box' ? ` ${c.x0},${c.x1},${c.y},${c.depth},${c.h}`
-      : ` #${c.id}@${c.x0},${c.y0}`;
+    key += c.kind === 'round' ? ` ${c.x},${c.y},${c.r},${c.h}` : ` #${c.id}@${c.x0},${c.y0}`;
   }
   return key;
 };
@@ -141,40 +138,20 @@ function paintShadows(layer: HTMLCanvasElement, scale: number, casters: readonly
     if (c.kind === 'cutout') {
       // stand the silhouette on its foot line and lay it down along the sun:
       // a point at height k above the line lands at (x + ux·len·k, foot + uy·len·k)
-      const kx = sun.ux * sun.len, ky = sun.uy * sun.len;
+      const kx = sun.ux * sun.len * c.lift, ky = sun.uy * sun.len * c.lift;
       l.save();
       l.transform(1, 0, -kx, -ky, kx * c.foot, c.foot + ky * c.foot);
       l.drawImage(c.img, c.x0, c.y0, c.w, c.h);
       l.restore();
       continue;
     }
+    // a crop: the foot stays put; the leaves' shadow stretches away from it
     const L = c.h * sun.len;
-    if (c.kind === 'round') {
-      // the trunk's foot stays put; the crown's shadow stretches away from it
-      const half = L / 2 + c.r * 0.55;
-      l.beginPath();
-      l.ellipse(c.x + sun.ux * L * 0.5, c.y + sun.uy * L * 0.5, half, c.r * 0.72, ang, 0, Math.PI * 2);
-      l.fill();
-    } else {
-      // the building's footprint swept along the sun's line: the hull of it and its shifted copy
-      const dx = sun.ux * L, dy = sun.uy * L * 0.6;
-      const pts = [[c.x0, c.y - c.depth], [c.x1, c.y - c.depth], [c.x1, c.y], [c.x0, c.y]];
-      const all = pts.concat(pts.map(([x, y]) => [x + dx, y + dy]));
-      const hull = convexHull(all);
-      l.beginPath();
-      hull.forEach(([x, y], i) => (i ? l.lineTo(x, y) : l.moveTo(x, y)));
-      l.closePath(); l.fill();
-    }
+    const half = L / 2 + c.r * 0.55;
+    l.beginPath();
+    l.ellipse(c.x + sun.ux * L * 0.5, c.y + sun.uy * L * 0.5, half, c.r * 0.72, ang, 0, Math.PI * 2);
+    l.fill();
   }
-}
-
-function convexHull(points: number[][]): number[][] {
-  const p = points.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-  const cross = (o: number[], a: number[], b: number[]) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
-  const lower: number[][] = [], upper: number[][] = [];
-  for (const q of p) { while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], q) <= 0) lower.pop(); lower.push(q); }
-  for (const q of p.reverse()) { while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], q) <= 0) upper.pop(); upper.push(q); }
-  return lower.slice(0, -1).concat(upper.slice(0, -1));
 }
 
 /** The colour of the hour, as a multiply tint: cool at dawn, plain by day, gold, then rose, then blue. */

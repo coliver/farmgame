@@ -41,9 +41,12 @@ function shadowLayer(id: string): ShadowLayers | null {
 }
 
 /** The silhouette of a thing standing on its tile (or `wide` tiles), with room above for its height. */
-function propCutout(px: number, py: number, foot: number, draw: (ctx: CanvasRenderingContext2D) => void, wide = 1): Caster {
-  return cutout(px - 16, py - 48, px + TILE * wide + 16, foot + 6, foot, draw);
+function propCutout(px: number, py: number, foot: number, draw: (ctx: CanvasRenderingContext2D) => void, wide = 1, lift = 1): Caster {
+  return cutout(px - 16, py - 48, px + TILE * wide + 16, foot + 6, foot, draw, undefined, lift);
 }
+
+/** A building's drawing climbs its roof as well as its walls, so its shadow is cast shorter than its height on the page. */
+const BUILDING_LIFT = 0.6;
 
 /** Silhouettes of placed things, kept while the thing stays as it is; rebuilt each frame from those still in use. */
 let fixtureCutouts = new Map<string, Caster>();
@@ -186,15 +189,16 @@ function buildBackground(scale: number, season: number, land: readonly LandId[],
   ctx.scale(scale, scale);
   const casters: Caster[] = [];
   if (farm) {
-    casters.push({ kind: 'box', x0: 44, x1: 196, y: 160, depth: 50, h: 70 });
     drawHouse(ctx, season);
+    casters.push(cutout(30, 0, 210, 166, 160, c => drawHouse(c, season), undefined, BUILDING_LIFT));
   } else if (screen.id === 'town') {
     drawStore(ctx);
-    casters.push({ kind: 'box', x0: STORE.x0 * TILE, x1: (STORE.x1 + 1) * TILE, y: (STORE.y1 + 1) * TILE - 4, depth: 90, h: 80 });
+    const foot = (STORE.y1 + 1) * TILE - 4;
+    casters.push(cutout(STORE.x0 * TILE - 16, 0, (STORE.x1 + 1) * TILE + 16, foot + 6, foot, drawStore, undefined, BUILDING_LIFT));
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       if (screen.tiles[y * W + x] !== 'cottage' || screen.tiles[y * W + x - 1] === 'cottage' || screen.tiles[(y - 1) * W + x] === 'cottage') continue;
       drawCottage(ctx, x * TILE, y * TILE, x + y);
-      casters.push({ kind: 'box', x0: x * TILE + 4, x1: (x + 3) * TILE - 4, y: (y + 2) * TILE - 4, depth: 46, h: 46 });
+      casters.push(propCutout(x * TILE, y * TILE - TILE, (y + 2) * TILE - 4, c => drawCottage(c, x * TILE, y * TILE, x + y), 3, BUILDING_LIFT));
     }
   }
   for (const l of here) if (!land.includes(l.id)) {

@@ -365,9 +365,6 @@ export function drawWildPond(ctx: CanvasRenderingContext2D, season: number) {
  */
 export function drawHouse(ctx: CanvasRenderingContext2D, season: number) {
   const L = 50, R = 190, eave = 98, sill = 148, foot = 160;
-  // shadow cast to the lower right
-  ctx.fillStyle = 'rgba(52,40,28,0.2)';
-  ctx.beginPath(); ctx.moveTo(R, eave); ctx.lineTo(R + 12, eave + 10); ctx.lineTo(R + 12, foot + 4); ctx.lineTo(L + 10, foot + 4); ctx.lineTo(L, foot); ctx.closePath(); ctx.fill();
   ctx.strokeStyle = C.ink;
   // stone footing
   ctx.fillStyle = '#b3a68c'; ctx.lineWidth = 1.5;
