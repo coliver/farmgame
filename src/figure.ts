@@ -1,6 +1,6 @@
 // The farmer in motion: action poses, tools, hair and hats, the wardrobe portrait, and the dust and specks actions throw.
 import { ACT_MS, CROPS, type ActKind, type CropId } from './data';
-import { C, TILE, hash, line, cutting } from './pen';
+import { C, TILE, hash, line } from './pen';
 import type { Cue, Dir } from './game';
 import { DEFAULT_LOOK, colorOf, type Look } from './farmer';
 import { drawPlant, inkedGlyph } from './crops';
@@ -88,6 +88,12 @@ function drawTool(ctx: CanvasRenderingContext2D, pose: Pose, hx: number, hy: num
   ctx.restore();
 }
 
+/** A soft shadow at the farmer's feet, for indoors, where no sun casts one. */
+export function footShadow(ctx: CanvasRenderingContext2D, px: number, py: number) {
+  ctx.fillStyle = 'rgba(43,33,24,0.25)';
+  ctx.beginPath(); ctx.ellipse(px + TILE / 2, py + TILE - 4, 10, 3.5, 0, 0, Math.PI * 2); ctx.fill();
+}
+
 /**
  * The farmer. `walk` is 0 at rest or the step's progress (0–1); `lead` alternates the leg that
  * swings forward each step. `pose` is the action being played, if any. `look` is the farmer's
@@ -108,10 +114,6 @@ export function drawPlayer(
   const sideways = facing === 'left' || facing === 'right';
   const side = facing === 'left' ? -1 : 1;
 
-  if (!cutting.on) {
-    ctx.fillStyle = 'rgba(43,33,24,0.25)';
-    ctx.beginPath(); ctx.ellipse(cx, by, 10, 3.5, 0, 0, Math.PI * 2); ctx.fill();
-  }
   ctx.save();
   ctx.translate(cx, by - bob); ctx.scale(1 + crouch * 0.4, 1 - crouch + breathe); ctx.translate(-cx, -by);
   ctx.strokeStyle = C.ink; ctx.lineWidth = 1.8;

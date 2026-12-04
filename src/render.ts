@@ -13,7 +13,7 @@ import {
 } from './game';
 import type { Look } from './farmer';
 import { cutout, drawGrade, drawShadows, lampsAt, sunAt, type Caster, type ShadowLayers } from './light';
-import { type Act, DUST_MS, clamp01, ease, actProgress, drawPlayer, dust, drawEffects } from './figure';
+import { type Act, DUST_MS, clamp01, ease, actProgress, drawPlayer, dust, drawEffects, footShadow } from './figure';
 import { drawCrop, drawPlotDetail, type Joins, drawSoil, drawSoilEdge } from './crops';
 import { FIXTURE_H, type FixtureScene, drawFixture, drawBees, drawLanternGlow } from './fixtures';
 import { drawThicket, treeCutout, drawTree, drawPondBed, drawWildPond, drawHouse, drawBin, drawCompost, drawWell } from './scenery';
@@ -603,8 +603,11 @@ const farmerStep = (view: View) => ({
   stride: view.walking ? Math.max(0.02, view.walkPhase ?? 0) : 0,
 });
 
-/** The farmer where they stand, a puff of dust at each footfall, then any action pose. Returns where the hands reach. */
-function drawFarmer(ctx: CanvasRenderingContext2D, g: Game, view: View, t: number, screen: Screen, pose: { kind: ActKind; p: number } | null) {
+/**
+ * The farmer where they stand, a puff of dust at each footfall, then any action pose. Returns where
+ * the hands reach. Outdoors the sun gives them their shadow; indoors (`indoors`) a soft one is laid at their feet.
+ */
+function drawFarmer(ctx: CanvasRenderingContext2D, g: Game, view: View, t: number, screen: Screen, pose: { kind: ActKind; p: number } | null, indoors = false) {
   const wx = screen.sx * W, wy = screen.sy * H;
   const px = (g.player.x - wx) * TILE;
   const py = (g.player.y - wy) * TILE;
@@ -612,6 +615,7 @@ function drawFarmer(ctx: CanvasRenderingContext2D, g: Game, view: View, t: numbe
   if (!view.calm && since >= 0 && since < DUST_MS) {
     dust(ctx, (view.fromX - wx) * TILE + TILE / 2, (view.fromY - wy) * TILE + TILE - 4, since / DUST_MS);
   }
+  if (indoors) footShadow(ctx, px, py);
   const { stride, lead } = farmerStep(view);
   return drawPlayer(ctx, px, py, g.player.facing, stride, lead, pose, t, !!view.calm, view.look);
 }
@@ -625,7 +629,7 @@ function drawIndoors(ctx: CanvasRenderingContext2D, g: Game, view: View, t: numb
   drawRoom(ctx, plate);
   drawRoomLive(ctx, scene);
   drawFacing(ctx, g, t, screen);
-  drawFarmer(ctx, g, view, t, screen, null);
+  drawFarmer(ctx, g, view, t, screen, null, true);
   drawRoomLight(ctx, scene);
   drawDawn(ctx, { t, season: scene.season as Season, day: scene.day, calm: scene.calm, w: CW, h: CH, dawnAt: view.dawnAt });
 }
