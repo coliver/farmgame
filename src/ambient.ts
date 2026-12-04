@@ -68,7 +68,7 @@ function ripple(ctx: CanvasRenderingContext2D, x: number, y: number, len: number
 }
 
 /** Winter: the pond skins over with ice, scored with a few cracks. Clip to the pond first. */
-export function drawPondIce(ctx: CanvasRenderingContext2D) {
+function drawPondIce(ctx: CanvasRenderingContext2D) {
     ctx.fillStyle = 'rgba(226,236,245,0.72)'; ctx.fillRect(POND.x, POND.y, POND.w, POND.h);
     ctx.strokeStyle = 'rgba(52,70,107,0.5)'; ctx.lineWidth = 1;
     ctx.beginPath();
