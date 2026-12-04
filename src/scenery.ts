@@ -151,12 +151,6 @@ export function treeCutout(px: number, py: number, tx: number, ty: number, leave
 export function drawTree(ctx: CanvasRenderingContext2D, px: number, py: number, tx: number, ty: number, leaves: string[], season: number, orchard = false) {
   const { s, dx, dy, pine } = treeShape(tx, ty, orchard);
   const cx = px + TILE / 2 + dx, base = py + TILE - 3 + dy;
-  if (!cutting.on) {
-    if (!cutting.on) {
-      ctx.fillStyle = 'rgba(52,40,28,0.2)';
-      ctx.beginPath(); ctx.ellipse(cx + 4, base, 15 * s, 4.5 * s, 0, 0, Math.PI * 2); ctx.fill();
-    }
-  }
   ctx.strokeStyle = C.ink; ctx.lineWidth = 1.3;
 
   if (pine) {
@@ -462,10 +456,6 @@ export function drawHouse(ctx: CanvasRenderingContext2D, season: number) {
  */
 export function drawBin(ctx: CanvasRenderingContext2D, px: number, py: number) {
   const L = px + 3, R = px + 31, top = py + 17, bot = py + 36;
-  if (!cutting.on) {
-    ctx.fillStyle = 'rgba(52,40,28,0.2)';
-    ctx.beginPath(); ctx.ellipse(px + 20, bot + 1, 19, 4, 0, 0, Math.PI * 2); ctx.fill();
-  }
   ctx.strokeStyle = C.ink;
   // body: three planks
   ctx.lineWidth = 1.6;
@@ -500,10 +490,6 @@ export function drawBin(ctx: CanvasRenderingContext2D, px: number, py: number) {
 /** A slatted compost bay heaped with dark, steaming tilth, scraps on top and a fork leaning on it. */
 export function drawCompost(ctx: CanvasRenderingContext2D, px: number, py: number) {
   const L = px + 5, R = px + 35, top = py + 16, bot = py + 36;
-  if (!cutting.on) {
-    ctx.fillStyle = 'rgba(52,40,28,0.2)';
-    ctx.beginPath(); ctx.ellipse(px + 23, bot + 1, 18, 4, 0, 0, Math.PI * 2); ctx.fill();
-  }
   ctx.strokeStyle = C.ink;
   // the back boards show above the heap
   ctx.fillStyle = '#7a5634'; ctx.lineWidth = 1.4;
@@ -538,10 +524,6 @@ export function drawCompost(ctx: CanvasRenderingContext2D, px: number, py: numbe
 /** A stone well under a little shingled roof, with a windlass, rope and a bucket on the rim. */
 export function drawWell(ctx: CanvasRenderingContext2D, px: number, py: number) {
   const cx = px + 20, rim = py + 22, bot = py + 36;
-  if (!cutting.on) {
-    ctx.fillStyle = 'rgba(52,40,28,0.2)';
-    ctx.beginPath(); ctx.ellipse(cx + 4, bot + 1, 17, 4.5, 0, 0, Math.PI * 2); ctx.fill();
-  }
   ctx.strokeStyle = C.ink;
   // the stone drum: front face with courses of staggered stones
   ctx.fillStyle = '#b5ab98'; ctx.lineWidth = 1.8;

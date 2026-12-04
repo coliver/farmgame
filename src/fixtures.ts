@@ -1,7 +1,7 @@
 // Placed things: stones, fences, flowerbeds, skeps, lanterns, benches, the keepsakes, and the bees about them.
 import type { FixtureId } from './data';
 import { wind } from './ambient';
-import { C, TILE, hash, line, cutting } from './pen';
+import { C, TILE, hash, line } from './pen';
 import type { Game } from './game';
 import { lampsAt } from './light';
 
@@ -90,11 +90,6 @@ export function drawFixture(ctx: CanvasRenderingContext2D, id: FixtureId, px: nu
   ctx.restore();
 }
 
-const shadow = (ctx: CanvasRenderingContext2D, x: number, y: number, rx: number, ry: number) => {
-  if (cutting.on) return;
-  ctx.fillStyle = 'rgba(52,40,28,0.2)';
-  ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
-};
 const snowCap = (ctx: CanvasRenderingContext2D, x: number, y: number, rx: number) => {
   ctx.fillStyle = '#fbf6ea'; ctx.strokeStyle = 'rgba(43,33,24,0.45)'; ctx.lineWidth = 0.8;
   ctx.beginPath(); ctx.ellipse(x, y, rx, rx * 0.32, 0, Math.PI, 0); ctx.fill(); ctx.stroke();
@@ -139,7 +134,6 @@ function drawFence(ctx: CanvasRenderingContext2D, px: number, py: number, link: 
     ctx.strokeStyle = wood; ctx.lineWidth = 2.4; line(ctx, x1, y1, x2, y2);
     ctx.lineCap = 'butt';
   };
-  shadow(ctx, cx + 2, base + 1, 5, 2);
   const alone = !link.l && !link.r && !link.u && !link.d;
   // rails across: to the right neighbour's post, and stubs where nothing joins
   const reachR = link.r ? TILE : alone ? 15 : 0, reachL = alone ? 15 : 0;
@@ -169,7 +163,6 @@ const BED_FLOWERS = [
 /** A round bed of dark earth ringed with stones, full of the season's flowers, nodding in the wind. */
 function drawFlowerbed(ctx: CanvasRenderingContext2D, px: number, py: number, scene: FixtureScene) {
   const cx = px + TILE / 2, cy = py + TILE / 2 + 6, n = px * 5 + py;
-  shadow(ctx, cx + 2, cy + 3, 17, 7);
   ctx.fillStyle = '#4a3624'; ctx.strokeStyle = C.ink; ctx.lineWidth = 1.2;
   ctx.beginPath(); ctx.ellipse(cx, cy, 16, 8.5, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
   // a ring of edging stones
@@ -211,7 +204,6 @@ function drawFlowerbed(ctx: CanvasRenderingContext2D, px: number, py: number, sc
 /** A straw skep: coiled bands of straw in a dome, a dark doorway at its foot, on a little stool. */
 function drawSkep(ctx: CanvasRenderingContext2D, px: number, py: number, season: number) {
   const cx = px + TILE / 2, base = py + TILE - 9;
-  shadow(ctx, cx + 3, base + 4, 15, 4);
   // the stool
   ctx.fillStyle = '#6b4a2e'; ctx.strokeStyle = C.ink; ctx.lineWidth = 1.2;
   for (const dx of [-10, 8]) { ctx.fillRect(cx + dx, base, 2.5, 6); ctx.strokeRect(cx + dx, base, 2.5, 6); }
@@ -240,7 +232,6 @@ function drawSkep(ctx: CanvasRenderingContext2D, px: number, py: number, season:
 /** A lantern hung from a crooked post. Its glass lights at dusk (see `drawLanternGlow`). */
 function drawLantern(ctx: CanvasRenderingContext2D, px: number, py: number, season: number) {
   const x = px + 15, base = py + TILE - 6;
-  shadow(ctx, x + 3, base, 7, 2.5);
   ctx.fillStyle = '#6b4a2e'; ctx.strokeStyle = C.ink; ctx.lineWidth = 1.2;
   ctx.fillRect(x - 2, py + 2, 4, base - py - 2); ctx.strokeRect(x - 2, py + 2, 4, base - py - 2);
   // the arm and its brace
@@ -264,7 +255,6 @@ function drawLanternBox(ctx: CanvasRenderingContext2D, x: number, y: number, lit
 /** A plank bench with a back rail, seen from the front and a little above. */
 function drawBench(ctx: CanvasRenderingContext2D, px: number, py: number, season: number) {
   const L = px + 4, R = px + TILE - 4, seat = py + 24, base = py + TILE - 6;
-  shadow(ctx, (L + R) / 2 + 3, base + 1, 17, 3.5);
   ctx.strokeStyle = C.ink; ctx.lineWidth = 1.2; ctx.fillStyle = '#5a3e28';
   // legs and back posts
   for (const x of [L + 3, R - 6]) { ctx.fillRect(x, seat, 3, base - seat); ctx.strokeRect(x, seat, 3, base - seat); }
@@ -297,7 +287,6 @@ function pedestal(ctx: CanvasRenderingContext2D, cx: number, top: number, base: 
 /** A brass dial on a stone foot. The gnomon's shadow swings round it as the day goes by. */
 function drawSundial(ctx: CanvasRenderingContext2D, px: number, py: number, scene: FixtureScene) {
   const cx = px + TILE / 2, base = py + TILE - 7, y = py + 18;
-  shadow(ctx, cx + 3, base + 2, 13, 4);
   pedestal(ctx, cx, y + 2, base);
   ctx.fillStyle = '#d9c08a'; ctx.strokeStyle = C.ink; ctx.lineWidth = 1.3;
   ctx.beginPath(); ctx.ellipse(cx, y, 14, 7, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
@@ -317,7 +306,6 @@ function drawSundial(ctx: CanvasRenderingContext2D, px: number, py: number, scen
 /** An oak chest with a domed lid, bound in iron, its brass lock catching the light. */
 function drawChest(ctx: CanvasRenderingContext2D, px: number, py: number, season: number) {
   const cx = px + TILE / 2, base = py + TILE - 8, lid = base - 13;
-  shadow(ctx, cx + 3, base + 1, 18, 4);
   ctx.strokeStyle = C.ink; ctx.lineWidth = 1.3;
   ctx.fillStyle = '#7a5634';
   ctx.beginPath(); ctx.moveTo(cx - 14, lid); ctx.lineTo(cx + 14, lid); ctx.lineTo(cx + 13, base); ctx.lineTo(cx - 13, base); ctx.closePath(); ctx.fill(); ctx.stroke();
@@ -334,7 +322,6 @@ function drawChest(ctx: CanvasRenderingContext2D, px: number, py: number, season
 /** A stone bowl of water on its foot, with a robin at the rim who dips now and then. */
 function drawBirdbath(ctx: CanvasRenderingContext2D, px: number, py: number, scene: FixtureScene) {
   const cx = px + TILE / 2, base = py + TILE - 7, y = py + 19;
-  shadow(ctx, cx + 3, base + 2, 13, 4);
   pedestal(ctx, cx, y + 4, base);
   ctx.fillStyle = '#c9bea6'; ctx.strokeStyle = C.ink; ctx.lineWidth = 1.3;
   ctx.beginPath(); ctx.moveTo(cx - 15, y); ctx.quadraticCurveTo(cx, y + 15, cx + 15, y); ctx.closePath(); ctx.fill(); ctx.stroke();
@@ -359,7 +346,6 @@ function drawBirdbath(ctx: CanvasRenderingContext2D, px: number, py: number, sce
 /** A market stall: a scalloped striped awning on two poles, and a counter heaped with produce. */
 function drawStall(ctx: CanvasRenderingContext2D, px: number, py: number, season: number) {
   const base = py + TILE - 5, counter = py + 24, L = px + 4, R = px + TILE - 4;
-  shadow(ctx, px + TILE / 2 + 3, base + 1, 19, 4);
   ctx.strokeStyle = C.ink; ctx.lineWidth = 1.1;
   ctx.fillStyle = '#6b4a2e';
   for (const x of [L + 1, R - 4]) { ctx.fillRect(x, py + 8, 3, base - py - 8); ctx.strokeRect(x, py + 8, 3, base - py - 8); }
@@ -384,7 +370,6 @@ function drawStall(ctx: CanvasRenderingContext2D, px: number, py: number, season
 function drawDolly(ctx: CanvasRenderingContext2D, px: number, py: number, scene: FixtureScene) {
   const cx = px + TILE / 2, base = py + TILE - 5;
   const sway = scene.calm ? 0 : wind(px, scene.t) * 1.6;
-  shadow(ctx, cx + 3, base + 1, 11, 3);
   ctx.lineCap = 'round';
   ctx.strokeStyle = '#6b4a2e'; ctx.lineWidth = 2.5; line(ctx, cx, base, cx, py + 24);
   const x = cx + sway;
@@ -412,7 +397,6 @@ function drawDolly(ctx: CanvasRenderingContext2D, px: number, py: number, scene:
 /** A tall iron weathervane: the four arms stand still while the cockerel swings with the wind. */
 function drawWeathervane(ctx: CanvasRenderingContext2D, px: number, py: number, scene: FixtureScene) {
   const cx = px + TILE / 2, base = py + TILE - 5;
-  shadow(ctx, cx + 4, base + 1, 9, 3);
   ctx.strokeStyle = C.ink; ctx.lineWidth = 2.4; line(ctx, cx, base, cx, py + 6);
   ctx.lineWidth = 1.4;
   line(ctx, cx - 12, py + 20, cx + 12, py + 20); line(ctx, cx - 5, py + 25, cx + 5, py + 15);

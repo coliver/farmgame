@@ -1,7 +1,7 @@
 // The landmarks on the farm's outer screens, drawn in the same woodcut hand as the rest: fruit on
 // the orchard's trees, and the fallen stone shed in the far corner. Painted in map coordinates
 // over the static plate. Seasons: 0 Spring, 1 Summer, 2 Fall, 3 Winter.
-import { INK, SNOW, cutting } from './pen';
+import { INK, SNOW } from './pen';
 type Ctx = CanvasRenderingContext2D;
 
 /** A steady 0..1 number for a place and a purpose, so the art never shimmers. */
@@ -35,10 +35,6 @@ const STONE = ['#b5ab98', '#c9bea6', '#a49a86'];
  */
 export function drawRuin(ctx: Ctx, px: number, py: number, season: number) {
   const seed = px * 0.01 + py;
-  if (!cutting.on) {
-    ctx.fillStyle = 'rgba(52,40,28,0.2)';
-    ctx.beginPath(); ctx.ellipse(px + 62, py + 74, 56, 7, 0, 0, Math.PI * 2); ctx.fill();
-  }
   ctx.strokeStyle = INK; ctx.lineWidth = 1.2; ctx.lineJoin = 'round';
   /** A run of stone from x0 to x1 with its foot at `foot`, broken at heights from `lo` to `hi`. */
   const wall = (x0: number, x1: number, foot: number, lo: number, hi: number, n: number) => {

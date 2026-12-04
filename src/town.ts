@@ -1,20 +1,12 @@
 // The road and the town, drawn in the same woodcut hand as the farm. Every function paints in
 // map coordinates over the static plate, and takes the tile (or the top-left of the footprint).
 import { STORE } from './game';
-import { INK, TILE, line, cutting } from './pen';
+import { INK, TILE, line } from './pen';
 
 type Ctx = CanvasRenderingContext2D;
 
-/** A shadow on the ground under something that stands. */
-function groundShadow(ctx: Ctx, x: number, y: number, rx: number, ry: number) {
-  if (cutting.on) return;
-  ctx.fillStyle = 'rgba(52,40,28,0.2)';
-  ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
-}
-
 /** A post with two arms and a slate on each, pointing along the lane. */
 export function drawSign(ctx: Ctx, px: number, py: number, east: string, west: string) {
-  groundShadow(ctx, px + 22, py + 36, 12, 3.5);
   ctx.strokeStyle = INK; ctx.lineWidth = 1.4;
   ctx.fillStyle = '#6b4a2e'; ctx.fillRect(px + 18, py + 6, 4, 31); ctx.strokeRect(px + 18, py + 6, 4, 31);
   const arm = (y: number, label: string, dir: 1 | -1) => {
@@ -35,7 +27,6 @@ export function drawSign(ctx: Ctx, px: number, py: number, east: string, west: s
 /** A stone basin with a pillar and a plume of water, set on a ring of flagstones. */
 export function drawFountain(ctx: Ctx, px: number, py: number, t: number, calm: boolean) {
   const cx = px + 20, base = py + 36;
-  groundShadow(ctx, cx + 3, base + 1, 19, 5);
   ctx.strokeStyle = INK; ctx.lineWidth = 1.5;
   // the basin
   ctx.fillStyle = '#b3a68c';
@@ -66,7 +57,6 @@ export function drawFountain(ctx: Ctx, px: number, py: number, t: number, calm: 
 /** A small timber cottage, three tiles by two, with a thatch roof, a door and a shuttered window. */
 export function drawCottage(ctx: Ctx, px: number, py: number, hue = 0) {
   const w = 3 * TILE, L = px + 4, R = px + w - 4, eave = py + 26, foot = py + 2 * TILE - 4;
-  groundShadow(ctx, px + w / 2 + 8, foot + 1, w / 2, 5);
   ctx.strokeStyle = INK; ctx.lineWidth = 1.8;
   ctx.fillStyle = ['#ead9b2', '#e0cba0', '#d8d9b8'][hue % 3];
   ctx.fillRect(L, eave, R - L, foot - eave); ctx.strokeRect(L, eave, R - L, foot - eave);
@@ -107,7 +97,6 @@ export function drawCottage(ctx: Ctx, px: number, py: number, hue = 0) {
 export function drawStore(ctx: Ctx) {
   const L = STORE.x0 * TILE + 2, R = (STORE.x1 + 1) * TILE - 2, top = STORE.y0 * TILE - 2, foot = (STORE.y1 + 1) * TILE - 4;
   const eave = top + 40, sill = foot - 10;
-  groundShadow(ctx, (L + R) / 2 + 10, foot + 1, (R - L) / 2, 5);
   ctx.strokeStyle = INK;
   // stone footing
   ctx.fillStyle = '#b3a68c'; ctx.lineWidth = 1.5;
