@@ -158,6 +158,19 @@ describe('music', () => {
     expect(bars[12].length).toBeLessThanOrEqual(1); // the last time round, a breath
   });
 
+  it('drops the drums for the last two bars of each phrase, and drags the snare behind the beat', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    const { musicBar } = await import('../src/audio');
+    const bars = Array.from({ length: 17 }, () => musicBar(0, false));
+    const kicks = (vs: ReturnType<typeof musicBar>) => vs.filter(v => v.wave === 'sine' && v.freq === 105);
+    expect(kicks(bars[13]).length).toBeGreaterThan(0);
+    expect(kicks(bars[14])).toEqual([]);
+    expect(kicks(bars[15])).toEqual([]);
+    expect(kicks(bars[16]).length).toBeGreaterThan(0); // back in with the next phrase
+    const snareAt = bars[0].find(v => v.wave === 'triangle' && v.freq === 185)!.at;
+    expect(snareAt).toBeGreaterThan(3 / 4); // beat two, and a little after it
+  });
+
   it('plays through its own tape channel, made once and only when the tune first plays', async () => {
     const log = fakeAudio();
     const audio = await import('../src/audio');

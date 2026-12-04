@@ -221,6 +221,7 @@ export interface Scene { active: boolean; day: number; season: number }
 let bed: { gain: GainNode; level: number } | null = null;
 let nextCall = 0;
 let music: GainNode | null = null;
+let vinyl: { gain: GainNode; level: number } | null = null;
 
 /**
  * The tune's own channel, made when it first plays: a soft saturation for warmth, a short delay
@@ -245,13 +246,35 @@ function musicBus(ctx: AudioContext) {
   const dull = ctx.createBiquadFilter();
   dull.type = 'lowpass'; dull.frequency.value = 3200; dull.Q.value = 0.5;
   music.connect(warm); warm.connect(tape); tape.connect(dull); dull.connect(master!);
+  vinyl = { gain: record(ctx), level: -1 };
   return music;
+}
+
+/** An old record turning under the tune: a faint hiss and scattered crackle, looped. Starts silent. */
+function record(ctx: AudioContext) {
+  const len = ctx.sampleRate * 3, buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) {
+    d[i] += (Math.random() * 2 - 1) * 0.04;
+    if (Math.random() < 30 / ctx.sampleRate) { // some thirty crackles a second, now and then a louder pop
+      const a = (Math.random() < 0.1 ? 0.9 : 0.3) * (Math.random() < 0.5 ? 1 : -1);
+      for (let k = 0; k < 24 && i + k < len; k++) d[i + k] += a * Math.random() * (1 - k / 24) ** 2;
+    }
+  }
+  const src = ctx.createBufferSource();
+  src.buffer = buf; src.loop = true;
+  const thin = ctx.createBiquadFilter();
+  thin.type = 'highpass'; thin.frequency.value = 800;
+  const gain = ctx.createGain();
+  gain.gain.value = 0;
+  src.connect(thin); thin.connect(gain); gain.connect(master!);
+  src.start();
+  return gain;
 }
 
 // A slow lofi tune: a jazz chord on an electric piano each bar, a bass note under it, and above
 // them a short plucked phrase that comes back, a little different each time, until a new one takes
 // its place. Sparse by day, sparser at dusk, silent off the farm.
-const BAR = 2.6;
+const BAR = 3; // four beats at 80 a minute
 const hz = (midi: number) => 440 * 2 ** ((midi - 69) / 12);
 const SCALE = [62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79, 81]; // D dorian, D4 to A5, for the tune
 /** A low root for the bass, and the keys spread above it: 3rds, 7ths and 9ths, no root doubled. */
@@ -342,27 +365,34 @@ export function musicBar(at: number, dusk: boolean): Voice[] {
   // the keys rolled lightly upward, as a hand plays them, none quite as hard as the last
   chord.keys.forEach((m, k) => out.push(...key(hz(m), at + 0.02 + k * 0.022 + Math.random() * 0.008, 0.016 * (0.85 + Math.random() * 0.3))));
   out.push(...melody(i, at, dusk, chord));
-  return out.concat(beatBar(at, dusk));
+  // the drums sit out the last two bars of each phrase, and come back in with the next
+  const rest = i % (PHRASE_BARS * PHRASE_PLAYS) >= PHRASE_BARS * PHRASE_PLAYS - 2;
+  return rest ? out : out.concat(beatBar(at, dusk));
 }
 
-// A lofi beat under the tune: four lazy beats a bar (about 92 a minute), a soft dull kick, a
-// muffled snare on two and four, swung hats, and the odd crackle of an old record. At dusk the
-// hats drop out and it all plays quieter.
+// A lofi beat under the tune: four lazy beats a bar, a soft dull kick, a muffled snare on two and
+// four that drags a little behind, swung hats, and the odd pop of an old record. At dusk the hats
+// drop out and it all plays quieter.
 const BEAT = BAR / 4;
 const SWING = 0.62; // the off-beat hat lands late, past the half
-/** A little timing slop, so the beat sits back like a played one, not a ticking one. */
-const lazy = () => (Math.random() - 0.3) * 0.025;
+const DRAG = 0.022; // the snare sits this far behind the beat, every time: laid back, not sloppy
+/** A little human slop on every hit, much smaller than the drag. */
+const slop = () => (Math.random() - 0.5) * 0.01;
 const kick = (at: number, g: number) => [tone('sine', 105, 0.32, 0.28 * g, at, 42), noise(180, 0.05, 0.12 * g, at)];
 const snare = (at: number, g: number) => [noise(1500, 0.16, 0.2 * g, at, 900, 0.7), tone('triangle', 185, 0.07, 0.05 * g, at, 150)];
-const hat = (at: number, g: number) => noise(5200, 0.035, 0.07 * g, at, undefined, 2);
+const hat = (at: number, g: number) => noise(4200, 0.035, 0.1 * g, at, undefined, 1.5);
 
 function beatBar(at: number, dusk: boolean): Voice[] {
   const g = (dusk ? 0.55 : 1) * 0.55; // under the tune, not over it
-  const b = (n: number) => at + n * BEAT + lazy();
-  const out: Voice[] = [...kick(b(0), g), ...snare(b(1), g), ...kick(b(2), g), ...snare(b(3), g)];
-  // now and then a late ghost kick, just before the third beat
+  const b = (n: number) => at + n * BEAT + slop();
+  const out: Voice[] = [...kick(b(0), g), ...snare(b(1) + DRAG, g), ...kick(b(2), g), ...snare(b(3) + DRAG, g)];
+  // now and then a late ghost kick, just before the third beat, or a soft one after it
   if (Math.random() < 0.4) out.push(...kick(b(1 + SWING), g * 0.6));
-  if (!dusk) for (let n = 0; n < 4; n++) out.push(hat(b(n), 0.8), hat(b(n + SWING), 0.5));
+  else if (Math.random() < 0.3) out.push(...kick(b(2 + SWING), g * 0.45));
+  // a ghost snare, barely touched, on the swung eighth before the bar turns
+  if (Math.random() < 0.3) out.push(...snare(b(3 + SWING) + DRAG, g * 0.3));
+  // hats a shade late too, the off-beats softer, no two quite alike
+  if (!dusk) for (let n = 0; n < 4; n++) out.push(hat(b(n) + 0.008, 0.8 * (0.85 + Math.random() * 0.3)), hat(b(n + SWING) + 0.008, 0.5 * (0.85 + Math.random() * 0.3)));
   // vinyl: a few faint pops
   for (let i = 0, k = 2 + Math.floor(Math.random() * 4); i < k; i++) out.push(noise(3500, 0.008, 0.04, at + Math.random() * BAR, undefined, 0.5));
   return out;
@@ -415,6 +445,9 @@ export function ambience(s: Scene) {
     for (const v of musicBar(at, s.day > 0.78)) schedule(ac, musicBus(ac), v, 0);
     nextBar = at + BAR;
   } else if (!s.active || !musicOn) nextBar = 0;
+  // the record turns while the tune plays, a little quieter at dusk
+  const hiss = s.active && musicOn ? (s.day > 0.78 ? 0.035 : 0.05) : 0;
+  if (vinyl && hiss !== vinyl.level) { vinyl.gain.gain.setTargetAtTime(hiss, now, 0.8); vinyl.level = hiss; }
   if (!s.active || s.season === 3 || now < nextCall) return;
   const dusk = s.day > 0.78;
   const voices = dusk ? cricket() : birdCall();
