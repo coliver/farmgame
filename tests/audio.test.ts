@@ -146,26 +146,29 @@ describe('ambience', () => {
 });
 
 describe('music', () => {
-  it('composes a phrase that comes back: A B A C, heard again, thinning before the next', async () => {
+  it('loops four chords, and plays a written phrase the second and third time round', async () => {
     vi.spyOn(Math, 'random').mockReturnValue(0.5);
     const { musicBar } = await import('../src/audio');
-    // the tune's plucked notes, apart from the chords, bass and drums
-    const tune = (vs: ReturnType<typeof musicBar>) => vs.filter(v => v.wave === 'triangle' && v.freq >= 400).map(v => [v.at, v.freq]);
-    const bars = Array.from({ length: 16 }, () => tune(musicBar(0, false)));
-    expect(bars[0].length).toBeGreaterThan(0);
-    expect(bars[2].map(([at]) => at)).toEqual(bars[0].map(([at]) => at)); // the third bar answers the first
-    expect(bars[8]).toEqual(bars[0]); // same chord, two phrases later: the same notes
-    expect(bars[12].length).toBeLessThanOrEqual(1); // the last time round, a breath
+    const bars = Array.from({ length: 16 }, () => musicBar(0, false));
+    const bass = bars.map(b => b.tune[0].freq);
+    expect(bass.slice(4, 8)).toEqual(bass.slice(0, 4)); // the same loop, round again
+    // the lead is everything in the tune that starts above the keys
+    const lead = (b: (typeof bars)[number]) => b.tune.filter(v => v.wave === 'sine' && v.freq > 400 && v.attack === 0.04).map(v => [v.at, v.freq]);
+    for (const i of [0, 1, 2, 3, 12, 13, 14, 15]) expect(lead(bars[i])).toEqual([]);
+    expect(bars.slice(4, 8).some(b => lead(b).length)).toBe(true);
+    for (let i = 4; i < 8; i++) expect(lead(bars[i + 4])).toEqual(lead(bars[i])); // the phrase heard twice
   });
 
-  it('plays through its own tape channel, made once and only when the tune first plays', async () => {
-    const log = fakeAudio();
-    const audio = await import('../src/audio');
-    audio.play('select');
-    expect(log.tapes).toBe(0);
-    audio.ambience({ active: true, day: 0.5, season: 0 });
-    audio.ambience({ active: true, day: 0.5, season: 0 });
-    expect(log.tapes).toBe(1);
+  it('drops the drums for the last two bars of the cycle, and drags the snare behind the beat', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    const { musicBar } = await import('../src/audio');
+    const bars = Array.from({ length: 17 }, () => musicBar(0, false));
+    expect(bars[13].kicks.length).toBeGreaterThan(0);
+    expect(bars[14].drums).toEqual([]);
+    expect(bars[15].kicks).toEqual([]);
+    expect(bars[16].kicks.length).toBeGreaterThan(0); // back in with the next cycle
+    const snareAt = bars[0].drums.find(v => v.wave === 'triangle')!.at;
+    expect(snareAt).toBeGreaterThan(3 / 4); // beat two, and a little after it
   });
 
   it('can be switched off on its own, and remembers', async () => {

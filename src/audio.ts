@@ -221,6 +221,9 @@ export interface Scene { active: boolean; day: number; season: number }
 let bed: { gain: GainNode; level: number } | null = null;
 let nextCall = 0;
 let music: GainNode | null = null;
+/** The keys, bass and lead go through this before the music channel, so the kick can duck them. */
+let pump: GainNode | null = null;
+let vinyl: { gain: GainNode; level: number } | null = null;
 
 /**
  * The tune's own channel, made when it first plays: a soft saturation for warmth, a short delay
@@ -230,6 +233,7 @@ let music: GainNode | null = null;
 function musicBus(ctx: AudioContext) {
   if (music) return music;
   music = ctx.createGain();
+  music.gain.value = 0.75; // the drums sit up front now; this keeps the whole as quiet as before
   const warm = ctx.createWaveShaper();
   const curve = new Float32Array(1025);
   for (let i = 0; i < curve.length; i++) curve[i] = Math.tanh(((i / 512) - 1) * 3) / 3; // unity when quiet, rounds the peaks
@@ -245,127 +249,125 @@ function musicBus(ctx: AudioContext) {
   const dull = ctx.createBiquadFilter();
   dull.type = 'lowpass'; dull.frequency.value = 3200; dull.Q.value = 0.5;
   music.connect(warm); warm.connect(tape); tape.connect(dull); dull.connect(master!);
+  vinyl = { gain: record(ctx), level: -1 };
+  pump = ctx.createGain();
+  pump.connect(music);
   return music;
 }
 
-// A slow lofi tune: a jazz chord on an electric piano each bar, a bass note under it, and above
-// them a short plucked phrase that comes back, a little different each time, until a new one takes
-// its place. Sparse by day, sparser at dusk, silent off the farm.
-const BAR = 2.6;
-const hz = (midi: number) => 440 * 2 ** ((midi - 69) / 12);
-const SCALE = [62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79, 81]; // D dorian, D4 to A5, for the tune
-/** A low root for the bass, and the keys spread above it: 3rds, 7ths and 9ths, no root doubled. */
-const CHORDS: { bass: number; keys: number[] }[] = [
-  { bass: 38, keys: [53, 60, 64, 69] }, // Dm9
-  { bass: 43, keys: [53, 59, 64, 69] }, // G13
-  { bass: 36, keys: [52, 59, 62, 67] }, // Cmaj9
-  { bass: 45, keys: [55, 60, 64, 71] }, // Am9
-  { bass: 41, keys: [52, 57, 60, 67] }, // Fmaj9
-  { bass: 40, keys: [55, 59, 62, 69] }, // Em7add11
-];
-const PROGRESSION = [0, 1, 2, 3, 4, 5, 0, 1]; // ii V I vi, IV iii ii V, and round again
-let nextBar = 0, bar = 0;
-
-/** One note of the phrase: which swung eighth of its bar, and which step of the scale. */
-interface Note { slot: number; step: number }
-const PHRASE_BARS = 4, PHRASE_PLAYS = 4; // a four-bar phrase, heard four times
-/** Rhythms a bar of the phrase can take, as eighths: a few notes, room left between them. */
-const RHYTHMS = [[0, 3, 4], [0, 2, 3, 6], [1, 3, 6], [0, 5], [2, 4, 7], [0, 3, 6], [0, 1, 4], [0, 6, 7]];
-let phrase: Note[][] = [];
-
-const pick = <T>(xs: T[]) => xs[Math.floor(Math.random() * xs.length)];
-const clampStep = (s: number) => Math.max(4, Math.min(SCALE.length - 1, s));
-/** The scale steps of the tune's range that belong to a chord. */
-const chordSteps = (c: (typeof CHORDS)[number]) => {
-  const sounding = new Set([c.bass, ...c.keys].map(m => m % 12));
-  return SCALE.flatMap((m, i) => (i >= 4 && sounding.has(m % 12) ? [i] : []));
-};
-const nearest = (steps: number[], s: number) => steps.reduce((a, b) => (Math.abs(b - s) < Math.abs(a - s) ? b : a));
-/** A note a semitone above one of the chord's own grinds against it; slide it to the chord. */
-function fit(s: number, c: (typeof CHORDS)[number]) {
-  const sounding = new Set([c.bass, ...c.keys].map(m => m % 12)), pc = SCALE[s] % 12;
-  return !sounding.has(pc) && sounding.has((pc + 11) % 12) ? nearest(chordSteps(c), s) : s;
+/** An old record turning under the tune: a faint hiss and scattered crackle, looped. Starts silent. */
+function record(ctx: AudioContext) {
+  const len = ctx.sampleRate * 3, buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) {
+    d[i] += (Math.random() * 2 - 1) * 0.04;
+    if (Math.random() < 30 / ctx.sampleRate) { // some thirty crackles a second, now and then a louder pop
+      const a = (Math.random() < 0.1 ? 0.9 : 0.3) * (Math.random() < 0.5 ? 1 : -1);
+      for (let k = 0; k < 24 && i + k < len; k++) d[i + k] += a * Math.random() * (1 - k / 24) ** 2;
+    }
+  }
+  const src = ctx.createBufferSource();
+  src.buffer = buf; src.loop = true;
+  const thin = ctx.createBiquadFilter();
+  thin.type = 'highpass'; thin.frequency.value = 800;
+  const gain = ctx.createGain();
+  gain.gain.value = 0;
+  src.connect(thin); thin.connect(gain); gain.connect(master!);
+  src.start();
+  return gain;
 }
+
+// A lofi loop: four chords stepping down, one a bar, round and round the same as a sampled record.
+// Muffled keys and a sub bass breathe under the kick, the drums sit up front, and now and then a
+// short written phrase drifts over the top. Quieter at dusk, silent off the farm.
+const BAR = 3; // four beats at 80 a minute
+const hz = (midi: number) => 440 * 2 ** ((midi - 69) / 12);
+/** The loop: a low root for the bass, and the keys close together above it. */
+const LOOP: { bass: number; keys: number[] }[] = [
+  { bass: 41, keys: [57, 60, 64, 67] }, // Fmaj9
+  { bass: 40, keys: [55, 59, 62, 64] }, // Em7
+  { bass: 38, keys: [53, 57, 60, 64] }, // Dm9
+  { bass: 36, keys: [52, 55, 59, 62] }, // Cmaj9
+];
+/**
+ * Phrases written for the loop, one note per entry: [bar, beat, midi note, length in beats].
+ * Half beats land on the swung eighth.
+ */
+type Phrase = [number, number, number, number][];
+const PHRASES: Phrase[] = [
+  // a rising third each bar, the whole of it stepping down with the bass
+  [[0, 1.5, 72, 0.5], [0, 2, 76, 2], [1, 1.5, 71, 0.5], [1, 2, 74, 2], [2, 1.5, 69, 0.5], [2, 2, 72, 2],
+    [3, 1.5, 67, 0.5], [3, 2, 69, 0.5], [3, 2.5, 67, 1.5]],
+  // a call, room for an answer, the call again lower
+  [[0, 0.5, 76, 0.5], [0, 1, 76, 0.5], [0, 1.5, 74, 0.5], [0, 2, 72, 2], [1, 3.5, 72, 0.5],
+    [2, 0.5, 76, 0.5], [2, 1, 76, 0.5], [2, 1.5, 74, 0.5], [2, 2, 69, 2], [3, 2.5, 67, 0.5], [3, 3, 69, 1]],
+  // long held notes, high and slow
+  [[0, 0, 79, 3], [0, 3, 76, 1], [1, 0.5, 74, 3], [2, 0, 77, 3], [2, 3, 76, 1], [3, 0.5, 72, 3]],
+];
+const CYCLE = 16; // four times round the loop: keys and drums, the phrase twice, then a breath
+let nextBar = 0, bar = 0, phrase = Math.floor(Math.random() * PHRASES.length);
+
+/** A muffled electric-piano key: a round sine that fades, and a soft octave above it. */
+const key = (f: number, at: number, g: number): Voice[] => [
+  { ...tone('sine', f, BAR * 0.95, g, at), attack: 0.02 },
+  tone('sine', f * 2, BAR * 0.4, g * 0.2, at),
+];
+/** The lead: a breathy sine with a little body, like a soft flute through old tape. */
+const lead = (f: number, at: number, len: number, g: number): Voice[] => [
+  { ...tone('sine', f, len, g, at), attack: 0.04 },
+  { ...tone('triangle', f, len * 0.7, g * 0.2, at), attack: 0.04 },
+];
+/** Where a beat of the bar falls, the half beats swung late. */
+const beatAt = (at: number, beat: number) => at + Math.floor(beat) * BEAT + (beat % 1 ? SWING * BEAT : 0);
 
 /**
- * Make up a phrase over the progression's first four chords, shaped A B A C: the third bar answers
- * the first with the same rhythm and the same notes, fitted to its own chord. Each bar's first note
- * lands on the chord, and the phrase ends on it.
+ * One bar of the loop: the keys, bass and any lead (which duck under the kick), the drums, and the
+ * kick times to duck on. Exported so the tests can hear the loop come round.
  */
-function compose(): Note[][] {
-  let step = 4 + Math.floor(Math.random() * 6);
-  const bars: Note[][] = [];
-  for (let i = 0; i < PHRASE_BARS; i++) {
-    const chord = CHORDS[PROGRESSION[i]];
-    if (i === 2) { bars.push(bars[0].map(n => ({ ...n, step: fit(n.step, chord) }))); continue; }
-    bars.push(pick(RHYTHMS).map((slot, j) => {
-      step = clampStep(step + Math.round((Math.random() - 0.5) * 4));
-      if (j === 0 || Math.random() < 0.4) step = nearest(chordSteps(chord), step);
-      return { slot, step: fit(step, chord) };
-    }));
+export function musicBar(at: number, dusk: boolean): { tune: Voice[]; drums: Voice[]; kicks: number[] } {
+  const i = bar++, chord = LOOP[i % LOOP.length], inCycle = i % CYCLE, round = Math.floor(inCycle / LOOP.length);
+  if (inCycle === 0 && i) phrase = (phrase + 1) % PHRASES.length;
+  const tune: Voice[] = [{ ...tone('sine', hz(chord.bass), BAR * 0.95, 0.09, at), attack: 0.03 }];
+  // the keys rolled lightly upward, as a hand plays them
+  chord.keys.forEach((m, k) => tune.push(...key(hz(m), at + 0.015 + k * 0.018 + Math.random() * 0.006, 0.015 * (0.9 + Math.random() * 0.2))));
+  if (round === 1 || round === 2) {
+    for (const [b, beat, m, len] of PHRASES[phrase]) {
+      if (b !== i % LOOP.length) continue;
+      tune.push(...lead(hz(m), beatAt(at, beat) + (Math.random() - 0.5) * 0.02, len * BEAT, (dusk ? 0.7 : 1) * (beat % 1 ? 0.034 : 0.04)));
+    }
   }
-  const last = bars[PHRASE_BARS - 1];
-  last[last.length - 1].step = nearest(chordSteps(CHORDS[PROGRESSION[PHRASE_BARS - 1]]), last[last.length - 1].step);
-  return bars;
+  // the drums sit out the last two bars of the cycle, and come back in with the next
+  if (inCycle >= CYCLE - 2) return { tune, drums: [], kicks: [] };
+  const beat = beatBar(at, dusk);
+  return { tune, ...beat };
 }
 
-/** The phrase's notes for one bar, as it is played this time round. */
-function melody(i: number, at: number, dusk: boolean, chord: (typeof CHORDS)[number]): Voice[] {
-  const inPhrase = i % (PHRASE_BARS * PHRASE_PLAYS), pass = Math.floor(inPhrase / PHRASE_BARS);
-  if (inPhrase === 0 || !phrase.length) phrase = compose();
-  const notes = phrase[inPhrase % PHRASE_BARS], out: Voice[] = [];
-  notes.forEach((n, j) => {
-    if (dusk && n.slot % 4) return;   // at dusk only the notes on the first and third beats
-    if (pass === PHRASE_PLAYS - 1 && j) return; // the last time round it thins out, a breath before the next
-    // played back a little differently each time, never on the first hearing
-    const s = fit(pass && Math.random() < 0.12 ? clampStep(n.step + (Math.random() < 0.5 ? -1 : 1)) : n.step, chord);
-    const end = j === notes.length - 1 && inPhrase % PHRASE_BARS === PHRASE_BARS - 1; // the phrase's last note rings on
-    const t = at + Math.floor(n.slot / 2) * BEAT + (n.slot % 2 ? SWING * BEAT : 0) + (Math.random() - 0.5) * 0.03, f = hz(SCALE[s]);
-    const g = n.slot % 4 ? 0.032 : 0.04; // the beat's notes a touch stronger
-    out.push(tone('triangle', f, end ? 1.5 : 0.7, g, t), tone('sine', f * 2, 0.35, g / 5, t));
-  });
-  return out;
-}
-
-
-/** An electric-piano key: a round sine that fades, an octave shimmer, and the brief bell of the tine. */
-const key = (f: number, at: number, g: number): Voice[] => [
-  { ...tone('sine', f, BAR * 0.95, g, at), attack: 0.012 },
-  tone('sine', f * 2, BAR * 0.5, g * 0.25, at),
-  tone('sine', f * 7, 0.09, g * 0.12, at),
-];
-
-/** One bar of the tune. Exported so the tests can hear the phrase come back. */
-export function musicBar(at: number, dusk: boolean): Voice[] {
-  const i = bar++, chord = CHORDS[PROGRESSION[i % PROGRESSION.length]];
-  const out: Voice[] = [{ ...tone('sine', hz(chord.bass), BAR * 0.95, 0.07, at), attack: 0.08 }];
-  // the keys rolled lightly upward, as a hand plays them, none quite as hard as the last
-  chord.keys.forEach((m, k) => out.push(...key(hz(m), at + 0.02 + k * 0.022 + Math.random() * 0.008, 0.016 * (0.85 + Math.random() * 0.3))));
-  out.push(...melody(i, at, dusk, chord));
-  return out.concat(beatBar(at, dusk));
-}
-
-// A lofi beat under the tune: four lazy beats a bar (about 92 a minute), a soft dull kick, a
-// muffled snare on two and four, swung hats, and the odd crackle of an old record. At dusk the
-// hats drop out and it all plays quieter.
+// The beat, up front: four lazy beats a bar, a round kick, a crunchy snare on two and four that
+// drags a little behind, lightly swung hats, and the odd pop of an old record. At dusk the hats
+// drop out and it all plays quieter.
 const BEAT = BAR / 4;
-const SWING = 0.62; // the off-beat hat lands late, past the half
-/** A little timing slop, so the beat sits back like a played one, not a ticking one. */
-const lazy = () => (Math.random() - 0.3) * 0.025;
-const kick = (at: number, g: number) => [tone('sine', 105, 0.32, 0.28 * g, at, 42), noise(180, 0.05, 0.12 * g, at)];
-const snare = (at: number, g: number) => [noise(1500, 0.16, 0.2 * g, at, 900, 0.7), tone('triangle', 185, 0.07, 0.05 * g, at, 150)];
-const hat = (at: number, g: number) => noise(5200, 0.035, 0.07 * g, at, undefined, 2);
+const SWING = 0.57; // the off-beat lands a little late: a lean, not a jazz shuffle
+const DRAG = 0.022; // the snare sits this far behind the beat, every time: laid back, not sloppy
+/** A little human slop on every hit, much smaller than the drag. */
+const slop = () => (Math.random() - 0.5) * 0.01;
+const kick = (at: number, g: number) => [tone('sine', 110, 0.38, 0.34 * g, at, 44), noise(200, 0.05, 0.14 * g, at)];
+const snare = (at: number, g: number) => [noise(1700, 0.18, 0.24 * g, at, 1000, 0.8), noise(4000, 0.08, 0.06 * g, at, undefined, 1), tone('triangle', 190, 0.08, 0.06 * g, at, 150)];
+const hat = (at: number, g: number) => noise(4200, 0.035, 0.1 * g, at, undefined, 1.5);
 
-function beatBar(at: number, dusk: boolean): Voice[] {
-  const g = (dusk ? 0.55 : 1) * 0.55; // under the tune, not over it
-  const b = (n: number) => at + n * BEAT + lazy();
-  const out: Voice[] = [...kick(b(0), g), ...snare(b(1), g), ...kick(b(2), g), ...snare(b(3), g)];
-  // now and then a late ghost kick, just before the third beat
-  if (Math.random() < 0.4) out.push(...kick(b(1 + SWING), g * 0.6));
-  if (!dusk) for (let n = 0; n < 4; n++) out.push(hat(b(n), 0.8), hat(b(n + SWING), 0.5));
+function beatBar(at: number, dusk: boolean): { drums: Voice[]; kicks: number[] } {
+  const g = dusk ? 0.6 : 1;
+  const b = (n: number) => at + n * BEAT + slop();
+  const kicks = [b(0), b(2)];
+  const drums: Voice[] = [...kick(kicks[0], g), ...kick(kicks[1], g), ...snare(b(1) + DRAG, g), ...snare(b(3) + DRAG, g)];
+  // now and then a ghost kick, just before the third beat or just after it
+  const ghost = Math.random() < 0.4 ? b(1 + SWING) : Math.random() < 0.3 ? b(2 + SWING) : 0;
+  if (ghost) { drums.push(...kick(ghost, g * 0.6)); kicks.push(ghost); kicks.sort((x, y) => x - y); }
+  // a ghost snare, barely touched, on the swung eighth before the bar turns
+  if (Math.random() < 0.3) drums.push(...snare(b(3 + SWING) + DRAG, g * 0.3));
+  // hats a shade late too, the off-beats softer, no two quite alike
+  if (!dusk) for (let n = 0; n < 4; n++) drums.push(hat(b(n) + 0.008, 0.8 * (0.85 + Math.random() * 0.3)), hat(b(n + SWING) + 0.008, 0.5 * (0.85 + Math.random() * 0.3)));
   // vinyl: a few faint pops
-  for (let i = 0, k = 2 + Math.floor(Math.random() * 4); i < k; i++) out.push(noise(3500, 0.008, 0.04, at + Math.random() * BAR, undefined, 0.5));
-  return out;
+  for (let i = 0, k = 2 + Math.floor(Math.random() * 4); i < k; i++) drums.push(noise(3500, 0.008, 0.04, at + Math.random() * BAR, undefined, 0.5));
+  return { drums, kicks };
 }
 
 /** A bird: a few quick whistled sweeps, each one different. */
@@ -412,9 +414,16 @@ export function ambience(s: Scene) {
   if (level !== bed.level) { bed.gain.gain.setTargetAtTime(level, now, 0.6); bed.level = level; }
   if (s.active && musicOn && now + 0.15 >= nextBar) {
     const at = Math.max(now + 0.05, nextBar);
-    for (const v of musicBar(at, s.day > 0.78)) schedule(ac, musicBus(ac), v, 0);
+    const { tune, drums, kicks } = musicBar(at, s.day > 0.78), bus = musicBus(ac);
+    for (const v of tune) schedule(ac, pump!, v, 0);
+    for (const v of drums) schedule(ac, bus, v, 0);
+    // each kick pushes the rest down for a moment, and it swells back: the loop breathes
+    for (const t of kicks) { pump!.gain.setTargetAtTime(0.55, t, 0.01); pump!.gain.setTargetAtTime(1, t + 0.06, 0.16); }
     nextBar = at + BAR;
   } else if (!s.active || !musicOn) nextBar = 0;
+  // the record turns while the tune plays, a little quieter at dusk
+  const hiss = s.active && musicOn ? (s.day > 0.78 ? 0.035 : 0.05) : 0;
+  if (vinyl && hiss !== vinyl.level) { vinyl.gain.gain.setTargetAtTime(hiss, now, 0.8); vinyl.level = hiss; }
   if (!s.active || s.season === 3 || now < nextCall) return;
   const dusk = s.day > 0.78;
   const voices = dusk ? cricket() : birdCall();
