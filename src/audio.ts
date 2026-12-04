@@ -248,9 +248,9 @@ function musicBus(ctx: AudioContext) {
   return music;
 }
 
-// A slow lofi tune that makes itself up as it goes: a jazz chord on an electric piano each bar, a
-// bass note under it, and a few plucked notes walking the D-dorian scale above. Sparse by day,
-// sparser at dusk, silent off the farm.
+// A slow lofi tune: a jazz chord on an electric piano each bar, a bass note under it, and above
+// them a short plucked phrase that comes back, a little different each time, until a new one takes
+// its place. Sparse by day, sparser at dusk, silent off the farm.
 const BAR = 2.6;
 const hz = (midi: number) => 440 * 2 ** ((midi - 69) / 12);
 const SCALE = [62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79, 81]; // D dorian, D4 to A5, for the tune
@@ -264,7 +264,69 @@ const CHORDS: { bass: number; keys: number[] }[] = [
   { bass: 40, keys: [55, 59, 62, 69] }, // Em7add11
 ];
 const PROGRESSION = [0, 1, 2, 3, 4, 5, 0, 1]; // ii V I vi, IV iii ii V, and round again
-let nextBar = 0, bar = 0, step = 7;
+let nextBar = 0, bar = 0;
+
+/** One note of the phrase: which swung eighth of its bar, and which step of the scale. */
+interface Note { slot: number; step: number }
+const PHRASE_BARS = 4, PHRASE_PLAYS = 4; // a four-bar phrase, heard four times
+/** Rhythms a bar of the phrase can take, as eighths: a few notes, room left between them. */
+const RHYTHMS = [[0, 3, 4], [0, 2, 3, 6], [1, 3, 6], [0, 5], [2, 4, 7], [0, 3, 6], [0, 1, 4], [0, 6, 7]];
+let phrase: Note[][] = [];
+
+const pick = <T>(xs: T[]) => xs[Math.floor(Math.random() * xs.length)];
+const clampStep = (s: number) => Math.max(4, Math.min(SCALE.length - 1, s));
+/** The scale steps of the tune's range that belong to a chord. */
+const chordSteps = (c: (typeof CHORDS)[number]) => {
+  const sounding = new Set([c.bass, ...c.keys].map(m => m % 12));
+  return SCALE.flatMap((m, i) => (i >= 4 && sounding.has(m % 12) ? [i] : []));
+};
+const nearest = (steps: number[], s: number) => steps.reduce((a, b) => (Math.abs(b - s) < Math.abs(a - s) ? b : a));
+/** A note a semitone above one of the chord's own grinds against it; slide it to the chord. */
+function fit(s: number, c: (typeof CHORDS)[number]) {
+  const sounding = new Set([c.bass, ...c.keys].map(m => m % 12)), pc = SCALE[s] % 12;
+  return !sounding.has(pc) && sounding.has((pc + 11) % 12) ? nearest(chordSteps(c), s) : s;
+}
+
+/**
+ * Make up a phrase over the progression's first four chords, shaped A B A C: the third bar answers
+ * the first with the same rhythm and the same notes, fitted to its own chord. Each bar's first note
+ * lands on the chord, and the phrase ends on it.
+ */
+function compose(): Note[][] {
+  let step = 4 + Math.floor(Math.random() * 6);
+  const bars: Note[][] = [];
+  for (let i = 0; i < PHRASE_BARS; i++) {
+    const chord = CHORDS[PROGRESSION[i]];
+    if (i === 2) { bars.push(bars[0].map(n => ({ ...n, step: fit(n.step, chord) }))); continue; }
+    bars.push(pick(RHYTHMS).map((slot, j) => {
+      step = clampStep(step + Math.round((Math.random() - 0.5) * 4));
+      if (j === 0 || Math.random() < 0.4) step = nearest(chordSteps(chord), step);
+      return { slot, step: fit(step, chord) };
+    }));
+  }
+  const last = bars[PHRASE_BARS - 1];
+  last[last.length - 1].step = nearest(chordSteps(CHORDS[PROGRESSION[PHRASE_BARS - 1]]), last[last.length - 1].step);
+  return bars;
+}
+
+/** The phrase's notes for one bar, as it is played this time round. */
+function melody(i: number, at: number, dusk: boolean, chord: (typeof CHORDS)[number]): Voice[] {
+  const inPhrase = i % (PHRASE_BARS * PHRASE_PLAYS), pass = Math.floor(inPhrase / PHRASE_BARS);
+  if (inPhrase === 0 || !phrase.length) phrase = compose();
+  const notes = phrase[inPhrase % PHRASE_BARS], out: Voice[] = [];
+  notes.forEach((n, j) => {
+    if (dusk && n.slot % 4) return;   // at dusk only the notes on the first and third beats
+    if (pass === PHRASE_PLAYS - 1 && j) return; // the last time round it thins out, a breath before the next
+    // played back a little differently each time, never on the first hearing
+    const s = fit(pass && Math.random() < 0.12 ? clampStep(n.step + (Math.random() < 0.5 ? -1 : 1)) : n.step, chord);
+    const end = j === notes.length - 1 && inPhrase % PHRASE_BARS === PHRASE_BARS - 1; // the phrase's last note rings on
+    const t = at + Math.floor(n.slot / 2) * BEAT + (n.slot % 2 ? SWING * BEAT : 0) + (Math.random() - 0.5) * 0.03, f = hz(SCALE[s]);
+    const g = n.slot % 4 ? 0.032 : 0.04; // the beat's notes a touch stronger
+    out.push(tone('triangle', f, end ? 1.5 : 0.7, g, t), tone('sine', f * 2, 0.35, g / 5, t));
+  });
+  return out;
+}
+
 
 /** An electric-piano key: a round sine that fades, an octave shimmer, and the brief bell of the tine. */
 const key = (f: number, at: number, g: number): Voice[] => [
@@ -273,21 +335,13 @@ const key = (f: number, at: number, g: number): Voice[] => [
   tone('sine', f * 7, 0.09, g * 0.12, at),
 ];
 
-function musicBar(at: number, dusk: boolean): Voice[] {
-  const chord = CHORDS[PROGRESSION[bar++ % PROGRESSION.length]];
+/** One bar of the tune. Exported so the tests can hear the phrase come back. */
+export function musicBar(at: number, dusk: boolean): Voice[] {
+  const i = bar++, chord = CHORDS[PROGRESSION[i % PROGRESSION.length]];
   const out: Voice[] = [{ ...tone('sine', hz(chord.bass), BAR * 0.95, 0.07, at), attack: 0.08 }];
   // the keys rolled lightly upward, as a hand plays them, none quite as hard as the last
-  chord.keys.forEach((m, i) => out.push(...key(hz(m), at + 0.02 + i * 0.022 + Math.random() * 0.008, 0.016 * (0.85 + Math.random() * 0.3))));
-  const sounding = new Set([chord.bass, ...chord.keys].map(m => m % 12));
-  const tones = SCALE.flatMap((m, i) => (i >= 4 && sounding.has(m % 12) ? [i] : []));
-  const notes = dusk ? 1 + Math.floor(Math.random() * 2) : 2 + Math.floor(Math.random() * 3);
-  for (let i = 0; i < notes; i++) {
-    // walk, and more often than not settle on the nearest note of the chord, so the tune sits on it
-    step = Math.max(4, Math.min(SCALE.length - 1, step + Math.round((Math.random() - 0.5) * 4)));
-    if (Math.random() < 0.5) step = tones.reduce((a, b) => (Math.abs(b - step) < Math.abs(a - step) ? b : a));
-    const t = at + (i * BAR) / notes + (i ? (Math.random() - 0.5) * 0.12 : 0), f = hz(SCALE[step]);
-    out.push(tone('triangle', f, 0.7, 0.04, t), tone('sine', f * 2, 0.35, 0.008, t));
-  }
+  chord.keys.forEach((m, k) => out.push(...key(hz(m), at + 0.02 + k * 0.022 + Math.random() * 0.008, 0.016 * (0.85 + Math.random() * 0.3))));
+  out.push(...melody(i, at, dusk, chord));
   return out.concat(beatBar(at, dusk));
 }
 

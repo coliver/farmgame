@@ -146,6 +146,18 @@ describe('ambience', () => {
 });
 
 describe('music', () => {
+  it('composes a phrase that comes back: A B A C, heard again, thinning before the next', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    const { musicBar } = await import('../src/audio');
+    // the tune's plucked notes, apart from the chords, bass and drums
+    const tune = (vs: ReturnType<typeof musicBar>) => vs.filter(v => v.wave === 'triangle' && v.freq >= 400).map(v => [v.at, v.freq]);
+    const bars = Array.from({ length: 16 }, () => tune(musicBar(0, false)));
+    expect(bars[0].length).toBeGreaterThan(0);
+    expect(bars[2].map(([at]) => at)).toEqual(bars[0].map(([at]) => at)); // the third bar answers the first
+    expect(bars[8]).toEqual(bars[0]); // same chord, two phrases later: the same notes
+    expect(bars[12].length).toBeLessThanOrEqual(1); // the last time round, a breath
+  });
+
   it('plays through its own tape channel, made once and only when the tune first plays', async () => {
     const log = fakeAudio();
     const audio = await import('../src/audio');
