@@ -151,12 +151,6 @@ export function treeCutout(px: number, py: number, tx: number, ty: number, leave
 export function drawTree(ctx: CanvasRenderingContext2D, px: number, py: number, tx: number, ty: number, leaves: string[], season: number, orchard = false) {
   const { s, dx, dy, pine } = treeShape(tx, ty, orchard);
   const cx = px + TILE / 2 + dx, base = py + TILE - 3 + dy;
-  if (!cutting.on) {
-    if (!cutting.on) {
-      ctx.fillStyle = 'rgba(52,40,28,0.2)';
-      ctx.beginPath(); ctx.ellipse(cx + 4, base, 15 * s, 4.5 * s, 0, 0, Math.PI * 2); ctx.fill();
-    }
-  }
   ctx.strokeStyle = C.ink; ctx.lineWidth = 1.3;
 
   if (pine) {
