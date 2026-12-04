@@ -12,7 +12,7 @@ import {
   plotAt, type Game, type Tile,
 } from './game';
 import type { Look } from './farmer';
-import { drawGrade, drawShadows, lampsAt, sunAt, type Caster, type ShadowLayers } from './light';
+import { cutout, drawGrade, drawShadows, lampsAt, sunAt, type Caster, type ShadowLayers } from './light';
 import { type Act, DUST_MS, clamp01, ease, actProgress, drawPlayer, dust, drawEffects } from './figure';
 import { drawCrop, drawPlotDetail, type Joins, drawSoil, drawSoilEdge } from './crops';
 import { FIXTURE_H, type FixtureScene, drawFixture, drawBees, drawLanternGlow } from './fixtures';
@@ -39,6 +39,15 @@ function shadowLayer(id: string): ShadowLayers | null {
   if (!l) { l = { still: document.createElement('canvas'), live: document.createElement('canvas') }; shadowLayers.set(id, l); }
   return l;
 }
+
+/** The silhouette of a thing standing on its tile (or `wide` tiles), with room above for its height. */
+function propCutout(px: number, py: number, foot: number, draw: (ctx: CanvasRenderingContext2D) => void, wide = 1): Caster {
+  return cutout(px - 16, py - 48, px + TILE * wide + 16, foot + 6, foot, draw);
+}
+
+/** Silhouettes of placed things, kept while the thing stays as it is; rebuilt each frame from those still in use. */
+let fixtureCutouts = new Map<string, Caster>();
+let keptCutouts = new Map<string, Caster>();
 
 /**
  * The static plate, in two sheets: the ground, and what stands on it (house, trees, well...).
@@ -214,18 +223,18 @@ function buildBackground(scale: number, season: number, land: readonly LandId[],
     }
     if (t === 'ruin' && screen.tiles[y * W + x - 1] !== 'ruin' && screen.tiles[(y - 1) * W + x] !== 'ruin') {
       drawRuin(ctx, x * TILE, y * TILE, season);
-      casters.push({ kind: 'box', x0: x * TILE + 6, x1: (x + 3) * TILE - 6, y: (y + 1) * TILE + 6, depth: 16, h: 30 });
+      casters.push(propCutout(x * TILE, y * TILE, y * TILE + 74, c => drawRuin(c, x * TILE, y * TILE, season), 3));
     }
     if (t === 'sign') {
-      if (screen.id === 'road') drawSign(ctx, x * TILE, y * TILE, 'Farm', 'Town');
-      else drawSign(ctx, x * TILE, y * TILE, 'Farm', 'Store');
-      casters.push({ kind: 'round', x: x * TILE + TILE / 2, y: y * TILE + TILE - 4, r: 6, h: 30 });
+      const sign = (c: CanvasRenderingContext2D) => screen.id === 'road'
+        ? drawSign(c, x * TILE, y * TILE, 'Farm', 'Town') : drawSign(c, x * TILE, y * TILE, 'Farm', 'Store');
+      sign(ctx);
+      casters.push(propCutout(x * TILE, y * TILE, y * TILE + 37, sign));
     }
-    if (t === 'bin') drawBin(ctx, x * TILE, y * TILE);
-    if (t === 'compost') drawCompost(ctx, x * TILE, y * TILE);
-    if (t === 'well') drawWell(ctx, x * TILE, y * TILE);
-    if (t === 'bin' || t === 'compost' || t === 'well') {
-      casters.push({ kind: 'round', x: x * TILE + TILE / 2, y: y * TILE + TILE - 4, r: 13, h: t === 'well' ? 34 : 18 });
+    const prop = t === 'bin' ? drawBin : t === 'compost' ? drawCompost : t === 'well' ? drawWell : null;
+    if (prop) {
+      prop(ctx, x * TILE, y * TILE);
+      casters.push(propCutout(x * TILE, y * TILE, y * TILE + 36, c => prop(c, x * TILE, y * TILE)));
     }
   }
   if (farm) drawWorkStill(ctx, works, season);
@@ -390,6 +399,7 @@ export function draw(ctx: CanvasRenderingContext2D, g: Game, view: View, t: numb
   }
   for (const id of shadowLayers.keys()) if (!shadowsSeen.has(id)) shadowLayers.delete(id);
   shadowsSeen.clear();
+  fixtureCutouts = keptCutouts; keptCutouts = new Map();
   // the vignette darkens the edges of the view, not of each screen in it
   const grd = ctx.createRadialGradient(vw / 2, vh / 2, vh * 0.45, vw / 2, vh / 2, Math.max(vw, vh * CW / CH) * 0.65);
   grd.addColorStop(0, 'rgba(90,60,30,0)');
@@ -467,10 +477,19 @@ function drawScreen(ctx: CanvasRenderingContext2D, g: Game, view: View, t: numbe
   const layer = shadowLayer(screen.id);
   if (layer) {
     const fx = (g.player.x - wx) * TILE, fy = (g.player.y - wy) * TILE;
-    const casters: Caster[] = bg.casters.concat(
-      here.filter(f => (FIXTURE_H[f.id] ?? 18) > 0)
-        .map(f => ({ kind: 'round' as const, x: (f.x - wx) * TILE + TILE / 2, y: (f.y - wy) * TILE + TILE - 5, r: 10, h: FIXTURE_H[f.id] ?? 18 })),
-    );
+    const casters: Caster[] = bg.casters.slice();
+    const fenceAt = (x: number, y: number) => fixtureAt(g, x, y)?.id === 'fence';
+    for (const f of here) {
+      if ((FIXTURE_H[f.id] ?? 18) <= 0) continue;
+      const px = (f.x - wx) * TILE, py = (f.y - wy) * TILE;
+      const link = f.id === 'fence'
+        ? { l: fenceAt(f.x - 1, f.y), r: fenceAt(f.x + 1, f.y), u: fenceAt(f.x, f.y - 1), d: fenceAt(f.x, f.y + 1) } : undefined;
+      const key = `${screen.id} ${f.id} ${px},${py} ${season} ${link ? +link.l + 2 * +link.r + 4 * +link.u + 8 * +link.d : ''}`;
+      let c = fixtureCutouts.get(key) ?? keptCutouts.get(key);
+      if (!c) c = propCutout(px, py, py + TILE - 5, k => drawFixture(k, f.id, px, py, { season, t: 0, calm: true, day: 0.35, link }));
+      keptCutouts.set(key, c);
+      casters.push(c);
+    }
     const onScreen = fx > -TILE * 2 && fy > -TILE * 2 && fx < CW + TILE && fy < CH + TILE;
     const movers: Caster[] = onScreen ? [{ kind: 'round', x: fx + TILE / 2, y: fy + TILE - 4, r: 7, h: 30 }] : [];
     // growing crops, taller as they come on
