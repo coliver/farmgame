@@ -491,7 +491,7 @@ function drawScreen(ctx: CanvasRenderingContext2D, g: Game, view: View, t: numbe
       casters.push(c);
     }
     const onScreen = fx > -TILE * 2 && fy > -TILE * 2 && fx < CW + TILE && fy < CH + TILE;
-    const movers: Caster[] = onScreen ? [{ kind: 'round', x: fx + TILE / 2, y: fy + TILE - 4, r: 7, h: 30 }] : [];
+    const movers: Caster[] = onScreen ? [farmerCutout(g, view, fx, fy, act ? { kind: act.kind, p: ap! } : null)] : [];
     // growing crops, taller as they come on
     for (let y = FIELD.y0; y < rows; y++) for (let x = 0; x < W; x++) {
       const c = plotAt(g, x, y)?.crop;
@@ -579,6 +579,26 @@ function drawFacing(ctx: CanvasRenderingContext2D, g: Game, t: number, screen: S
   ctx.restore();
 }
 
+/** The farmer's silhouette, for their sun shadow: retaken only when the pose or the place changes. */
+const farmerShadow = { key: '', caster: null as Caster | null, img: null as HTMLCanvasElement | null };
+function farmerCutout(g: Game, view: View, px: number, py: number, pose: { kind: ActKind; p: number } | null): Caster {
+  const { stride, lead } = farmerStep(view);
+  const look = view.look;
+  const key = `${px},${py} ${g.player.facing} ${stride} ${lead} ${pose?.kind} ${pose?.p} ${JSON.stringify(look ?? null)}`;
+  if (farmerShadow.caster && farmerShadow.key === key) return farmerShadow.caster;
+  farmerShadow.img ??= document.createElement('canvas');
+  const foot = py + TILE - 4;
+  farmerShadow.key = key;
+  farmerShadow.caster = cutout(px - 24, py - 36, px + TILE + 24, foot + 4, foot,
+    c => drawPlayer(c, px, py, g.player.facing, stride, lead, pose, 0, true, look), farmerShadow.img);
+  return farmerShadow.caster;
+}
+
+const farmerStep = (view: View) => ({
+  lead: (view.strides ?? 0) % 2 ? -1 : 1,
+  stride: view.walking ? Math.max(0.02, view.walkPhase ?? 0) : 0,
+});
+
 /** The farmer where they stand, a puff of dust at each footfall, then any action pose. Returns where the hands reach. */
 function drawFarmer(ctx: CanvasRenderingContext2D, g: Game, view: View, t: number, screen: Screen, pose: { kind: ActKind; p: number } | null) {
   const wx = screen.sx * W, wy = screen.sy * H;
@@ -588,8 +608,7 @@ function drawFarmer(ctx: CanvasRenderingContext2D, g: Game, view: View, t: numbe
   if (!view.calm && since >= 0 && since < DUST_MS) {
     dust(ctx, (view.fromX - wx) * TILE + TILE / 2, (view.fromY - wy) * TILE + TILE - 4, since / DUST_MS);
   }
-  const lead = (view.strides ?? 0) % 2 ? -1 : 1;
-  const stride = view.walking ? Math.max(0.02, view.walkPhase ?? 0) : 0;
+  const { stride, lead } = farmerStep(view);
   return drawPlayer(ctx, px, py, g.player.facing, stride, lead, pose, t, !!view.calm, view.look);
 }
 
