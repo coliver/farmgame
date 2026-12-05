@@ -2,7 +2,7 @@
 
 *A cozy, walkable farming game where your seeds are a deck of cards.*
 
-Version 0.17.6 · 2026-12-03
+Version 0.19.0 · 2026-12-05
 
 A section marked **Built** describes how the game plays now. A new design is marked **Planned** until it is built, or **Proposed** while it waits for approval; there are none at present. Numbers in Built sections match [src/data.ts](src/data.ts), [src/orders.ts](src/orders.ts) and [src/almanac.ts](src/almanac.ts); if they disagree, the code wins and this document should be corrected.
 
@@ -10,7 +10,7 @@ A section marked **Built** describes how the game plays now. A new design is mar
 
 ## 1. Pillars
 
-1. **Nothing is lost.** There is no game over, no quota to fail and no run to reset. A bad week is just a quieter week.
+1. **Nothing is lost.** There is no game over, no quota to fail and no run to reset. A bad week is just a quieter week. The one exception is Reza the raccoon (§3.2), who now and then takes a single ripe crop left out overnight; a fence keeps him out.
 2. **Seeds are stock.** Every kind in your Pouch that grows this season is on offer, and planting uses one. What to buy, and what to plant and where, is the day's main decision.
 3. **The farm grows with you.** Soil you enrich stays rich. Heirlooms are kept for good. Cleared land stays cleared, and what you place stays where you put it until you move it. Crops caught out of season sleep rather than die. The farm you return to keeps getting better.
 4. **The clock sets the rhythm, not the stakes.** The day runs in real time, as in Stardew Valley, and stops whenever a panel is open. Running out of day only sends you to bed.
@@ -46,6 +46,7 @@ The cozy direction keeps the walkable farm, the seed cards and the folk-almanac 
 - **The clock** runs in real time while you farm, shown in ten-minute steps. It stops while any panel is open (the bin, compost heap, Almanac, help, the Cart) and when the tab is hidden. Actions cost no clock time, but each farming action holds the farmer for its moment (about a third to half a second) before the next. Walking is in §3.5.
 - **Midnight** brings a reminder. **At 2 am** you head home to bed and the day ends. You can also sleep early in the farmhouse.
 - **History:** until 2026-12-02 the clock only moved when you acted: 14 hours of daylight, spent at 5 minutes a step and 10–20 an action. The simulated player ran out of daylight on 25–67% of days. In real time, even a 3-minute day never runs out for it, and its income rose about a fifth (§11).
+- **Reza the raccoon:** on about 3 nights in 10 (`TUNING.rezaChance`), before anything grows, Reza comes out of the woods and takes one ripe crop that was left unharvested. A crop that regrows starts over; any other leaves the plot tilled and empty. The morning says what he took. He goes anywhere on the farm except through a fence, so plots ringed with fence are safe. The rails must join: two fences that touch only at a corner leave a gap he slips through. He only finds what was left ripe through the day; crops that ripen in the night are safe until the next night.
 - **Night:** watered crops grow one day (two in a Warm spell), every plot dries out, then each Sprinkler waters the plots beside it ready for the morning. Sleeping crops do not grow.
 
 ### 3.3 The world · Built
@@ -247,7 +248,7 @@ Bought things wait in **the shed**, shown as small pictures in the side panel wi
 |---|---|---|
 | Sprinkler | $100 | Waters the 4 tilled plots beside it every morning. The only working fixture |
 | Stepping stones | $10 for 5 | Walkable. You walk faster on them, as on the lane |
-| Fence | $15 for 5 | Rails join to the fence beside it, across and down |
+| Fence | $15 for 5 | Rails join to the fence beside it, across and down. A ring of fence keeps Reza the raccoon off the crops inside |
 | Flower bed | $20 | Tulips, then marigolds and daisies, asters, and hellebores in snow |
 | Bee skep | $35 | Bees loop about it by day from Spring to Fall |
 | Lantern | $25 | Lights at dusk |
