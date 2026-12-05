@@ -9,11 +9,12 @@ import { drawCottage, drawFountain, drawSign, drawStore, drawTownLights } from '
 import { C, TILE, hash, line, SEASON_PAL } from './pen';
 import {
   EAST_POND, FIELD, H, LANE_Y, SCREENS, W, facingTile, playerTile, screenAt, sunUp, clockMinutes, STORE, type Screen, feastShowing, fixtureAt, isDormant, landAt,
-  plotAt, type Game, type Tile,
+  plotAt, rezaEdge, rezaWaiting, type Game, type Tile,
 } from './game';
 import type { Look } from './farmer';
 import { cutout, drawGrade, drawShadows, lampsAt, sunAt, type Caster, type ShadowLayers } from './light';
 import { type Act, DUST_MS, clamp01, ease, actProgress, drawPlayer, dust, drawEffects, footShadow } from './figure';
+import { drawReza, drawRezaEyes, drawTracks } from './reza';
 import { drawCrop, drawPlotDetail, type Joins, drawSoil, drawSoilEdge } from './crops';
 import { FIXTURE_H, type FixtureScene, drawFixture, drawBees, drawLanternGlow } from './fixtures';
 import { drawThicket, treeCutout, drawTree, drawPondBed, drawWildPond, drawHouse, drawBin, drawCompost, drawWell } from './scenery';
@@ -473,6 +474,9 @@ function drawScreen(ctx: CanvasRenderingContext2D, g: Game, view: View, t: numbe
     drawSoilEdge(ctx, x * TILE, y * TILE, joins(x, y));
     ctx.restore();
   }
+  // Reza's tracks, the day after he came
+  const track = farmish ? g.rezaTrack : null;
+  if (track && screenAt(track.x, track.y) === screen) drawTracks(ctx, (track.x - wx) * TILE, (track.y - wy) * TILE, rezaEdge(track).side);
   // what has been placed on this screen
   const here = farmish ? g.fixtures.filter(f => f.x >= wx && f.x < wx + W && f.y >= wy && f.y < wy + H) : [];
   const day = sunUp(g);
@@ -551,6 +555,11 @@ function drawScreen(ctx: CanvasRenderingContext2D, g: Game, view: View, t: numbe
     for (const f of standing) if (f.id === 'skep') drawBees(ctx, (f.x - wx) * TILE, (f.y - wy) * TILE, t, !!view.calm);
   }
 
+  // Reza at the woods' edge, on a night he will come
+  const reza = farmish ? rezaWaiting(g) : null;
+  const rezaHere = reza && screenAt(reza.x, reza.y) === screen ? { px: (reza.x - wx) * TILE, py: (reza.y - wy) * TILE } : null;
+  if (rezaHere) drawReza(ctx, rezaHere.px, rezaHere.py, t, !!view.calm);
+
   drawFacing(ctx, g, t, screen);
   const reach = drawFarmer(ctx, g, view, t, screen, act ? { kind: act.kind, p: ap! } : null);
   if (act && !view.calm && farm) drawEffects(ctx, act, ap!, reach);
@@ -567,6 +576,7 @@ function drawScreen(ctx: CanvasRenderingContext2D, g: Game, view: View, t: numbe
     drawLights(ctx, amb);
   } else if (farmish) drawDawn(ctx, amb);
   else if (screen.id === 'town') drawTownLights(ctx, lampsAt(f), t, !!view.calm);
+  if (rezaHere) drawRezaEyes(ctx, rezaHere.px, rezaHere.py, t, !!view.calm);
 }
 
 /** The dashed square on the tile the farmer faces, and what a faced plot holds. */

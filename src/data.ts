@@ -126,7 +126,7 @@ export interface FixtureDef { id: FixtureId; name: string; text: string; cost: n
 export const FIXTURES: Record<FixtureId, FixtureDef> = {
   sprinkler: { id: 'sprinkler', name: 'Sprinkler',       cost: 100, per: 1, solid: true,  glyph: '✺', text: 'Waters the 4 plots beside it every morning' },
   stones:    { id: 'stones',    name: 'Stepping stones', cost: 10, per: 5, solid: false, glyph: '⁘', text: 'You walk faster on them' },
-  fence:     { id: 'fence',     name: 'Fence',           cost: 15, per: 5, solid: true,  glyph: '♯', text: 'Rails join up with the fence beside them' },
+  fence:     { id: 'fence',     name: 'Fence',           cost: 15, per: 5, solid: true,  glyph: '♯', text: 'Rails join up with the fence beside them. A ring of fence keeps Reza the raccoon off the crops inside' },
   flowerbed: { id: 'flowerbed', name: 'Flower bed',      cost: 20, per: 1, solid: true,  glyph: '❀', text: 'Flowers for every season' },
   skep:      { id: 'skep',      name: 'Bee skep',        cost: 35, per: 1, solid: true,  glyph: '◓', text: 'A straw hive. The bees come out from Spring to Fall' },
   lantern:   { id: 'lantern',   name: 'Lantern',         cost: 25, per: 1, solid: true,  glyph: '♁', text: 'Lights itself as the sun goes down' },
@@ -283,6 +283,8 @@ export const TUNING = {
   /** Long days slow the clock so the day lasts this many game minutes more, in real time. */
   longDays: 120,
   packCost: { seed: 20, forecast: 15 },
+  /** The chance Reza the raccoon comes by in the night and takes one ripe crop that no fence closes in. */
+  rezaChance: 0.3,
 };
 
 /** All Spring crops: the others come with their seasons. */
