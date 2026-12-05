@@ -363,6 +363,8 @@ export interface Game {
   /** The collection book. */
   almanac: Almanac;
   cues: Cue[];
+  /** The plot Reza the raccoon raided last night, where his tracks show for the day. Older saves lack it. */
+  rezaTrack?: { x: number; y: number } | null;
 }
 
 // ---------------------------------------------------------------- rng
@@ -1221,18 +1223,50 @@ export function rezaReaches(g: Game): boolean[] {
   return seen;
 }
 
+/**
+ * The plot Reza the raccoon will raid tonight, if he comes: one ripe crop no fence closes in. The
+ * roll is the night's own, so it is known all evening and he can be seen waiting at the woods.
+ */
+export function rezaTarget(g: Game): { x: number; y: number } | null {
+  if (nightRoll(g, 1) >= TUNING.rezaChance) return null;
+  const reach = rezaReaches(g);
+  const open = g.plots.flatMap((p, i) => (p.crop?.ripe && reach[i] ? [i] : []));
+  if (!open.length) return null;
+  const i = open[Math.floor(nightRoll(g, 2) * open.length)];
+  return { x: i % FARM_COLS, y: Math.floor(i / FARM_COLS) };
+}
+
 /** Reza the raccoon, now and then: one ripe crop left out overnight and not fenced in goes with him. */
 function rezaVisits(g: Game) {
-  if (nightRoll(g, 1) >= TUNING.rezaChance) return;
-  const reach = rezaReaches(g);
-  const open = g.plots.flatMap((p, i) => (p.crop?.ripe && reach[i] ? [p] : []));
-  if (!open.length) return;
-  const plot = open[Math.floor(nightRoll(g, 2) * open.length)];
+  const at = rezaTarget(g);
+  g.rezaTrack = at;
+  if (!at) return;
+  const plot = plotAt(g, at.x, at.y)!;
   const crop = plot.crop!;
   const regrow = crop.seed.edition === 'perennial' ? 2 : CROPS[crop.seed.crop].regrow;
   if (regrow) { crop.age = 0; crop.target = regrow; crop.ripe = false; }
   else plot.crop = null;
   say(g, `Reza the raccoon took a ripe ${CROPS[crop.seed.crop].name} in the night. A fence all round keeps him out.`, 'bad');
+}
+
+/**
+ * Where Reza waits at the woods' edge on a night he will come: the edge of the farm nearest his
+ * plot, from 10 pm. Null by day, on nights he stays away, and once the crop is safe.
+ */
+export function rezaWaiting(g: Game): { x: number; y: number } | null {
+  if (g.phase !== 'farm' || clockMinutes(g) < 22 * 60) return null;
+  const at = rezaTarget(g);
+  return at && rezaEdge(at);
+}
+
+/** The edge of the farm nearest a plot, just inside the woods, and which way it lies from the plot. */
+export function rezaEdge(at: { x: number; y: number }): { x: number; y: number; side: Dir } {
+  const sides: { d: number; x: number; y: number; side: Dir }[] = [
+    { d: at.y, x: at.x, y: 1, side: 'up' }, { d: FARM_ROWS - 1 - at.y, x: at.x, y: FARM_ROWS - 2, side: 'down' },
+    { d: at.x, x: 1, y: at.y, side: 'left' }, { d: FARM_COLS - 1 - at.x, x: FARM_COLS - 2, y: at.y, side: 'right' },
+  ];
+  const { x, y, side } = sides.reduce((a, b) => (b.d < a.d ? b : a));
+  return { x, y, side };
 }
 
 export function sleep(g: Game) {

@@ -75,3 +75,32 @@ describe('Reza the raccoon', () => {
     expect(q.crop).not.toBeNull();
   });
 });
+
+describe('Reza, seen', () => {
+  it('waits at the woods edge nearest his plot from 10 pm on a night he comes, and not by day', async () => {
+    const { rezaWaiting, rezaTarget, rezaEdge, wakeAt } = await import('../src/game');
+    TUNING.rezaChance = 1;
+    const g = farm();
+    ripe(g, cx, cy);
+    expect(rezaTarget(g)).toEqual({ x: cx, y: cy });
+    g.minutes = 12 * 60 - wakeAt(g);
+    expect(rezaWaiting(g)).toBeNull();
+    g.minutes = 23 * 60 - wakeAt(g);
+    expect(rezaWaiting(g)).toEqual(rezaEdge({ x: cx, y: cy }));
+    expect(rezaEdge({ x: 2, y: 20 })).toEqual({ x: 1, y: 20, side: 'left' });
+    expect(rezaEdge({ x: 20, y: 23 })).toEqual({ x: 20, y: 24, side: 'down' });
+    expect(rezaEdge({ x: 37, y: 10 })).toEqual({ x: 38, y: 10, side: 'right' });
+    TUNING.rezaChance = 0;
+    expect(rezaWaiting(g)).toBeNull();
+  });
+
+  it('leaves tracks on the plot he raided, for the day after', () => {
+    TUNING.rezaChance = 1;
+    const g = farm();
+    ripe(g, cx, cy);
+    sleep(g);
+    expect(g.rezaTrack).toEqual({ x: cx, y: cy });
+    sleep(g);
+    expect(g.rezaTrack).toBeNull();
+  });
+});

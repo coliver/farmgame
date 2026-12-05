@@ -2,7 +2,7 @@
 
 *A cozy, walkable farming game where your seeds are a deck of cards.*
 
-Version 0.19.0 · 2026-12-05
+Version 0.19.1 · 2026-12-05
 
 A section marked **Built** describes how the game plays now. A new design is marked **Planned** until it is built, or **Proposed** while it waits for approval; there are none at present. Numbers in Built sections match [src/data.ts](src/data.ts), [src/orders.ts](src/orders.ts) and [src/almanac.ts](src/almanac.ts); if they disagree, the code wins and this document should be corrected.
 
@@ -46,7 +46,7 @@ The cozy direction keeps the walkable farm, the seed cards and the folk-almanac 
 - **The clock** runs in real time while you farm, shown in ten-minute steps. It stops while any panel is open (the bin, compost heap, Almanac, help, the Cart) and when the tab is hidden. Actions cost no clock time, but each farming action holds the farmer for its moment (about a third to half a second) before the next. Walking is in §3.5.
 - **Midnight** brings a reminder. **At 2 am** you head home to bed and the day ends. You can also sleep early in the farmhouse.
 - **History:** until 2026-12-02 the clock only moved when you acted: 14 hours of daylight, spent at 5 minutes a step and 10–20 an action. The simulated player ran out of daylight on 25–67% of days. In real time, even a 3-minute day never runs out for it, and its income rose about a fifth (§11).
-- **Reza the raccoon:** on about 3 nights in 10 (`TUNING.rezaChance`), before anything grows, Reza comes out of the woods and takes one ripe crop that was left unharvested. A crop that regrows starts over; any other leaves the plot tilled and empty. The morning says what he took. He goes anywhere on the farm except through a fence, so plots ringed with fence are safe. The rails must join: two fences that touch only at a corner leave a gap he slips through. He only finds what was left ripe through the day; crops that ripen in the night are safe until the next night.
+- **Reza the raccoon:** on about 3 nights in 10 (`TUNING.rezaChance`), before anything grows, Reza comes out of the woods and takes one ripe crop that was left unharvested. A crop that regrows starts over; any other leaves the plot tilled and empty. The morning says what he took. He goes anywhere on the farm except through a fence, so plots ringed with fence are safe. The rails must join: two fences that touch only at a corner leave a gap he slips through. He only finds what was left ripe through the day; crops that ripen in the night are safe until the next night. On a night he will come, from 10 pm he sits at the farm's edge nearest his plot, just inside the woods, eyes shining in the dark: a warning to harvest or fence that crop before bed. The morning after, his paw prints cross the plot he raided, until the next night.
 - **Night:** watered crops grow one day (two in a Warm spell), every plot dries out, then each Sprinkler waters the plots beside it ready for the morning. Sleeping crops do not grow.
 
 ### 3.3 The world · Built
